@@ -1,0 +1,38 @@
+package com.example.ui.theme
+
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.Composable
+
+private val ManorColorScheme = darkColorScheme(
+    primary = AmberLantern,
+    onPrimary = ManorVoid,
+    primaryContainer = BloodRust,
+    onPrimaryContainer = BoneParchment,
+    secondary = BloodRustBright,
+    onSecondary = BoneParchment,
+    secondaryContainer = ManorSurfaceElevated,
+    onSecondaryContainer = AmberGlow,
+    tertiary = EscapeEmerald,
+    onTertiary = ManorVoid,
+    background = ManorVoid,
+    onBackground = BoneParchment,
+    surface = ManorCharcoal,
+    onSurface = BoneParchment,
+    surfaceVariant = ManorSurface,
+    onSurfaceVariant = AshGray,
+    outline = MutedSlate,
+    error = WarningCrimson,
+    onError = BoneParchment
+)
+
+@Composable
+fun HaseebHouseTheme(
+    content: @Composable () -> Unit
+) {
+    MaterialTheme(
+        colorScheme = ManorColorScheme,
+        typography = Typography,
+        content = content
+    )
+}

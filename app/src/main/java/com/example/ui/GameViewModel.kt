@@ -1,0 +1,497 @@
+package com.example.ui
+
+import android.app.Application
+import android.content.Context
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.game.hooks.GameAudioEngine
+import com.example.game.hooks.HaseebAiController
+import com.example.game.hooks.HaseebAiState
+import com.example.game.model.DifficultyLevel
+import com.example.game.model.GameScreenState
+import com.example.game.model.HudUiState
+import com.example.game.model.TargetFps
+import com.example.game.world.HouseEngine
+import com.example.game.world.HouseLayoutBuilder
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+class GameViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val prefs = application.getSharedPreferences("haseeb_house_prefs", Context.MODE_PRIVATE)
+    private val saveStore = RunSaveStore(application)
+    val audioEngine = GameAudioEngine(application)
+    val haseebController = HaseebAiController(audioEngine)
+    val engine = HouseEngine(audioEngine, haseebController)
+
+    private val _uiState = MutableStateFlow(
+        HudUiState(
+            difficulty = runCatching {
+                DifficultyLevel.valueOf(prefs.getString("difficulty", DifficultyLevel.NORMAL.name) ?: DifficultyLevel.NORMAL.name)
+            }.getOrDefault(DifficultyLevel.NORMAL),
+            darkMode = prefs.getBoolean("dark_mode", false),
+            isFlashlightOn = prefs.getBoolean("dark_mode", false),
+            targetFps = runCatching {
+                TargetFps.valueOf(prefs.getString("target_fps", TargetFps.FPS_60.name) ?: TargetFps.FPS_60.name)
+            }.getOrDefault(TargetFps.FPS_60),
+            hasSavedRun = saveStore.summaryLabel() != null,
+            savedRunSummary = saveStore.summaryLabel(),
+            hasWatchedIntro = prefs.getBoolean("has_watched_intro", false),
+            lookSensitivity = prefs.getFloat("sensitivity", 1.0f),
+            sfxVolume = prefs.getFloat("sfx_vol_v2", 0.95f),
+            musicVolume = prefs.getFloat("music_vol_v2", 0.92f)
+        )
+    )
+    val uiState: StateFlow<HudUiState> = _uiState.asStateFlow()
+
+    private var hudSyncAccumulator = 0f
+    private var autoSaveAccumulator = 0f
+    private var introStartsNewGame = false
+
+    private val loadingTips = listOf(
+        "Haseeb hears thrown items, dropped tools, slammed doors, and knocked-over props.",
+        "Search drawers AND hinged cabinets across rooms to uncover keys, fuses & tools.",
+        "Two escape routes: break all 4 Front Exit seals OR unlock the Backyard Gate (Wrench + Gate Key).",
+        "Found Pepper Spray or the Shock Taser? Tap USE (or Space) to stun Haseeb and escape!",
+        "Tap THROW (or F) to hurl your held item down another hallway to lure Haseeb away.",
+        "Stepped in a Bear Trap? Tap the Hand button rapidly to pry the jaws open faster!",
+        "Never let Haseeb watch you crawl under a bed or wardrobe — he will peer in and pull you out!"
+    )
+
+    private val loadingPhases = listOf(
+        "Inspecting the backyard fence & shed...",
+        "Arming bear traps & stocking drawers...",
+        "Hiding keys, fuse, wrench & defense tools...",
+        "Waking up inside Haseeb's House..."
+    )
+
+    init {
+        audioEngine.sfxVolume = _uiState.value.sfxVolume
+        audioEngine.musicVolume = _uiState.value.musicVolume
+        audioEngine.startMenuMusic(inGame = false)
+    }
+
+    fun playUiClick() {
+        audioEngine.playUiClick()
+    }
+
+    fun setDifficulty(level: DifficultyLevel) {
+        audioEngine.playUiClick()
+        prefs.edit().putString("difficulty", level.name).apply()
+        _uiState.update { it.copy(difficulty = level) }
+    }
+
+    fun setDarkMode(enabled: Boolean) {
+        audioEngine.playUiClick()
+        prefs.edit().putBoolean("dark_mode", enabled).apply()
+        _uiState.update { it.copy(darkMode = enabled, isFlashlightOn = enabled) }
+    }
+
+    fun setTargetFps(fps: TargetFps) {
+        audioEngine.playUiClick()
+        prefs.edit().putString("target_fps", fps.name).apply()
+        _uiState.update { it.copy(targetFps = fps) }
+    }
+
+    fun updateMaxDisplayHz(maxHz: Int) {
+        _uiState.update { it.copy(maxDisplayHz = maxHz.coerceAtLeast(60)) }
+    }
+
+    fun onEnterHouseClicked() {
+        val watched = prefs.getBoolean("has_watched_intro", false)
+        if (!watched) {
+            audioEngine.playUiClick()
+            prefs.edit().putBoolean("has_watched_intro", true).apply()
+            introStartsNewGame = true
+            audioEngine.pauseAllMusic()
+            _uiState.update {
+                it.copy(
+                    hasWatchedIntro = true,
+                    screenState = GameScreenState.INTRO_VIDEO,
+                    showSettingsDialog = false,
+                    showHowToPlayDialog = false
+                )
+            }
+        } else {
+            startNewGame()
+        }
+    }
+
+    fun onWatchIntroAgainClicked() {
+        audioEngine.playUiClick()
+        introStartsNewGame = false
+        audioEngine.pauseAllMusic()
+        _uiState.update {
+            it.copy(
+                screenState = GameScreenState.INTRO_VIDEO,
+                showSettingsDialog = false,
+                showHowToPlayDialog = false
+            )
+        }
+    }
+
+    fun onIntroCompletedOrSkipped() {
+        if (introStartsNewGame) {
+            introStartsNewGame = false
+            startNewGame()
+        } else {
+            _uiState.update { it.copy(screenState = GameScreenState.TITLE) }
+            audioEngine.startMenuMusic(inGame = false)
+        }
+    }
+
+    fun startNewGame() {
+        audioEngine.playUiClick()
+        saveStore.clear()
+        // Keep Main Menu Theme playing uninterrupted and fade quieter for gameplay BGM
+        audioEngine.startMenuMusic(inGame = true)
+        audioEngine.setHuntMusicActive(false)
+        audioEngine.setGameplayRandomNoisesActive(false)
+
+        val selectedDifficulty = _uiState.value.difficulty
+        val selectedDarkMode = _uiState.value.darkMode
+        val tip = if (!selectedDifficulty.haseebPresent) {
+            "Practice Mode: Haseeb is NOT home — learn the manor, backyard & Wishing Well safely!"
+        } else {
+            loadingTips.random()
+        }
+        _uiState.update {
+            it.copy(
+                screenState = GameScreenState.LOADING,
+                hasSavedRun = false,
+                savedRunSummary = null,
+                loadingProgress = 0.08f,
+                loadingPhaseLabel = loadingPhases[0],
+                loadingTip = tip,
+                showSettingsDialog = false,
+                showHowToPlayDialog = false,
+                showEscapeChecklist = false,
+                balconyCutsceneCaption = null
+            )
+        }
+
+        viewModelScope.launch {
+            for (step in 1..4) {
+                delay(240)
+                val phase = loadingPhases[(step - 1).coerceIn(0, loadingPhases.lastIndex)]
+                _uiState.update {
+                    it.copy(
+                        loadingProgress = step * 0.21f,
+                        loadingPhaseLabel = phase
+                    )
+                }
+            }
+            withContext(Dispatchers.Default) {
+                engine.newGame(difficulty = selectedDifficulty, darkMode = selectedDarkMode)
+            }
+            _uiState.update {
+                it.copy(
+                    loadingProgress = 1.0f,
+                    loadingPhaseLabel = "Manor gates unbarred!"
+                )
+            }
+            delay(240)
+            audioEngine.setGameplayRandomNoisesActive(true)
+            _uiState.update { it.copy(screenState = GameScreenState.PLAYING) }
+            syncHudNow()
+        }
+    }
+
+    fun continueSavedRun() {
+        val snap = saveStore.load() ?: run {
+            _uiState.update { it.copy(hasSavedRun = false, savedRunSummary = null) }
+            return
+        }
+        audioEngine.playUiClick()
+        audioEngine.startMenuMusic(inGame = true)
+        audioEngine.setHuntMusicActive(false)
+        audioEngine.setGameplayRandomNoisesActive(false)
+
+        _uiState.update {
+            it.copy(
+                screenState = GameScreenState.LOADING,
+                loadingProgress = 0.25f,
+                loadingPhaseLabel = "Restoring Day ${snap.currentDay} manor state...",
+                loadingTip = loadingTips.random(),
+                showSettingsDialog = false,
+                showHowToPlayDialog = false,
+                showEscapeChecklist = false,
+                balconyCutsceneCaption = null
+            )
+        }
+
+        viewModelScope.launch {
+            withContext(Dispatchers.Default) {
+                engine.restoreFromRunSnapshot(snap)
+            }
+            _uiState.update {
+                it.copy(
+                    loadingProgress = 1.0f,
+                    loadingPhaseLabel = "Back inside Haseeb's House!"
+                )
+            }
+            delay(200)
+            audioEngine.resumeGameplayAudio(inGame = true, isHunting = engine.isChasedByHaseeb)
+            _uiState.update { it.copy(screenState = GameScreenState.PLAYING) }
+            syncHudNow()
+        }
+    }
+
+    fun persistCurrentRun() {
+        val cur = _uiState.value.screenState
+        if (cur != GameScreenState.PLAYING && cur != GameScreenState.PAUSED) return
+        if (engine.isCollapsing || engine.isBalconyCutscene) return
+        val snap = engine.exportRunSnapshot()
+        saveStore.save(snap)
+        val summary = saveStore.summaryLabel()
+        _uiState.update { it.copy(hasSavedRun = summary != null, savedRunSummary = summary) }
+    }
+
+    fun resumeGame() {
+        audioEngine.playUiClick()
+        audioEngine.resumeGameplayAudio(inGame = true, isHunting = engine.isChasedByHaseeb)
+        _uiState.update { it.copy(screenState = GameScreenState.PLAYING) }
+    }
+
+    fun pauseGame() {
+        audioEngine.playUiClick()
+        engine.moveInputX = 0f
+        engine.moveInputY = 0f
+        persistCurrentRun()
+        audioEngine.pauseAllMusic()
+        _uiState.update { it.copy(screenState = GameScreenState.PAUSED) }
+    }
+
+    fun returnToTitle() {
+        audioEngine.playUiClick()
+        engine.moveInputX = 0f
+        engine.moveInputY = 0f
+        persistCurrentRun()
+        audioEngine.setHuntMusicActive(false)
+        audioEngine.setGameplayRandomNoisesActive(false)
+        audioEngine.startMenuMusic(inGame = false)
+        _uiState.update { it.copy(screenState = GameScreenState.TITLE) }
+    }
+
+    fun onAppBackgrounded() {
+        engine.moveInputX = 0f
+        engine.moveInputY = 0f
+        persistCurrentRun()
+        audioEngine.pauseAllMusic()
+    }
+
+    fun onAppForegrounded() {
+        when (_uiState.value.screenState) {
+            GameScreenState.TITLE -> audioEngine.resumeGameplayAudio(inGame = false, isHunting = false)
+            GameScreenState.PLAYING,
+            GameScreenState.CAUGHT_COLLAPSE,
+            GameScreenState.DAY5_BALCONY_CUTSCENE -> {
+                audioEngine.resumeGameplayAudio(inGame = true, isHunting = engine.isChasedByHaseeb)
+            }
+            GameScreenState.INTRO_VIDEO,
+            GameScreenState.PAUSED,
+            GameScreenState.LOADING,
+            GameScreenState.GAME_OVER,
+            GameScreenState.ESCAPED -> Unit
+        }
+    }
+
+    fun onRenderFrame(dt: Float) {
+        val curScreen = _uiState.value.screenState
+        if (curScreen != GameScreenState.PLAYING &&
+            curScreen != GameScreenState.CAUGHT_COLLAPSE &&
+            curScreen != GameScreenState.DAY5_BALCONY_CUTSCENE
+        ) return
+
+        engine.step(
+            dtRaw = dt,
+            onDayResetCollapse = {
+                _uiState.update { it.copy(screenState = GameScreenState.PLAYING) }
+            },
+            onBalconyCutsceneStarted = {
+                _uiState.update { it.copy(screenState = GameScreenState.DAY5_BALCONY_CUTSCENE) }
+            },
+            onGameOver = {
+                saveStore.clear()
+                audioEngine.pauseAllMusic()
+                _uiState.update {
+                    it.copy(
+                        screenState = GameScreenState.GAME_OVER,
+                        hasSavedRun = false,
+                        savedRunSummary = null
+                    )
+                }
+            },
+            onEscaped = {
+                saveStore.clear()
+                audioEngine.setHuntMusicActive(false)
+                audioEngine.setGameplayRandomNoisesActive(false)
+                _uiState.update {
+                    it.copy(
+                        screenState = GameScreenState.ESCAPED,
+                        hasSavedRun = false,
+                        savedRunSummary = null
+                    )
+                }
+            }
+        )
+
+        autoSaveAccumulator += dt
+        if (autoSaveAccumulator >= 10f && _uiState.value.screenState == GameScreenState.PLAYING) {
+            autoSaveAccumulator = 0f
+            persistCurrentRun()
+        }
+
+        hudSyncAccumulator += dt
+        if (hudSyncAccumulator >= 0.045f) {
+            hudSyncAccumulator = 0f
+            syncHudNow()
+        }
+    }
+
+    fun setMoveInput(x: Float, y: Float) {
+        engine.moveInputX = x
+        engine.moveInputY = y
+    }
+
+    fun addLookDelta(dx: Float, dy: Float) {
+        if (_uiState.value.screenState != GameScreenState.PLAYING) return
+        engine.addLookDelta(dx, dy, _uiState.value.lookSensitivity)
+    }
+
+    fun onInteractClicked() {
+        if (_uiState.value.screenState != GameScreenState.PLAYING) return
+        if (!engine.interact()) {
+            audioEngine.playUiClick()
+        }
+        syncHudNow()
+    }
+
+    fun onCrouchClicked() {
+        if (_uiState.value.screenState != GameScreenState.PLAYING) return
+        engine.toggleCrouch()
+        syncHudNow()
+    }
+
+    fun onFlashlightClicked() {
+        if (_uiState.value.screenState != GameScreenState.PLAYING) return
+        engine.toggleFlashlight()
+        syncHudNow()
+    }
+
+    fun onDropClicked() {
+        if (_uiState.value.screenState != GameScreenState.PLAYING) return
+        engine.dropHeldItem()
+        syncHudNow()
+    }
+
+    fun onThrowClicked() {
+        if (_uiState.value.screenState != GameScreenState.PLAYING) return
+        engine.throwHeldItem()
+        syncHudNow()
+    }
+
+    fun onUseToolClicked() {
+        if (_uiState.value.screenState != GameScreenState.PLAYING) return
+        engine.useHeldDefenseTool()
+        syncHudNow()
+    }
+
+    fun toggleChecklist() {
+        audioEngine.playUiClick()
+        _uiState.update { it.copy(showEscapeChecklist = !it.showEscapeChecklist) }
+    }
+
+    fun setSettingsOpen(open: Boolean) {
+        audioEngine.playUiClick()
+        _uiState.update { it.copy(showSettingsDialog = open) }
+    }
+
+    fun setHowToPlayOpen(open: Boolean) {
+        audioEngine.playUiClick()
+        _uiState.update { it.copy(showHowToPlayDialog = open) }
+    }
+
+    fun updateSensitivity(value: Float) {
+        val clamped = value.coerceIn(0.4f, 2.2f)
+        prefs.edit().putFloat("sensitivity", clamped).apply()
+        _uiState.update { it.copy(lookSensitivity = clamped) }
+    }
+
+    fun updateSfxVolume(value: Float) {
+        val clamped = value.coerceIn(0f, 1f)
+        audioEngine.sfxVolume = clamped
+        prefs.edit().putFloat("sfx_vol_v2", clamped).apply()
+        _uiState.update { it.copy(sfxVolume = clamped) }
+    }
+
+    fun updateMusicVolume(value: Float) {
+        val clamped = value.coerceIn(0f, 1f)
+        audioEngine.musicVolume = clamped
+        prefs.edit().putFloat("music_vol_v2", clamped).apply()
+        _uiState.update { it.copy(musicVolume = clamped) }
+    }
+
+    private fun syncHudNow() {
+        val (room, floor) = HouseLayoutBuilder.getRoomAndFloorName(engine.playerPos)
+        val target = engine.currentTarget
+        val hSnap = engine.haseebSnapshot
+        val isChasing = hSnap.aiState == HaseebAiState.CHASING
+        val nextScreen = when {
+            engine.isBalconyCutscene -> GameScreenState.DAY5_BALCONY_CUTSCENE
+            engine.isCollapsing -> GameScreenState.CAUGHT_COLLAPSE
+            _uiState.value.screenState == GameScreenState.CAUGHT_COLLAPSE && !engine.isCollapsing -> GameScreenState.PLAYING
+            else -> _uiState.value.screenState
+        }
+
+        _uiState.update {
+            it.copy(
+                screenState = nextScreen,
+                difficulty = engine.difficulty,
+                darkMode = engine.darkMode,
+                currentDay = engine.currentDay,
+                elapsedSeconds = engine.elapsedTimeSec.toInt(),
+                playerMode = engine.playerMode,
+                isFlashlightOn = engine.isFlashlightOn,
+                heldItem = engine.heldItem,
+                heldItemCharges = engine.heldItemCharges,
+                taserCooldownSec = engine.taserCooldownSec,
+                taserMaxCooldownSec = engine.taserMaxCooldownSec,
+                noiseLevel = engine.noiseLevel,
+                currentRoomName = room,
+                currentFloorName = floor,
+                interactPrompt = if (engine.isTrappedInBearTrap) "PRY BEAR TRAP OPEN!" else target?.prompt,
+                canInteract = engine.isTrappedInBearTrap || (target?.actionable == true),
+                toastMessage = engine.toastMessage,
+                frontLocks = engine.frontLocks,
+                backyardLocks = engine.backyardLocks,
+                doorsOpenedCount = engine.doorsOpenedCount,
+                drawersSearchedCount = engine.drawersSearchedCount,
+                isChasedByHaseeb = isChasing,
+                isAdrenalineSprinting = isChasing,
+                haseebStunnedSec = hSnap.stunRemainingSec,
+                isTrappedInBearTrap = engine.isTrappedInBearTrap,
+                bearTrapEscapeProgress = engine.bearTrapEscapeProgress,
+                wasPulledFromHiding = engine.wasPulledFromHiding,
+                haseebAlertBanner = hSnap.alertLabel,
+                knockoutFlashAlpha = engine.knockoutFlashAlpha,
+                stunFlashAlpha = engine.stunFlashAlpha,
+                isWakingUp = engine.isWakingUp,
+                wakeEyelidOpen = engine.wakeEyelidOpen,
+                balconyCutsceneCaption = engine.balconyCutsceneCaption,
+                escapeRouteLabel = engine.escapeRouteLabel
+            )
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        audioEngine.release()
+    }
+}

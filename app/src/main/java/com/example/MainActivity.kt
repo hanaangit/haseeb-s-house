@@ -1,0 +1,238 @@
+package com.example
+
+import android.os.Bundle
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.MotionEvent
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.game.model.GameScreenState
+import com.example.game.render.HouseGLSurfaceView
+import com.example.ui.GameHudScreen
+import com.example.ui.GameViewModel
+import com.example.ui.IntroVideoScreen
+import com.example.ui.LoadingManorScreen
+import com.example.ui.TitleScreen
+import com.example.ui.theme.HaseebHouseTheme
+import kotlin.math.abs
+
+class MainActivity : ComponentActivity() {
+
+    private val viewModel: GameViewModel by viewModels()
+    private val pressedMoveKeys = mutableSetOf<Int>()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        )
+        hideSystemBarsForLandscapeGame()
+        viewModel.updateMaxDisplayHz(HouseGLSurfaceView.detectMaxDisplayHz(this))
+
+        setContent {
+            HaseebHouseTheme {
+                val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+                LaunchedEffect(uiState.targetFps) {
+                    HouseGLSurfaceView.applyRefreshRateToWindow(this@MainActivity, uiState.targetFps)
+                }
+
+                when (uiState.screenState) {
+                    GameScreenState.TITLE -> {
+                        TitleScreen(
+                            uiState = uiState,
+                            onStartGame = viewModel::onEnterHouseClicked,
+                            onContinueRun = viewModel::continueSavedRun,
+                            onWatchIntroAgain = viewModel::onWatchIntroAgainClicked,
+                            onDifficultySelected = viewModel::setDifficulty,
+                            onDarkModeChanged = viewModel::setDarkMode,
+                            onTargetFpsChange = viewModel::setTargetFps,
+                            onOpenSettings = { viewModel.setSettingsOpen(true) },
+                            onCloseSettings = { viewModel.setSettingsOpen(false) },
+                            onOpenHowToPlay = { viewModel.setHowToPlayOpen(true) },
+                            onCloseHowToPlay = { viewModel.setHowToPlayOpen(false) },
+                            onSensitivityChange = viewModel::updateSensitivity,
+                            onSfxVolumeChange = viewModel::updateSfxVolume,
+                            onMusicVolumeChange = viewModel::updateMusicVolume
+                        )
+                    }
+                    GameScreenState.INTRO_VIDEO -> {
+                        IntroVideoScreen(
+                            onFinishedOrSkipped = viewModel::onIntroCompletedOrSkipped
+                        )
+                    }
+                    GameScreenState.LOADING -> {
+                        LoadingManorScreen(
+                            progress = uiState.loadingProgress,
+                            phaseLabel = uiState.loadingPhaseLabel,
+                            tip = uiState.loadingTip
+                        )
+                    }
+                    else -> {
+                        GameHudScreen(
+                            uiState = uiState,
+                            engine = viewModel.engine,
+                            onRenderFrame = viewModel::onRenderFrame,
+                            onMoveInput = viewModel::setMoveInput,
+                            onLookDelta = viewModel::addLookDelta,
+                            onInteract = viewModel::onInteractClicked,
+                            onToggleCrouch = viewModel::onCrouchClicked,
+                            onToggleFlashlight = viewModel::onFlashlightClicked,
+                            onDropItem = viewModel::onDropClicked,
+                            onThrowItem = viewModel::onThrowClicked,
+                            onUseTool = viewModel::onUseToolClicked,
+                            onToggleChecklist = viewModel::toggleChecklist,
+                            onPause = viewModel::pauseGame,
+                            onResume = viewModel::resumeGame,
+                            onRestart = viewModel::startNewGame,
+                            onExitToTitle = viewModel::returnToTitle,
+                            onOpenSettings = { viewModel.setSettingsOpen(true) },
+                            onCloseSettings = { viewModel.setSettingsOpen(false) },
+                            onTargetFpsChange = viewModel::setTargetFps,
+                            onSensitivityChange = viewModel::updateSensitivity,
+                            onSfxVolumeChange = viewModel::updateSfxVolume,
+                            onMusicVolumeChange = viewModel::updateMusicVolume
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onPause() {
+        pressedMoveKeys.clear()
+        viewModel.onAppBackgrounded()
+        super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        viewModel.onAppForegrounded()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) hideSystemBarsForLandscapeGame()
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val code = event.keyCode
+        val isMoveKey = code in MOVE_KEY_CODES
+        val screen = viewModel.uiState.value.screenState
+
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            if (isMoveKey) {
+                if (pressedMoveKeys.add(code)) {
+                    syncKeyboardMovement()
+                }
+                if (screen == GameScreenState.PLAYING) return true
+            }
+            if (event.repeatCount == 0) {
+                when (code) {
+                    KeyEvent.KEYCODE_E, KeyEvent.KEYCODE_BUTTON_A -> if (screen == GameScreenState.PLAYING) {
+                        viewModel.onInteractClicked()
+                        return true
+                    }
+                    KeyEvent.KEYCODE_F, KeyEvent.KEYCODE_BUTTON_B -> if (screen == GameScreenState.PLAYING) {
+                        viewModel.onThrowClicked()
+                        return true
+                    }
+                    KeyEvent.KEYCODE_Q, KeyEvent.KEYCODE_G, KeyEvent.KEYCODE_BUTTON_Y -> if (screen == GameScreenState.PLAYING) {
+                        viewModel.onDropClicked()
+                        return true
+                    }
+                    KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_R1 -> if (screen == GameScreenState.PLAYING) {
+                        viewModel.onUseToolClicked()
+                        return true
+                    }
+                    KeyEvent.KEYCODE_C, KeyEvent.KEYCODE_CTRL_LEFT, KeyEvent.KEYCODE_CTRL_RIGHT,
+                    KeyEvent.KEYCODE_BUTTON_L1, KeyEvent.KEYCODE_BUTTON_THUMBL -> if (screen == GameScreenState.PLAYING) {
+                        viewModel.onCrouchClicked()
+                        return true
+                    }
+                    KeyEvent.KEYCODE_T, KeyEvent.KEYCODE_L -> if (screen == GameScreenState.PLAYING) {
+                        viewModel.onFlashlightClicked()
+                        return true
+                    }
+                    KeyEvent.KEYCODE_P, KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_ESCAPE -> {
+                        if (screen == GameScreenState.PLAYING) {
+                            viewModel.pauseGame()
+                            return true
+                        } else if (screen == GameScreenState.PAUSED) {
+                            viewModel.resumeGame()
+                            return true
+                        }
+                    }
+                }
+            }
+        } else if (event.action == KeyEvent.ACTION_UP && isMoveKey) {
+            if (pressedMoveKeys.remove(code)) {
+                syncKeyboardMovement()
+            }
+            if (screen == GameScreenState.PLAYING) return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        val screen = viewModel.uiState.value.screenState
+        if (screen == GameScreenState.PLAYING &&
+            (event.isFromSource(InputDevice.SOURCE_JOYSTICK) || event.isFromSource(InputDevice.SOURCE_GAMEPAD)) &&
+            event.action == MotionEvent.ACTION_MOVE
+        ) {
+            val deadzone = 0.16f
+            val lx = event.getAxisValue(MotionEvent.AXIS_X).let { if (abs(it) < deadzone) 0f else it }
+            val ly = event.getAxisValue(MotionEvent.AXIS_Y).let { if (abs(it) < deadzone) 0f else it }
+            if (pressedMoveKeys.isEmpty()) {
+                viewModel.setMoveInput(lx.coerceIn(-1f, 1f), (-ly).coerceIn(-1f, 1f))
+            }
+
+            val rx = event.getAxisValue(MotionEvent.AXIS_Z).let { if (abs(it) < deadzone) 0f else it }
+            val ry = event.getAxisValue(MotionEvent.AXIS_RZ).let { if (abs(it) < deadzone) 0f else it }
+            if (rx != 0f || ry != 0f) {
+                viewModel.addLookDelta(rx * 18f, ry * 14f)
+            }
+            return true
+        }
+        return super.dispatchGenericMotionEvent(event)
+    }
+
+    private fun syncKeyboardMovement() {
+        var mx = 0f
+        var my = 0f
+        if (KeyEvent.KEYCODE_W in pressedMoveKeys || KeyEvent.KEYCODE_DPAD_UP in pressedMoveKeys) my += 1f
+        if (KeyEvent.KEYCODE_S in pressedMoveKeys || KeyEvent.KEYCODE_DPAD_DOWN in pressedMoveKeys) my -= 1f
+        if (KeyEvent.KEYCODE_D in pressedMoveKeys || KeyEvent.KEYCODE_DPAD_RIGHT in pressedMoveKeys) mx += 1f
+        if (KeyEvent.KEYCODE_A in pressedMoveKeys || KeyEvent.KEYCODE_DPAD_LEFT in pressedMoveKeys) mx -= 1f
+        viewModel.setMoveInput(mx, my)
+    }
+
+    private fun hideSystemBarsForLandscapeGame() {
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller.hide(WindowInsetsCompat.Type.systemBars())
+    }
+
+    private companion object {
+        val MOVE_KEY_CODES = setOf(
+            KeyEvent.KEYCODE_W,
+            KeyEvent.KEYCODE_S,
+            KeyEvent.KEYCODE_A,
+            KeyEvent.KEYCODE_D,
+            KeyEvent.KEYCODE_DPAD_UP,
+            KeyEvent.KEYCODE_DPAD_DOWN,
+            KeyEvent.KEYCODE_DPAD_LEFT,
+            KeyEvent.KEYCODE_DPAD_RIGHT
+        )
+    }
+}

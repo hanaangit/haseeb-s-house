@@ -1,0 +1,6 @@
+{
+  "name": "Haseeb's House",
+  "description": "First-person low-poly 3D horror house escape game with interactive doors, hiding beds, drawers, keys, and modular enemy and audio hooks.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
