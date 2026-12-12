@@ -7,6 +7,7 @@ import android.opengl.Matrix
 import com.example.game.hooks.HaseebAiState
 import com.example.game.hooks.HaseebSnapshot
 import com.example.game.model.DoorEntity
+import com.example.game.model.DoorLockType
 import com.example.game.model.ItemType
 import com.example.game.model.PlayerMode
 import com.example.game.model.Vec3
@@ -16,6 +17,7 @@ import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -25,21 +27,32 @@ class HouseRenderer(
     private val onTickFrame: (Float) -> Unit
 ) : GLSurfaceView.Renderer {
 
+    private data class StaticBatchVbo(
+        val materialId: Int,
+        val vboId: Int,
+        val vertexCount: Int
+    )
+
     private lateinit var shader: HouseShader
 
-    private var houseTextureId = 0
+    private var houseAtlasTextureId = 0
     private var haseebTextureId = 0
+    private var materialTextures: Map<Int, Int> = emptyMap()
 
-    private var staticVboId = 0
-    private var staticVertexCount = 0
+    private val staticBatchVbos = ArrayList<StaticBatchVbo>(24)
 
+    // 0..1 cornered box meshes (for hinged doors, cabinets, and lock bars)
+    private var unitBoxVertexCount = 0
+    private var doorPanelBoxVboId = 0
     private var mahoganyBoxVboId = 0
     private var solidBoxVboId = 0
-    private var unitBoxVertexCount = 0
+
+    // -0.5..0.5 centered unit box mesh (for multi-part sculpted drawers)
+    private var centeredBoxVboId = 0
+    private var centeredBoxVertexCount = 0
 
     // Rounded non-blocky prop & hardware VBOs
     private var unitKnobVbo = 0 to 0
-    private var drawerTrayVbo = 0 to 0
     private var vaseVbo = 0 to 0
     private var kettleVbo = 0 to 0
     private var radioVbo = 0 to 0
@@ -64,7 +77,7 @@ class HouseRenderer(
     private var haseebLeftLegVbo = 0 to 0
     private var haseebRightLegVbo = 0 to 0
 
-    // Pre-allocated scratch matrices to eliminate per-frame GC churn (zero lag!)
+    // Pre-allocated scratch matrices to eliminate per-frame GC churn
     private val projMatrix = FloatArray(16)
     private val viewMatrix = FloatArray(16)
     private val vpMatrix = FloatArray(16)
@@ -76,8 +89,8 @@ class HouseRenderer(
     private var animTimeSec = 0f
     private var builtWorldRef: Any? = null
 
-    private val allocatedVboIds = ArrayList<Int>(48)
-    private val allocatedTextureIds = ArrayList<Int>(4)
+    private val allocatedVboIds = ArrayList<Int>(64)
+    private val allocatedTextureIds = ArrayList<Int>(32)
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         releaseGlResources()
@@ -88,8 +101,13 @@ class HouseRenderer(
         GLES20.glCullFace(GLES20.GL_BACK)
 
         shader = HouseShader()
-        houseTextureId = TextureAtlasBuilder.uploadHouseAtlasTexture().also {
+        houseAtlasTextureId = TextureAtlasBuilder.uploadHouseAtlasTexture().also {
             if (it != 0) allocatedTextureIds.add(it)
+        }
+        materialTextures = TextureAtlasBuilder.uploadMaterialTextures(context).also { map ->
+            for (texId in map.values.distinct()) {
+                if (texId != 0) allocatedTextureIds.add(texId)
+            }
         }
         haseebTextureId = TextureAtlasBuilder.uploadHaseebTexture(context).also {
             if (it != 0) allocatedTextureIds.add(it)
@@ -115,11 +133,14 @@ class HouseRenderer(
         if (::shader.isInitialized && shader.programId != 0) {
             GLES20.glDeleteProgram(shader.programId)
         }
-        staticVboId = 0
+        staticBatchVbos.clear()
+        doorPanelBoxVboId = 0
         mahoganyBoxVboId = 0
         solidBoxVboId = 0
-        houseTextureId = 0
+        centeredBoxVboId = 0
+        houseAtlasTextureId = 0
         haseebTextureId = 0
+        materialTextures = emptyMap()
         itemVbos.clear()
         builtWorldRef = null
     }
@@ -196,26 +217,53 @@ class HouseRenderer(
         GLES20.glUniform1f(shader.uDarkModeLoc, if (isDarkMode) 1f else 0f)
         GLES20.glUniform1f(shader.uTimeLoc, animTimeSec)
 
-        // 1. Bind House Texture Atlas
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, houseTextureId)
-
+        // 1. Render Multi-Material Static Manor Architecture, Furnishings, Rugs & Framed Paintings
         Matrix.setIdentityM(modelMatrix, 0)
         GLES20.glUniform3f(shader.uTintLoc, 1f, 1f, 1f)
-        drawVbo(staticVboId, staticVertexCount, modelMatrix)
+        var boundTexId = -1
+        for (i in 0 until staticBatchVbos.size) {
+            val batch = staticBatchVbos[i]
+            val texId = materialTextures[batch.materialId] ?: houseAtlasTextureId
+            if (texId != boundTexId) {
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
+                boundTexId = texId
+            }
+            drawVbo(batch.vboId, batch.vertexCount, modelMatrix)
+        }
+
+        val doorWoodTex = materialTextures[TextureAtlasBuilder.MAT_DOOR_WOOD] ?: houseAtlasTextureId
+        val doorGateTex = materialTextures[TextureAtlasBuilder.MAT_DOOR_GATE] ?: houseAtlasTextureId
+        val metalTex = materialTextures[TextureAtlasBuilder.TILE_METAL] ?: houseAtlasTextureId
+        val oakTex = materialTextures[TextureAtlasBuilder.MAT_OAK_FURNITURE] ?: houseAtlasTextureId
+        val walnutTex = materialTextures[TextureAtlasBuilder.TILE_MAHOGANY] ?: houseAtlasTextureId
 
         synchronized(engine.lock) {
-            // Doors + Rounded Brass Knobs
+            // 2. Doors (Carved 6-Panel Wood & Riveted Iron Gate/Safe Doors) + Brass Knobs
             for (door in doorsCopy) {
                 Matrix.setIdentityM(modelMatrix, 0)
                 Matrix.translateM(modelMatrix, 0, door.hingePos.x, door.hingePos.y, door.hingePos.z)
                 Matrix.rotateM(modelMatrix, 0, door.currentYawDeg, 0f, 1f, 0f)
 
+                val isIronDoor = door.lockType == DoorLockType.BACKYARD_GATE || door.lockType == DoorLockType.SAFE_DOOR
+                val doorTex = if (isIronDoor) doorGateTex else doorWoodTex
+                if (doorTex != boundTexId) {
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, doorTex)
+                    boundTexId = doorTex
+                }
                 System.arraycopy(modelMatrix, 0, subMatrix, 0, 16)
                 Matrix.translateM(subMatrix, 0, 0f, 0f, -door.thickness * 0.5f)
                 Matrix.scaleM(subMatrix, 0, door.width, door.height, door.thickness)
-                GLES20.glUniform3f(shader.uTintLoc, door.woodColor.first, door.woodColor.second, door.woodColor.third)
-                drawVbo(mahoganyBoxVboId, unitBoxVertexCount, subMatrix)
+                if (isIronDoor) {
+                    GLES20.glUniform3f(shader.uTintLoc, 0.96f, 0.97f, 1.0f)
+                } else {
+                    GLES20.glUniform3f(shader.uTintLoc, door.woodColor.first, door.woodColor.second, door.woodColor.third)
+                }
+                drawVbo(doorPanelBoxVboId, unitBoxVertexCount, subMatrix)
 
+                if (houseAtlasTextureId != boundTexId) {
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, houseAtlasTextureId)
+                    boundTexId = houseAtlasTextureId
+                }
                 // Front brass sphere-like knob
                 System.arraycopy(modelMatrix, 0, subMatrix, 0, 16)
                 Matrix.translateM(subMatrix, 0, door.width * 0.86f, door.height * 0.46f, door.thickness * 0.5f)
@@ -230,19 +278,26 @@ class HouseRenderer(
                 drawVbo(unitKnobVbo.first, unitKnobVbo.second, subMatrix)
             }
 
-            // Openable Hinged Cabinets + Brass Knobs
+            // 3. Openable Hinged Cabinets (Carved Wood Panels + Brass Knobs)
             for (cab in cabinetsCopy) {
                 Matrix.setIdentityM(modelMatrix, 0)
                 Matrix.translateM(modelMatrix, 0, cab.hingePos.x, cab.hingePos.y, cab.hingePos.z)
                 Matrix.rotateM(modelMatrix, 0, cab.currentYawDeg, 0f, 1f, 0f)
 
+                if (doorWoodTex != boundTexId) {
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, doorWoodTex)
+                    boundTexId = doorWoodTex
+                }
                 System.arraycopy(modelMatrix, 0, subMatrix, 0, 16)
                 Matrix.translateM(subMatrix, 0, 0f, 0f, -cab.thickness * 0.5f)
                 Matrix.scaleM(subMatrix, 0, cab.width, cab.height, cab.thickness)
                 GLES20.glUniform3f(shader.uTintLoc, cab.woodColor.first, cab.woodColor.second, cab.woodColor.third)
-                drawVbo(mahoganyBoxVboId, unitBoxVertexCount, subMatrix)
+                drawVbo(doorPanelBoxVboId, unitBoxVertexCount, subMatrix)
 
-                // Front brass knob
+                if (houseAtlasTextureId != boundTexId) {
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, houseAtlasTextureId)
+                    boundTexId = houseAtlasTextureId
+                }
                 System.arraycopy(modelMatrix, 0, subMatrix, 0, 16)
                 Matrix.translateM(subMatrix, 0, cab.width * 0.84f, cab.height * 0.52f, cab.thickness * 0.5f)
                 Matrix.rotateM(subMatrix, 0, 90f, 1f, 0f, 0f)
@@ -250,7 +305,6 @@ class HouseRenderer(
                 GLES20.glUniform3f(shader.uTintLoc, 0.92f, 0.76f, 0.28f)
                 drawVbo(unitKnobVbo.first, unitKnobVbo.second, subMatrix)
 
-                // Back brass knob
                 System.arraycopy(modelMatrix, 0, subMatrix, 0, 16)
                 Matrix.translateM(subMatrix, 0, cab.width * 0.84f, cab.height * 0.52f, -cab.thickness * 0.5f)
                 Matrix.rotateM(subMatrix, 0, -90f, 1f, 0f, 0f)
@@ -258,15 +312,105 @@ class HouseRenderer(
                 drawVbo(unitKnobVbo.first, unitKnobVbo.second, subMatrix)
             }
 
-            // Front Exit Locks at Z = 9.5
+            // 4. Sculpted Deep 5-Part Carpenter Drawers + Dark Interior Bed + Proud Front Fascia + Brass Knobs
+            for (drawer in engine.world.drawers) {
+                val offset = drawer.slideDir * drawer.currentSlide
+                val cx = drawer.basePos.x + offset.x
+                val cy = drawer.basePos.y + offset.y
+                val cz = drawer.basePos.z + offset.z
+                val w = drawer.width
+                val h = drawer.height
+                val d = drawer.depth
+                val wallT = 0.024f
+                val botT = 0.028f
+                val sideH = (h - botT).coerceAtLeast(0.06f)
+                val sideCenterY = cy + botT * 0.5f
+                val cr = drawer.woodColor.first
+                val cg = drawer.woodColor.second
+                val cb = drawer.woodColor.third
+
+                val drawerTex = if (cr > 0.84f && cg > 0.66f) oakTex else walnutTex
+                if (drawerTex != boundTexId) {
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, drawerTex)
+                    boundTexId = drawerTex
+                }
+
+                // Bottom plank
+                drawCenteredBox(cx, cy - h * 0.5f + botT * 0.5f, cz, w - 0.006f, botT, d - 0.006f, cr * 0.88f, cg * 0.86f, cb * 0.84f)
+                // Dark recessed interior floor bed
+                drawCenteredBox(cx, cy - h * 0.5f + botT + 0.004f, cz, w - wallT * 2.1f, 0.008f, d - wallT * 2.1f, cr * 0.42f, cg * 0.36f, cb * 0.32f)
+                // Perimeter side walls (West, East, North, South)
+                drawCenteredBox(cx - w * 0.5f + wallT * 0.5f, sideCenterY, cz, wallT, sideH, d, cr * 0.94f, cg * 0.92f, cb * 0.90f)
+                drawCenteredBox(cx + w * 0.5f - wallT * 0.5f, sideCenterY, cz, wallT, sideH, d, cr * 0.94f, cg * 0.92f, cb * 0.90f)
+                drawCenteredBox(cx, sideCenterY, cz - d * 0.5f + wallT * 0.5f, w - wallT * 2f, sideH, wallT, cr, cg, cb)
+                drawCenteredBox(cx, sideCenterY, cz + d * 0.5f - wallT * 0.5f, w - wallT * 2f, sideH, wallT, cr, cg, cb)
+
+                // Proud beveled faceplate along slideDir so closed/open drawers read as solid cabinet fronts
+                val frontThick = 0.032f
+                when {
+                    drawer.slideDir.x > 0.5f ->
+                        drawCenteredBox(cx + w * 0.5f - 0.006f, cy, cz, frontThick, h + 0.018f, d + 0.022f, minOf(1f, cr * 1.06f), minOf(1f, cg * 1.05f), minOf(1f, cb * 1.04f))
+                    drawer.slideDir.x < -0.5f ->
+                        drawCenteredBox(cx - w * 0.5f + 0.006f, cy, cz, frontThick, h + 0.018f, d + 0.022f, minOf(1f, cr * 1.06f), minOf(1f, cg * 1.05f), minOf(1f, cb * 1.04f))
+                    drawer.slideDir.z > 0.5f ->
+                        drawCenteredBox(cx, cy, cz + d * 0.5f - 0.006f, w + 0.022f, h + 0.018f, frontThick, minOf(1f, cr * 1.06f), minOf(1f, cg * 1.05f), minOf(1f, cb * 1.04f))
+                    else ->
+                        drawCenteredBox(cx, cy, cz - d * 0.5f + 0.006f, w + 0.022f, h + 0.018f, frontThick, minOf(1f, cr * 1.06f), minOf(1f, cg * 1.05f), minOf(1f, cb * 1.04f))
+                }
+
+                // Brass escutcheon plate + turned brass pull knob
+                if (metalTex != boundTexId) {
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, metalTex)
+                    boundTexId = metalTex
+                }
+                when {
+                    abs(drawer.slideDir.x) > 0.5f ->
+                        drawCenteredBox(cx + drawer.slideDir.x * (w * 0.5f + 0.012f), cy, cz, 0.008f, 0.044f, 0.14f, 0.78f, 0.62f, 0.24f)
+                    else ->
+                        drawCenteredBox(cx, cy, cz + drawer.slideDir.z * (d * 0.5f + 0.012f), 0.14f, 0.044f, 0.008f, 0.78f, 0.62f, 0.24f)
+                }
+
+                if (houseAtlasTextureId != boundTexId) {
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, houseAtlasTextureId)
+                    boundTexId = houseAtlasTextureId
+                }
+                Matrix.setIdentityM(modelMatrix, 0)
+                Matrix.translateM(
+                    modelMatrix, 0,
+                    cx + drawer.slideDir.x * (w * 0.5f + 0.012f),
+                    cy,
+                    cz + drawer.slideDir.z * (d * 0.5f + 0.012f)
+                )
+                when {
+                    drawer.slideDir.x > 0.5f -> Matrix.rotateM(modelMatrix, 0, -90f, 0f, 0f, 1f)
+                    drawer.slideDir.x < -0.5f -> Matrix.rotateM(modelMatrix, 0, 90f, 0f, 0f, 1f)
+                    drawer.slideDir.z > 0.5f -> Matrix.rotateM(modelMatrix, 0, 90f, 1f, 0f, 0f)
+                    drawer.slideDir.z < -0.5f -> Matrix.rotateM(modelMatrix, 0, -90f, 1f, 0f, 0f)
+                }
+                Matrix.scaleM(modelMatrix, 0, 0.72f, 0.72f, 0.72f)
+                GLES20.glUniform3f(shader.uTintLoc, 0.94f, 0.78f, 0.30f)
+                drawVbo(unitKnobVbo.first, unitKnobVbo.second, modelMatrix)
+            }
+
+            // 5. Front Exit Locks & Interactive Hardware
             if (!frontLocks.plankRemoved) {
+                if (oakTex != boundTexId) {
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, oakTex)
+                    boundTexId = oakTex
+                }
                 Matrix.setIdentityM(modelMatrix, 0)
                 Matrix.translateM(modelMatrix, 0, -0.88f, 1.15f, 9.32f)
                 Matrix.rotateM(modelMatrix, 0, -5f, 0f, 0f, 1f)
                 Matrix.scaleM(modelMatrix, 0, 1.76f, 0.22f, 0.07f)
-                GLES20.glUniform3f(shader.uTintLoc, 0.78f, 0.58f, 0.40f)
+                GLES20.glUniform3f(shader.uTintLoc, 0.88f, 0.70f, 0.48f)
                 drawVbo(mahoganyBoxVboId, unitBoxVertexCount, modelMatrix)
             }
+
+            if (houseAtlasTextureId != boundTexId) {
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, houseAtlasTextureId)
+                boundTexId = houseAtlasTextureId
+            }
+
             if (!frontLocks.padlockUnlocked) {
                 Matrix.setIdentityM(modelMatrix, 0)
                 Matrix.translateM(modelMatrix, 0, 0.52f, 0.92f, 9.28f)
@@ -274,7 +418,7 @@ class HouseRenderer(
                 drawVbo(padlockVbo.first, padlockVbo.second, modelMatrix)
             }
 
-            // Sculpted Front Door Keypad Housing + Tactile Buttons + Status LED (driven by world anchor)
+            // Sculpted Front Door Keypad Housing + Tactile Buttons + Status LED
             val keypadPos = engine.world.keypadAnchor
             Matrix.setIdentityM(modelMatrix, 0)
             Matrix.translateM(modelMatrix, 0, keypadPos.x, keypadPos.y, keypadPos.z)
@@ -293,7 +437,7 @@ class HouseRenderer(
             }
             drawVbo(statusBulbVbo.first, statusBulbVbo.second, modelMatrix)
 
-            // Coiled Security Alarm Wire (driven by world anchor)
+            // Coiled Security Alarm Wire
             val wirePos = engine.world.alarmWireAnchor
             Matrix.setIdentityM(modelMatrix, 0)
             Matrix.translateM(modelMatrix, 0, wirePos.x, wirePos.y, wirePos.z)
@@ -304,7 +448,7 @@ class HouseRenderer(
                 drawVbo(wireCutVbo.first, wireCutVbo.second, modelMatrix)
             }
 
-            // Detailed Basement Breaker Box (driven by world anchor)
+            // Detailed Basement Breaker Box
             val breakerPos = engine.world.breakerAnchor
             Matrix.setIdentityM(modelMatrix, 0)
             Matrix.translateM(modelMatrix, 0, breakerPos.x, breakerPos.y, breakerPos.z)
@@ -344,11 +488,18 @@ class HouseRenderer(
             // Backyard Gate Lock Visuals (steel bolt bar + brass gate padlock)
             val gateAnchor = engine.world.backyardGateAnchor
             if (!backyardLocks.wrenchUnbolted) {
+                if (metalTex != boundTexId) {
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, metalTex)
+                    boundTexId = metalTex
+                }
                 Matrix.setIdentityM(modelMatrix, 0)
                 Matrix.translateM(modelMatrix, 0, gateAnchor.x - 0.58f, gateAnchor.y + 1.16f, gateAnchor.z + 0.08f)
                 Matrix.scaleM(modelMatrix, 0, 1.16f, 0.10f, 0.06f)
                 GLES20.glUniform3f(shader.uTintLoc, 0.68f, 0.72f, 0.78f)
                 drawVbo(solidBoxVboId, unitBoxVertexCount, modelMatrix)
+
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, houseAtlasTextureId)
+                boundTexId = houseAtlasTextureId
             }
             if (!backyardLocks.gateKeyUnlocked) {
                 Matrix.setIdentityM(modelMatrix, 0)
@@ -357,7 +508,7 @@ class HouseRenderer(
                 drawVbo(padlockVbo.first, padlockVbo.second, modelMatrix)
             }
 
-            // Backyard Wishing Well raised bucket when cranked (driven by world anchor)
+            // Backyard Wishing Well raised bucket when cranked
             if (engine.world.well.isCranked) {
                 val bucketPos = engine.world.wellBucketAnchor
                 Matrix.setIdentityM(modelMatrix, 0)
@@ -373,38 +524,6 @@ class HouseRenderer(
                 GLES20.glUniform3f(shader.uTintLoc, 0.72f, 0.75f, 0.80f)
                 val (tVbo, tCount) = if (trap.isTriggered) bearTrapClosedVbo else bearTrapOpenVbo
                 drawVbo(tVbo, tCount, modelMatrix)
-            }
-
-            // Hollow 5-sided Drawers + brass handle knobs
-            for (drawer in engine.world.drawers) {
-                val offset = drawer.slideDir * drawer.currentSlide
-                val cx = drawer.basePos.x + offset.x
-                val cy = drawer.basePos.y + offset.y
-                val cz = drawer.basePos.z + offset.z
-
-                Matrix.setIdentityM(modelMatrix, 0)
-                Matrix.translateM(modelMatrix, 0, cx, cy, cz)
-                Matrix.scaleM(modelMatrix, 0, drawer.width, drawer.height, drawer.depth)
-                GLES20.glUniform3f(shader.uTintLoc, drawer.woodColor.first, drawer.woodColor.second, drawer.woodColor.third)
-                drawVbo(drawerTrayVbo.first, drawerTrayVbo.second, modelMatrix)
-
-                // Brass pull knob oriented along drawer.slideDir
-                Matrix.setIdentityM(modelMatrix, 0)
-                Matrix.translateM(
-                    modelMatrix, 0,
-                    cx + drawer.slideDir.x * drawer.width * 0.5f,
-                    cy,
-                    cz + drawer.slideDir.z * drawer.depth * 0.5f
-                )
-                when {
-                    drawer.slideDir.x > 0.5f -> Matrix.rotateM(modelMatrix, 0, -90f, 0f, 0f, 1f)
-                    drawer.slideDir.x < -0.5f -> Matrix.rotateM(modelMatrix, 0, 90f, 0f, 0f, 1f)
-                    drawer.slideDir.z > 0.5f -> Matrix.rotateM(modelMatrix, 0, 90f, 1f, 0f, 0f)
-                    drawer.slideDir.z < -0.5f -> Matrix.rotateM(modelMatrix, 0, -90f, 1f, 0f, 0f)
-                }
-                Matrix.scaleM(modelMatrix, 0, 0.72f, 0.72f, 0.72f)
-                GLES20.glUniform3f(shader.uTintLoc, 0.92f, 0.76f, 0.28f)
-                drawVbo(unitKnobVbo.first, unitKnobVbo.second, modelMatrix)
             }
 
             // Sculpted Rounded Noise Props (Ceramic Vase, Steel Kettle, Vintage Radio)
@@ -432,11 +551,11 @@ class HouseRenderer(
                     val drawerSlide = engine.world.drawers.find { it.id == cid }?.currentSlide
                     if (drawerSlide != null && drawerSlide < 0.04f) continue
                     val doorDelta = engine.world.doors.find { it.id == cid }?.let {
-                        kotlin.math.abs(it.currentYawDeg - it.closedYawDeg)
+                        abs(it.currentYawDeg - it.closedYawDeg)
                     }
                     if (doorDelta != null && doorDelta < 6f) continue
                     val cabDelta = engine.world.cabinets.find { it.id == cid }?.let {
-                        kotlin.math.abs(it.currentYawDeg - it.closedYawDeg)
+                        abs(it.currentYawDeg - it.closedYawDeg)
                     }
                     if (cabDelta != null && cabDelta < 6f) continue
                 }
@@ -460,15 +579,15 @@ class HouseRenderer(
             }
         }
 
-        // 2. Render Articulated Anatomical Haseeb Character with his Photo Atlas
+        // 6. Render Articulated Anatomical Haseeb Character with his Photo Atlas
         if (haseebSnap.isActive) {
             drawHaseebCharacter(haseebSnap)
         }
 
-        // 3. Render Held Item Viewmodel
+        // 7. Render Held Item Viewmodel
         if (heldItem != null && !hideViewmodel) {
             val (vbo, vCount) = itemVbos[heldItem] ?: return
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, houseTextureId)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, houseAtlasTextureId)
             GLES20.glClear(GLES20.GL_DEPTH_BUFFER_BIT)
             Matrix.setIdentityM(viewMatrix, 0)
             Matrix.multiplyMM(vpMatrix, 0, projMatrix, 0, viewMatrix, 0)
@@ -489,6 +608,24 @@ class HouseRenderer(
         }
     }
 
+    private fun drawCenteredBox(
+        cx: Float,
+        cy: Float,
+        cz: Float,
+        sx: Float,
+        sy: Float,
+        sz: Float,
+        r: Float,
+        g: Float,
+        b: Float
+    ) {
+        Matrix.setIdentityM(modelMatrix, 0)
+        Matrix.translateM(modelMatrix, 0, cx, cy, cz)
+        Matrix.scaleM(modelMatrix, 0, sx, sy, sz)
+        GLES20.glUniform3f(shader.uTintLoc, r, g, b)
+        drawVbo(centeredBoxVboId, centeredBoxVertexCount, modelMatrix)
+    }
+
     private fun drawHaseebCharacter(snap: HaseebSnapshot) {
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, haseebTextureId)
         if (snap.aiState == HaseebAiState.STUNNED) {
@@ -505,22 +642,19 @@ class HouseRenderer(
             snap.aiState != HaseebAiState.STUNNED
         val legSwing = if (isMoving) sin(snap.walkCycle) * 34f else 0f
         val armSwing = if (isMoving) sin(snap.walkCycle) * 28f else 0f
-        val bodyBob = if (isMoving) kotlin.math.abs(sin(snap.walkCycle)) * 0.036f else 0f
+        val bodyBob = if (isMoving) abs(sin(snap.walkCycle)) * 0.036f else 0f
         val creepyHunch = if (snap.aiState == HaseebAiState.STUNNED) 26f else snap.bodyLeanDeg
         val strikeTwist = if (snap.aiState == HaseebAiState.KNOCKING_OUT_PLAYER) snap.knockoutSwingDeg * 0.28f else 0f
 
-        // Base character transform at floor position
         Matrix.setIdentityM(modelMatrix, 0)
         Matrix.translateM(modelMatrix, 0, snap.position.x, snap.position.y + bodyBob, snap.position.z)
         Matrix.rotateM(modelMatrix, 0, snap.yawDeg + strikeTwist, 0f, 1f, 0f)
 
-        // Torso with creepy forward hunch / knockout lunge / hide-peering bend / stunned slump
         System.arraycopy(modelMatrix, 0, subMatrix, 0, 16)
         Matrix.translateM(subMatrix, 0, 0f, 0.78f, 0f)
         Matrix.rotateM(subMatrix, 0, creepyHunch, 1f, 0f, 0f)
         drawVbo(haseebTorsoVbo.first, haseebTorsoVbo.second, subMatrix)
 
-        // Head (mounted slightly forward with neck hunch + eerie look / peering tilt)
         val headOffsetZ = 0.05f + creepyHunch * 0.008f
         System.arraycopy(modelMatrix, 0, subMatrix, 0, 16)
         Matrix.translateM(subMatrix, 0, 0f, 1.44f, headOffsetZ)
@@ -532,7 +666,6 @@ class HouseRenderer(
         }
         drawVbo(haseebHeadVbo.first, haseebHeadVbo.second, subMatrix)
 
-        // Left Arm (shoulder at x = -0.25, y = 1.38)
         System.arraycopy(modelMatrix, 0, subMatrix, 0, 16)
         Matrix.translateM(subMatrix, 0, -0.25f, 1.38f, headOffsetZ)
         when (snap.aiState) {
@@ -554,7 +687,6 @@ class HouseRenderer(
         }
         drawVbo(haseebLeftArmVbo.first, haseebLeftArmVbo.second, subMatrix)
 
-        // Right Arm (shoulder at x = +0.25, y = 1.38)
         System.arraycopy(modelMatrix, 0, subMatrix, 0, 16)
         Matrix.translateM(subMatrix, 0, 0.25f, 1.38f, headOffsetZ)
         when (snap.aiState) {
@@ -576,13 +708,11 @@ class HouseRenderer(
         }
         drawVbo(haseebRightArmVbo.first, haseebRightArmVbo.second, subMatrix)
 
-        // Left Leg (hip at x = -0.10, y = 0.78)
         System.arraycopy(modelMatrix, 0, subMatrix, 0, 16)
         Matrix.translateM(subMatrix, 0, -0.10f, 0.78f, 0f)
         Matrix.rotateM(subMatrix, 0, legSwing, 1f, 0f, 0f)
         drawVbo(haseebLeftLegVbo.first, haseebLeftLegVbo.second, subMatrix)
 
-        // Right Leg (hip at x = +0.10, y = 0.78)
         System.arraycopy(modelMatrix, 0, subMatrix, 0, 16)
         Matrix.translateM(subMatrix, 0, 0.10f, 0.78f, 0f)
         Matrix.rotateM(subMatrix, 0, -legSwing, 1f, 0f, 0f)
@@ -617,34 +747,56 @@ class HouseRenderer(
     private fun uploadStaticHouseMesh() {
         val currentWorld = engine.world
         builtWorldRef = currentWorld
-        if (staticVboId != 0) GLES20.glDeleteBuffers(1, intArrayOf(staticVboId), 0)
-        val verts = currentWorld.staticVertices
-        staticVertexCount = verts.size / 11
-        staticVboId = createVbo(verts)
+
+        if (staticBatchVbos.isNotEmpty()) {
+            val oldIds = IntArray(staticBatchVbos.size) { staticBatchVbos[it].vboId }
+            GLES20.glDeleteBuffers(oldIds.size, oldIds, 0)
+            for (id in oldIds) allocatedVboIds.remove(id)
+            staticBatchVbos.clear()
+        }
+
+        val sortedIds = currentWorld.staticBatches.keys.sorted()
+        for (matId in sortedIds) {
+            val verts = currentWorld.staticBatches[matId] ?: continue
+            if (verts.isEmpty()) continue
+            val vboId = createVbo(verts)
+            staticBatchVbos.add(StaticBatchVbo(matId, vboId, verts.size / 11))
+        }
     }
 
     private fun uploadUnitBoxMeshes() {
-        val mahog = LowPolyMeshBuilder().apply {
+        // Dedicated 0..1 carved door / cabinet leaf box: full [0..1] front/back panel UVs, solid stile UVs on thin sides
+        val doorPanel = LowPolyMeshBuilder(fullTextureUvMode = true).apply {
+            val uvFace = floatArrayOf(0f, 0f, 1f, 1f)
+            val uvEdge = floatArrayOf(0.02f, 0.04f, 0.14f, 0.96f)
+            addUvBox(
+                0f, 0f, 0f, 1f, 1f, 1f,
+                1f, 1f, 1f, 0.06f,
+                uvFront = uvFace, uvBack = uvFace,
+                uvLeft = uvEdge, uvRight = uvEdge,
+                uvTop = uvEdge, uvBottom = uvEdge
+            )
+        }
+        doorPanelBoxVboId = createVbo(doorPanel.toFloatArray())
+
+        // 0..1 cornered unit boxes for plank / bolt bar (uses dedicated single texture [0..1] UVs)
+        val mahog = LowPolyMeshBuilder(fullTextureUvMode = true).apply {
             addBox(0f, 0f, 0f, 1f, 1f, 1f, 1f, 1f, 1f, TextureAtlasBuilder.TILE_MAHOGANY, 0.08f)
         }
         unitBoxVertexCount = mahog.vertexCount
         mahoganyBoxVboId = createVbo(mahog.toFloatArray())
 
-        val solid = LowPolyMeshBuilder().apply {
+        val solid = LowPolyMeshBuilder(fullTextureUvMode = true).apply {
             addBox(0f, 0f, 0f, 1f, 1f, 1f, 1f, 1f, 1f, TextureAtlasBuilder.TILE_WHITE_SOLID, 0.08f)
         }
         solidBoxVboId = createVbo(solid.toFloatArray())
 
-        // Hollow 5-sided open-top unit drawer tray (-0.5..0.5 in X/Y/Z) so items inside are visibly cradled
-        val tray = LowPolyMeshBuilder().apply {
-            addBox(-0.50f, -0.50f, -0.50f, 0.50f, -0.32f, 0.50f, 0.84f, 0.80f, 0.76f, TextureAtlasBuilder.TILE_OAK_FLOOR, 0.06f)
-            addBox(-0.41f, -0.32f, -0.41f, 0.41f, -0.29f, 0.41f, 0.48f, 0.40f, 0.34f, TextureAtlasBuilder.TILE_OAK_FLOOR, 0.02f)
-            addBox(-0.50f, -0.32f, -0.50f, -0.42f, 0.50f, 0.50f, 0.96f, 0.94f, 0.92f, TextureAtlasBuilder.TILE_MAHOGANY, 0.08f)
-            addBox(0.42f, -0.32f, -0.50f, 0.50f, 0.50f, 0.50f, 0.96f, 0.94f, 0.92f, TextureAtlasBuilder.TILE_MAHOGANY, 0.08f)
-            addBox(-0.42f, -0.32f, -0.50f, 0.42f, 0.50f, -0.42f, 1.0f, 1.0f, 1.0f, TextureAtlasBuilder.TILE_MAHOGANY, 0.08f)
-            addBox(-0.42f, -0.32f, 0.42f, 0.42f, 0.50f, 0.50f, 1.0f, 1.0f, 1.0f, TextureAtlasBuilder.TILE_MAHOGANY, 0.08f)
+        // -0.5..0.5 centered unit box for deep sculpted 5-part drawers
+        val centered = LowPolyMeshBuilder(fullTextureUvMode = true).apply {
+            addBox(-0.5f, -0.5f, -0.5f, 0.5f, 0.5f, 0.5f, 1f, 1f, 1f, TextureAtlasBuilder.MAT_OAK_FURNITURE, 0.06f)
         }
-        drawerTrayVbo = createVbo(tray.toFloatArray()) to tray.vertexCount
+        centeredBoxVertexCount = centered.vertexCount
+        centeredBoxVboId = createVbo(centered.toFloatArray())
     }
 
     private fun uploadRoundedPropMeshes() {
@@ -672,31 +824,25 @@ class HouseRenderer(
 
         // Detailed Basement Electrical Breaker Box (mounted on South wall facing -Z into Cellar)
         val breaker = LowPolyMeshBuilder().apply {
-            // Outer flanged steel cabinet back & recessed inner chassis
             addBox(-0.46f, -0.46f, -0.14f, 0.46f, 0.46f, 0.02f, 0.30f, 0.33f, 0.37f, TextureAtlasBuilder.TILE_METAL)
             addBox(-0.40f, -0.40f, -0.16f, 0.40f, 0.40f, -0.14f, 0.16f, 0.18f, 0.21f, TextureAtlasBuilder.TILE_METAL)
-            // Outer bezel trim strips
             addBox(-0.48f, 0.41f, -0.17f, 0.48f, 0.48f, -0.13f, 0.42f, 0.45f, 0.50f, TextureAtlasBuilder.TILE_METAL)
             addBox(-0.48f, -0.48f, -0.17f, 0.48f, -0.41f, -0.13f, 0.42f, 0.45f, 0.50f, TextureAtlasBuilder.TILE_METAL)
             addBox(-0.48f, -0.41f, -0.17f, -0.41f, 0.41f, -0.13f, 0.42f, 0.45f, 0.50f, TextureAtlasBuilder.TILE_METAL)
             addBox(0.41f, -0.41f, -0.17f, 0.48f, 0.41f, -0.13f, 0.42f, 0.45f, 0.50f, TextureAtlasBuilder.TILE_METAL)
-            // Swung-open steel cabinet door on left hinge + yellow high-voltage badge
             addBox(-0.48f, -0.43f, -0.42f, -0.44f, 0.43f, -0.15f, 0.38f, 0.42f, 0.46f, TextureAtlasBuilder.TILE_METAL)
             addBox(-0.438f, 0.04f, -0.35f, -0.432f, 0.25f, -0.20f, 0.94f, 0.76f, 0.14f, TextureAtlasBuilder.TILE_LAMP_GLOW)
-            // Steel ceiling conduit riser + junction bushing
             addCylinder(-0.14f, 0.46f, -0.06f, 0.035f, 0.95f, 8, 0.48f, 0.52f, 0.56f, TextureAtlasBuilder.TILE_METAL)
             addCylinder(0.14f, 0.46f, -0.06f, 0.030f, 0.95f, 8, 0.48f, 0.52f, 0.56f, TextureAtlasBuilder.TILE_METAL)
-            // Porcelain fuse socket cradle + copper spring jaws (left bay)
-            addBox(-0.26f, -0.16f, -0.20f, 0.02f, 0.18f, -0.15f, 0.90f, 0.89f, 0.84f, TextureAtlasBuilder.TILE_BATHROOM)
+            addBox(-0.26f, -0.16f, -0.20f, 0.02f, 0.18f, -0.15f, 0.90f, 0.89f, 0.84f, TextureAtlasBuilder.TILE_WHITE_SOLID)
             addBox(-0.19f, 0.09f, -0.26f, -0.05f, 0.14f, -0.20f, 0.88f, 0.56f, 0.24f, TextureAtlasBuilder.TILE_METAL)
             addBox(-0.19f, -0.13f, -0.26f, -0.05f, -0.08f, -0.20f, 0.88f, 0.56f, 0.24f, TextureAtlasBuilder.TILE_METAL)
-            // Analog voltage dial & busbar plate (right bay)
-            addBox(0.08f, 0.06f, -0.17f, 0.28f, 0.24f, -0.15f, 0.88f, 0.86f, 0.76f, TextureAtlasBuilder.TILE_BATHROOM)
+            addBox(0.08f, 0.06f, -0.17f, 0.28f, 0.24f, -0.15f, 0.88f, 0.86f, 0.76f, TextureAtlasBuilder.TILE_WHITE_SOLID)
             addBox(0.10f, -0.24f, -0.19f, 0.26f, -0.02f, -0.15f, 0.22f, 0.24f, 0.28f, TextureAtlasBuilder.TILE_METAL)
         }
         breakerBodyVbo = createVbo(breaker.toFloatArray()) to breaker.vertexCount
 
-        // Breaker Knife-Switch Lever Handle (pivots at origin)
+        // Breaker Knife-Switch Lever Handle
         val breakerLever = LowPolyMeshBuilder().apply {
             addCylinder(-0.07f, 0f, 0f, 0.014f, 0.16f, 6, 0.72f, 0.76f, 0.80f, TextureAtlasBuilder.TILE_METAL)
             addCylinder(0.07f, 0f, 0f, 0.014f, 0.16f, 6, 0.72f, 0.76f, 0.80f, TextureAtlasBuilder.TILE_METAL)
@@ -709,7 +855,6 @@ class HouseRenderer(
             addBox(-0.115f, -0.16f, -0.048f, 0.115f, 0.16f, 0.02f, 0.24f, 0.27f, 0.32f, TextureAtlasBuilder.TILE_METAL)
             addBox(-0.092f, -0.135f, -0.056f, 0.092f, 0.135f, -0.048f, 0.38f, 0.41f, 0.46f, TextureAtlasBuilder.TILE_METAL)
             addBox(-0.072f, 0.048f, -0.062f, 0.072f, 0.108f, -0.054f, 0.08f, 0.22f, 0.18f, TextureAtlasBuilder.TILE_LAMP_GLOW)
-            // 3x3 raised buttons
             for (row in 0 until 3) {
                 for (col in 0 until 3) {
                     val bx = (col - 1) * 0.048f
@@ -741,9 +886,9 @@ class HouseRenderer(
 
         // Sculpted Ceramic Vase
         val vase = LowPolyMeshBuilder().apply {
-            addTaperedCylinder(0f, 0.0f, 0f, 0.09f, 0.16f, 0.20f, 12, 0.95f, 0.95f, 0.95f, TextureAtlasBuilder.TILE_BATHROOM)
-            addTaperedCylinder(0f, 0.20f, 0f, 0.16f, 0.07f, 0.18f, 12, 0.90f, 0.92f, 0.96f, TextureAtlasBuilder.TILE_BATHROOM)
-            addTaperedCylinder(0f, 0.38f, 0f, 0.07f, 0.095f, 0.10f, 12, 0.96f, 0.96f, 0.98f, TextureAtlasBuilder.TILE_BATHROOM)
+            addTaperedCylinder(0f, 0.0f, 0f, 0.09f, 0.16f, 0.20f, 12, 0.95f, 0.93f, 0.90f, TextureAtlasBuilder.TILE_WHITE_SOLID)
+            addTaperedCylinder(0f, 0.20f, 0f, 0.16f, 0.07f, 0.18f, 12, 0.92f, 0.90f, 0.86f, TextureAtlasBuilder.TILE_WHITE_SOLID)
+            addTaperedCylinder(0f, 0.38f, 0f, 0.07f, 0.095f, 0.10f, 12, 0.96f, 0.94f, 0.90f, TextureAtlasBuilder.TILE_WHITE_SOLID)
         }
         vaseVbo = createVbo(vase.toFloatArray()) to vase.vertexCount
 
@@ -765,7 +910,7 @@ class HouseRenderer(
         }
         radioVbo = createVbo(radio.toFloatArray()) to radio.vertexCount
 
-        // Bear Trap Open (jaws spread flat with serrated metal ring & pan trigger)
+        // Bear Trap Open
         val trapOpen = LowPolyMeshBuilder().apply {
             addCylinder(0f, 0f, 0f, 0.28f, 0.024f, 12, 0.34f, 0.36f, 0.40f, TextureAtlasBuilder.TILE_METAL)
             addCylinder(0f, 0.024f, 0f, 0.10f, 0.015f, 10, 0.65f, 0.22f, 0.20f, TextureAtlasBuilder.TILE_METAL)
@@ -774,7 +919,7 @@ class HouseRenderer(
         }
         bearTrapOpenVbo = createVbo(trapOpen.toFloatArray()) to trapOpen.vertexCount
 
-        // Bear Trap Snapped Shut (jaws clamped up at center)
+        // Bear Trap Snapped Shut
         val trapClosed = LowPolyMeshBuilder().apply {
             addCylinder(0f, 0f, 0f, 0.24f, 0.024f, 12, 0.30f, 0.32f, 0.35f, TextureAtlasBuilder.TILE_METAL)
             addBox(-0.24f, 0.024f, -0.06f, 0.24f, 0.14f, 0.06f, 0.72f, 0.28f, 0.26f, TextureAtlasBuilder.TILE_METAL)
@@ -795,7 +940,6 @@ class HouseRenderer(
             val (r, g, bl) = type.colorRgb
             when (type) {
                 ItemType.PADLOCK_KEY, ItemType.SAFE_KEY, ItemType.GATE_KEY -> {
-                    // Ornate key bow ring, fluted stem, collar, and 3-tooth bitted blade
                     b.addEllipticalTapered(0f, 0.0f, 0f, 0.062f, 0.018f, 0.062f, 0.018f, 0.045f, 12, r, g, bl, TextureAtlasBuilder.TILE_METAL)
                     b.addCylinder(0f, 0.045f, 0f, 0.024f, 0.022f, 10, r * 0.9f, g * 0.9f, bl * 0.9f, TextureAtlasBuilder.TILE_METAL)
                     b.addCylinder(0f, 0.067f, 0f, 0.014f, 0.22f, 8, r, g, bl, TextureAtlasBuilder.TILE_METAL)
@@ -804,7 +948,6 @@ class HouseRenderer(
                     b.addBox(0.014f, 0.268f, -0.010f, 0.066f, 0.288f, 0.010f, r, g, bl, TextureAtlasBuilder.TILE_METAL)
                 }
                 ItemType.CROWBAR -> {
-                    // Hexagonal steel shaft + tapered pry wedge + 3-segment curved gooseneck claw
                     b.addCylinder(0f, 0.0f, 0f, 0.020f, 0.40f, 6, r, g, bl, TextureAtlasBuilder.TILE_METAL)
                     b.addBox(-0.022f, -0.03f, -0.016f, 0.022f, 0.01f, 0.016f, 0.72f, 0.74f, 0.78f, TextureAtlasBuilder.TILE_METAL)
                     b.addTaperedCylinder(0f, 0.40f, -0.02f, 0.020f, 0.018f, 0.065f, 6, r, g, bl, TextureAtlasBuilder.TILE_METAL)
@@ -812,7 +955,6 @@ class HouseRenderer(
                     b.addBox(-0.018f, 0.395f, -0.105f, 0.018f, 0.455f, -0.068f, 0.76f, 0.78f, 0.82f, TextureAtlasBuilder.TILE_METAL)
                 }
                 ItemType.WRENCH -> {
-                    // Heavy chrome-steel open-end wrench with knurled handle and U-shaped jaw
                     b.addBox(-0.022f, 0.0f, -0.010f, 0.022f, 0.28f, 0.010f, r, g, bl, TextureAtlasBuilder.TILE_METAL)
                     b.addBox(-0.014f, 0.04f, -0.013f, 0.014f, 0.22f, 0.013f, 0.46f, 0.50f, 0.56f, TextureAtlasBuilder.TILE_METAL)
                     b.addCylinder(0f, 0.29f, -0.012f, 0.052f, 0.024f, 10, r, g, bl, TextureAtlasBuilder.TILE_METAL)
@@ -820,16 +962,14 @@ class HouseRenderer(
                     b.addBox(0.022f, 0.29f, -0.014f, 0.056f, 0.375f, 0.014f, r, g, bl, TextureAtlasBuilder.TILE_METAL)
                 }
                 ItemType.FUSE -> {
-                    // Brass end caps + ceramic insulator collars + glowing glass cylinder + inner copper filament
                     b.addCylinder(0f, 0.00f, 0f, 0.056f, 0.048f, 12, 0.90f, 0.74f, 0.28f, TextureAtlasBuilder.TILE_METAL)
-                    b.addCylinder(0f, 0.048f, 0f, 0.050f, 0.016f, 12, 0.92f, 0.90f, 0.86f, TextureAtlasBuilder.TILE_BATHROOM)
+                    b.addCylinder(0f, 0.048f, 0f, 0.050f, 0.016f, 12, 0.92f, 0.90f, 0.86f, TextureAtlasBuilder.TILE_WHITE_SOLID)
                     b.addCylinder(0f, 0.064f, 0f, 0.042f, 0.115f, 12, r, g, bl, TextureAtlasBuilder.TILE_LAMP_GLOW)
                     b.addCylinder(0f, 0.064f, 0f, 0.011f, 0.115f, 6, 0.98f, 0.70f, 0.24f, TextureAtlasBuilder.TILE_METAL)
-                    b.addCylinder(0f, 0.179f, 0f, 0.050f, 0.016f, 12, 0.92f, 0.90f, 0.86f, TextureAtlasBuilder.TILE_BATHROOM)
+                    b.addCylinder(0f, 0.179f, 0f, 0.050f, 0.016f, 12, 0.92f, 0.90f, 0.86f, TextureAtlasBuilder.TILE_WHITE_SOLID)
                     b.addCylinder(0f, 0.195f, 0f, 0.056f, 0.048f, 12, 0.90f, 0.74f, 0.28f, TextureAtlasBuilder.TILE_METAL)
                 }
                 ItemType.CUTTING_PLIERS -> {
-                    // Flared cushioned handles + heavy steel pivot hub + sharp bevel jaws
                     b.addTaperedCylinder(-0.042f, 0.0f, 0f, 0.016f, 0.018f, 0.16f, 8, r, g, bl, TextureAtlasBuilder.TILE_METAL)
                     b.addTaperedCylinder(0.042f, 0.0f, 0f, 0.016f, 0.018f, 0.16f, 8, r, g, bl, TextureAtlasBuilder.TILE_METAL)
                     b.addBox(-0.045f, 0.15f, -0.014f, -0.012f, 0.19f, 0.014f, 0.65f, 0.68f, 0.74f, TextureAtlasBuilder.TILE_METAL)
@@ -839,14 +979,12 @@ class HouseRenderer(
                     b.addBox(0.004f, 0.215f, -0.012f, 0.026f, 0.305f, 0.012f, 0.82f, 0.84f, 0.90f, TextureAtlasBuilder.TILE_METAL)
                 }
                 ItemType.PEPPER_SPRAY -> {
-                    // Pressurized tactical canister + crimson label band + flip-top nozzle actuator
                     b.addCylinder(0f, 0.0f, 0f, 0.044f, 0.18f, 12, r, g, bl, TextureAtlasBuilder.TILE_METAL)
                     b.addCylinder(0f, 0.04f, 0f, 0.0455f, 0.09f, 12, 0.16f, 0.16f, 0.18f, TextureAtlasBuilder.TILE_METAL)
                     b.addTaperedCylinder(0f, 0.18f, 0f, 0.044f, 0.032f, 0.035f, 10, 0.20f, 0.20f, 0.22f, TextureAtlasBuilder.TILE_METAL)
                     b.addBox(-0.022f, 0.215f, -0.022f, 0.022f, 0.25f, 0.032f, 0.94f, 0.34f, 0.14f, TextureAtlasBuilder.TILE_METAL)
                 }
                 ItemType.SHOCK_TASER -> {
-                    // Stun gun body + ergonomic grip + twin steel prongs + glowing arc tip
                     b.addBox(-0.030f, 0.0f, -0.038f, 0.030f, 0.13f, 0.024f, 0.18f, 0.20f, 0.26f, TextureAtlasBuilder.TILE_METAL)
                     b.addBox(-0.034f, 0.11f, -0.14f, 0.034f, 0.185f, 0.042f, r, g, bl, TextureAtlasBuilder.TILE_METAL)
                     b.addCylinder(-0.018f, 0.148f, -0.185f, 0.008f, 0.05f, 6, 0.84f, 0.88f, 0.92f, TextureAtlasBuilder.TILE_METAL)

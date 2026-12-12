@@ -205,14 +205,29 @@ class HouseEngineTest {
 
         haseeb.configureWorld(singleWp, emptyList()) { _, _ -> true }
         haseeb.onGameStarted(1, DifficultyLevel.NORMAL)
-        haseeb.onTick(0.05f, playerPos = Vec3(0.0f, 0.0f, 6.2f), isPlayerHidden = false, isPlayerCrouching = false) {}
-        assertFalse("Haseeb must NOT see player closely behind his back", haseeb.snapshot.hasLineOfSight)
+
+        // 1. Standing 2.6m behind his back (> 2.1m body sense) -> must NOT detect
+        haseeb.onTick(0.05f, playerPos = Vec3(0.0f, 0.0f, 7.4f), isPlayerHidden = false, isPlayerCrouching = false) {}
+        assertFalse("Haseeb must NOT see player beyond 2.1m behind his back", haseeb.snapshot.hasLineOfSight)
         assertEquals(HaseebAiState.PATROL, haseeb.snapshot.aiState)
 
+        // 2. Crouching silently 1.4m behind his back -> must NOT detect
+        haseeb.onTick(0.05f, playerPos = Vec3(0.0f, 0.0f, 6.2f), isPlayerHidden = false, isPlayerCrouching = true) {}
+        assertFalse("Haseeb must NOT detect silently crouching player behind his back", haseeb.snapshot.hasLineOfSight)
+        assertEquals(HaseebAiState.PATROL, haseeb.snapshot.aiState)
+
+        // 3. Through walls directly in front -> must NOT detect
         haseeb.configureWorld(singleWp, emptyList()) { _, _ -> false }
         haseeb.onTick(0.05f, playerPos = Vec3(0.0f, 0.0f, 2.0f), isPlayerHidden = false, isPlayerCrouching = false) {}
         assertFalse("Haseeb must NOT see player through walls", haseeb.snapshot.hasLineOfSight)
         assertEquals(HaseebAiState.PATROL, haseeb.snapshot.aiState)
+
+        // 4. Close-proximity body sense: standing (not crouching) within 2.1m behind -> snaps & chases!
+        haseeb.configureWorld(singleWp, emptyList()) { _, _ -> true }
+        haseeb.onTick(0.05f, playerPos = Vec3(0.0f, 0.0f, 6.2f), isPlayerHidden = false, isPlayerCrouching = false) {}
+        assertTrue("Standing within 2.1m behind Haseeb must trigger close-proximity detection", haseeb.snapshot.hasLineOfSight)
+        assertEquals(HaseebAiState.CHASING, haseeb.snapshot.aiState)
+        assertTrue("Haseeb must snap toward +Z player (yaw near 0)", kotlin.math.abs(haseeb.snapshot.yawDeg) < 20f || haseeb.snapshot.yawDeg > 340f)
         audio.release()
     }
 
@@ -549,5 +564,242 @@ class HouseEngineTest {
 
         prefs.edit().remove("has_watched_intro").commit()
         vm.audioEngine.release()
+    }
+
+    @Test
+    fun stairMultiElevationVisionDetectsPlayerAcrossFoyerAndBasementStairs() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val audio = GameAudioEngine(context)
+        val world = HouseLayoutBuilder.build(seed = 19L)
+        val haseeb = HaseebAiController(audio)
+        haseeb.configureWorld(
+            waypoints = world.waypoints,
+            doors = world.doors,
+            colliders = world.wallAndPropColliders,
+            floorSupports = world.floorSupports,
+            stairRamps = world.stairRamps,
+            losBlockingBoxes = world.losBlockingBoxes,
+            hideSpots = world.hideSpots
+        ) { _, _ -> true }
+        haseeb.onGameStarted(1, DifficultyLevel.NORMAL)
+
+        // 1. Foyer Stairs: Haseeb at bottom (-2.0, 0.0, 3.6) facing -Z, player at top (-2.0, 3.0, -2.0) (3.0m delta!)
+        haseeb.restoreFromSave(Vec3(-2.0f, 0.0f, 3.6f), yawDeg = 180f, aiState = HaseebAiState.PATROL, stunRemainingSec = 0f)
+        haseeb.onTick(0.05f, playerPos = Vec3(-2.0f, 3.0f, -2.0f), isPlayerHidden = false, isPlayerCrouching = false) {}
+        assertTrue("Haseeb must see player up Foyer stairs across 3.0m elevation", haseeb.snapshot.hasLineOfSight)
+        assertEquals(HaseebAiState.CHASING, haseeb.snapshot.aiState)
+
+        // 2. Basement Stairs: Open basement door, Haseeb at bottom (2.04, -3.0, -6.5) facing +Z, player at top (2.04, 0.0, 0.4)
+        world.doors.find { it.id == "door_basement" }?.let {
+            it.isOpen = true
+            it.currentYawDeg = it.openYawDeg
+        }
+        haseeb.onGameStarted(1, DifficultyLevel.NORMAL)
+        haseeb.restoreFromSave(Vec3(2.04f, -3.0f, -6.5f), yawDeg = 0f, aiState = HaseebAiState.PATROL, stunRemainingSec = 0f)
+        haseeb.onTick(0.05f, playerPos = Vec3(2.04f, 0.0f, 0.4f), isPlayerHidden = false, isPlayerCrouching = false) {}
+        assertTrue("Haseeb must see player at top of Basement stairs across 3.0m elevation", haseeb.snapshot.hasLineOfSight)
+        assertEquals(HaseebAiState.CHASING, haseeb.snapshot.aiState)
+        audio.release()
+    }
+
+    @Test
+    fun waypointGraphIsSymmetricObstacleFreeAndRoutesUpstairsWithoutDetours() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val audio = GameAudioEngine(context)
+        val world = HouseLayoutBuilder.build(seed = 23L)
+        val wps = world.waypoints
+
+        assertTrue("Expanded waypoint graph must have at least 80 nodes", wps.size >= 80)
+        for (i in wps.indices) {
+            assertEquals("Waypoint id must equal list index", i, wps[i].id)
+            val p = wps[i].pos
+            // Node must not sit inside any solid collider
+            val bottomY = p.y + 0.16f
+            val topY = p.y + 1.80f
+            val hitCollider = world.wallAndPropColliders.any { box ->
+                if (!box.overlapsY(bottomY, topY)) false
+                else {
+                    val cx = p.x.coerceIn(box.minX, box.maxX)
+                    val cz = p.z.coerceIn(box.minZ, box.maxZ)
+                    (p.x - cx) * (p.x - cx) + (p.z - cz) * (p.z - cz) < 0.24f * 0.24f
+                }
+            }
+            assertFalse("Waypoint $i at $p must not clip any collider", hitCollider)
+            for (nbr in wps[i].neighbors) {
+                assertTrue("Edge $i -> $nbr must be symmetric", i in wps[nbr].neighbors)
+            }
+        }
+
+        // Test upstairs noise pursuit from Foyer (0, 0, 4.8) to Master Bedroom (-7.0, 3.0, 5.3)
+        val haseeb = HaseebAiController(audio)
+        haseeb.configureWorld(
+            waypoints = wps,
+            doors = world.doors,
+            colliders = world.wallAndPropColliders,
+            floorSupports = world.floorSupports,
+            stairRamps = world.stairRamps,
+            losBlockingBoxes = world.losBlockingBoxes,
+            hideSpots = world.hideSpots
+        ) { _, _ -> true }
+        haseeb.onGameStarted(1, DifficultyLevel.HARD)
+
+        haseeb.onNoiseEmitted(NoiseEvent(99L, Vec3(-7.0f, 3.0f, 5.3f), radius = 22f, intensity = 0.98f, sourceLabel = "Alarm"))
+        assertEquals(HaseebAiState.INVESTIGATING_NOISE, haseeb.snapshot.aiState)
+
+        // Simulate pursuit toward 2nd floor Master Bedroom (player safely far away on Backyard Balcony/outside or hidden)
+        repeat(260) {
+            haseeb.onTick(0.05f, playerPos = Vec3(0f, 0f, -15f), isPlayerHidden = true, isPlayerCrouching = true) {}
+        }
+        assertTrue(
+            "Haseeb must climb upstairs to 2nd floor cleanly (y=${haseeb.snapshot.position.y}, x=${haseeb.snapshot.position.x})",
+            haseeb.snapshot.position.y >= 2.8f && haseeb.snapshot.position.x < -3.0f
+        )
+        audio.release()
+    }
+
+    @Test
+    fun noiseUrgencyOverrideAndCloseHideToggleDetectionWork() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val audio = GameAudioEngine(context)
+        val world = HouseLayoutBuilder.build(seed = 31L)
+        val haseeb = HaseebAiController(audio)
+        haseeb.configureWorld(
+            waypoints = world.waypoints,
+            doors = world.doors,
+            colliders = world.wallAndPropColliders,
+            floorSupports = world.floorSupports,
+            stairRamps = world.stairRamps,
+            losBlockingBoxes = world.losBlockingBoxes,
+            hideSpots = world.hideSpots
+        ) { _, _ -> true }
+        haseeb.onGameStarted(1, DifficultyLevel.NORMAL)
+
+        // Low-urgency footstep followed immediately by high-urgency Bear Trap crash -> overrides!
+        haseeb.onNoiseEmitted(NoiseEvent(1L, Vec3(1.5f, 0f, 5.3f), radius = 8f, intensity = 0.25f, sourceLabel = "Step"))
+        assertEquals(HaseebAiState.INVESTIGATING_NOISE, haseeb.snapshot.aiState)
+        haseeb.onNoiseEmitted(NoiseEvent(2L, Vec3(-6.0f, 0f, 5.3f), radius = 14f, intensity = 0.96f, sourceLabel = "Vase"))
+        assertEquals(HaseebAiState.INVESTIGATING_NOISE, haseeb.snapshot.aiState)
+
+        // Player hides behind Haseeb within 4.5m -> heard hide toggle triggers pursuit & catch!
+        haseeb.onGameStarted(1, DifficultyLevel.NORMAL) // (0, 0, 4.8) facing -Z
+        val hideSpotPos = Vec3(0.0f, 0.0f, 8.2f) // 3.4m directly behind Haseeb (< 4.5m)
+        haseeb.onTick(0.05f, playerPos = hideSpotPos, isPlayerHidden = false, isPlayerCrouching = true) {}
+        assertEquals(HaseebAiState.PATROL, haseeb.snapshot.aiState)
+
+        haseeb.onTick(0.05f, playerPos = hideSpotPos, isPlayerHidden = true, isPlayerCrouching = true) {}
+        assertEquals(HaseebAiState.CHASING, haseeb.snapshot.aiState)
+        assertEquals("HASEEB HEARD YOU HIDE!", haseeb.snapshot.alertLabel)
+
+        var caught = false
+        repeat(100) {
+            if (!caught) {
+                haseeb.onTick(0.05f, playerPos = hideSpotPos, isPlayerHidden = true, isPlayerCrouching = true) { caught = true }
+            }
+        }
+        assertTrue("Haseeb must march to close audible hide spot and pull player out", caught)
+        audio.release()
+    }
+
+    @Test
+    fun stuckProgressWindowPenalizesBlockedEdgeAndReroutesWithoutCircling() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val audio = GameAudioEngine(context)
+        val haseeb = HaseebAiController(audio)
+        // Triangle graph where direct edge 0->1 is blocked by an unlisted dynamic barrier, forcing detour 0->2->1
+        val wps = listOf(
+            WaypointNode(0, Vec3(0f, 0f, 5.0f), listOf(1, 2)),
+            WaypointNode(1, Vec3(0f, 0f, 0.0f), listOf(0, 2)),
+            WaypointNode(2, Vec3(3.5f, 0f, 2.5f), listOf(0, 1))
+        )
+        val barrier = Aabb(-1.5f, 0f, 2.3f, 1.5f, 2.5f, 2.7f)
+        haseeb.configureWorld(
+            waypoints = wps,
+            doors = emptyList(),
+            colliders = listOf(barrier)
+        ) { a, b ->
+            // Clear ray everywhere except straight over the narrow barrier X in -1.5..1.5 across Z=2.5
+            !(a.x in -1.5f..1.5f && b.x in -1.5f..1.5f && (a.z - 2.5f) * (b.z - 2.5f) <= 0f)
+        }
+        haseeb.onGameStarted(1, DifficultyLevel.NORMAL)
+        haseeb.restoreFromSave(Vec3(0f, 0f, 5.0f), yawDeg = 180f, aiState = HaseebAiState.PATROL, stunRemainingSec = 0f)
+        haseeb.onNoiseEmitted(NoiseEvent(10L, Vec3(0f, 0f, 0.0f), radius = 15f, intensity = 0.95f, sourceLabel = "Crash"))
+
+        repeat(140) {
+            haseeb.onTick(0.05f, playerPos = Vec3(-9f, 0f, -9f), isPlayerHidden = true, isPlayerCrouching = true) {}
+        }
+        assertTrue(
+            "Haseeb should slide/replan around blocked edge via node 2 and arrive past barrier (z=${haseeb.snapshot.position.z})",
+            haseeb.snapshot.position.z < 2.2f
+        )
+        audio.release()
+    }
+
+    @Test
+    fun multiMaterialBatchesPaintingsDrawersAndZeroAlertBannerWorkTogether() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val audio = GameAudioEngine(context)
+        val haseeb = HaseebAiController(audio)
+        val engine = HouseEngine(audio, haseeb)
+        engine.newGame(difficulty = DifficultyLevel.PRACTICE, darkMode = false, seed = 77L)
+        repeat(45) {
+            engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
+        }
+
+        // 1. Multi-material batches include architecture, washroom cream marble/slate, oak, doors, and all 3 user paintings
+        val batches = engine.world.staticBatches
+        assertTrue("Static geometry must populate multi-material batches", batches.isNotEmpty())
+        assertTrue("Living Room Creation of Adam batch must exist", (batches[com.example.game.render.TextureAtlasBuilder.MAT_PAINTING_ADAM]?.size ?: 0) > 0)
+        assertTrue("Foyer Mona Lisa batch must exist", (batches[com.example.game.render.TextureAtlasBuilder.MAT_PAINTING_MONA]?.size ?: 0) > 0)
+        assertTrue("Upper Hallway Pearl Earring batch must exist", (batches[com.example.game.render.TextureAtlasBuilder.MAT_PAINTING_PEARL]?.size ?: 0) > 0)
+        assertTrue("Washroom Slate floor batch must exist", (batches[com.example.game.render.TextureAtlasBuilder.MAT_WASHROOM_SLATE]?.size ?: 0) > 0)
+        assertTrue("Cream marble wall batch must exist", (batches[com.example.game.render.TextureAtlasBuilder.TILE_BATHROOM]?.size ?: 0) > 0)
+
+        // 2. Every deep drawer must be raycast-targetable from right in front of its slide face
+        val posField = engine.javaClass.getDeclaredField("playerPos")
+        posField.isAccessible = true
+        val yawField = engine.javaClass.getDeclaredField("yawDeg")
+        yawField.isAccessible = true
+        val pitchField = engine.javaClass.getDeclaredField("pitchDeg")
+        pitchField.isAccessible = true
+        val raycastMethod = engine.javaClass.getDeclaredMethod("updateRaycastTarget")
+        raycastMethod.isAccessible = true
+
+        for (drawer in engine.world.drawers) {
+            // Stand 1.15m in front of the drawer along slideDir
+            val standX = drawer.basePos.x + drawer.slideDir.x * (drawer.width * 0.5f + 1.10f)
+            val standZ = drawer.basePos.z + drawer.slideDir.z * (drawer.depth * 0.5f + 1.10f)
+            val floorY = when {
+                drawer.basePos.y < -0.5f -> -3.0f
+                drawer.basePos.y >= 2.8f -> 3.0f
+                else -> 0.0f
+            }
+            posField.set(engine, Vec3(standX, floorY, standZ))
+            // Look straight toward drawer basePos
+            val dx = drawer.basePos.x - standX
+            val dy = drawer.basePos.y - (floorY + 1.65f)
+            val dz = drawer.basePos.z - standZ
+            val yaw = Math.toDegrees(kotlin.math.atan2(-dx.toDouble(), -dz.toDouble())).toFloat()
+            val horiz = kotlin.math.hypot(dx.toDouble(), dz.toDouble()).toFloat()
+            val pitch = Math.toDegrees(kotlin.math.atan2(dy.toDouble(), horiz.toDouble())).toFloat()
+            yawField.setFloat(engine, yaw)
+            pitchField.setFloat(engine, pitch)
+            raycastMethod.invoke(engine)
+
+            val target = engine.currentTarget
+            assertTrue(
+                "Drawer '${drawer.id}' must be directly targetable (got $target)",
+                target is com.example.game.world.InteractTarget.DrawerTarget && target.drawer.id == drawer.id
+            )
+        }
+
+        // 3. HUD never exposes top Haseeb alert banners even during chase/investigation
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val vm = GameViewModel(app)
+        val syncMethod = vm.javaClass.getDeclaredMethod("syncHudNow")
+        syncMethod.isAccessible = true
+        syncMethod.invoke(vm)
+        assertEquals(null, vm.uiState.value.haseebAlertBanner)
+        vm.audioEngine.release()
+        audio.release()
     }
 }

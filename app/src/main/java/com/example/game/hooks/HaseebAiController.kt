@@ -3,14 +3,13 @@ package com.example.game.hooks
 import com.example.game.model.Aabb
 import com.example.game.model.DifficultyLevel
 import com.example.game.model.DoorEntity
-import com.example.game.model.DoorGeometryHelper
 import com.example.game.model.DoorLockType
+import com.example.game.model.HideSpotEntity
 import com.example.game.model.NoiseEvent
 import com.example.game.model.Vec3
 import com.example.game.model.WaypointNode
 import com.example.game.world.FloorSupport
 import com.example.game.world.StairRamp
-import java.util.PriorityQueue
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.ceil
@@ -19,50 +18,167 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.random.Random
 
+/**
+ * Granny-inspired relentless 3D AI controller for Haseeb:
+ * - True 3D pitch-aware 3-point vision (head/chest/shin) across multi-floor stairwells & guardrails
+ * - Close-proximity 2.1m rear/side body sense when player is not crouching silently
+ * - Preallocated primitive-buffer 3D Euclidean A* + funnel string-pulling (zero per-tick allocations)
+ * - Continuous wall-slide normal projection + doorway centering + 0.75s sliding progress monitor
+ * - Timestamped sound-urgency hierarchy, momentum LKP extrapolation, hide-spot peering, patrol door closing
+ */
 class HaseebAiController(
     private val audioEngine: GameAudioEngine
 ) : HaseebController {
+
+    private companion object {
+        const val RAD_TO_DEG = (180.0 / Math.PI).toFloat()
+        const val DEG_TO_RAD = (Math.PI / 180.0).toFloat()
+
+        const val HASEEB_RADIUS = 0.26f
+        const val HASEEB_EYE_HEIGHT = 1.55f
+        const val HASEEB_BODY_BOTTOM = 0.16f
+        const val HASEEB_BODY_TOP = 1.80f
+
+        const val ARRIVAL_XZ = 0.42f
+        const val ARRIVAL_Y = 0.65f
+        const val CHASE_REPLAN_INTERVAL = 0.25f
+        const val PROGRESS_WINDOW_SEC = 0.75f
+        const val PROGRESS_MIN_DISPLACEMENT = 0.25f
+        const val EDGE_PENALTY_DURATION = 6.0f
+        const val EDGE_PENALTY_COST = 35.0f
+
+        const val MAX_PENALTIES = 64
+        const val HIST_CAP = 32
+    }
 
     private var waypoints: List<WaypointNode> = emptyList()
     private var doors: List<DoorEntity> = emptyList()
     private var colliders: List<Aabb> = emptyList()
     private var floorSupports: List<FloorSupport> = emptyList()
     private var stairRamps: List<StairRamp> = emptyList()
+    private var losBlockingBoxes: List<Aabb> = emptyList()
+    private var hideSpots: List<HideSpotEntity> = emptyList()
     private var lineOfSightFn: (Vec3, Vec3) -> Boolean = { _, _ -> false }
+
+    // Flattened SoA waypoint & hide-spot caches (allocated only in configureWorld)
+    private var wpCount = 0
+    private var wpX = FloatArray(0)
+    private var wpY = FloatArray(0)
+    private var wpZ = FloatArray(0)
+    private var wpNeighbors: Array<IntArray> = emptyArray()
+
+    // Preallocated A* / Heap / Path buffers (zero allocations per tick or replan)
+    private var astarG = FloatArray(0)
+    private var astarF = FloatArray(0)
+    private var astarParent = IntArray(0)
+    private var astarClosed = BooleanArray(0)
+    private var astarInOpen = BooleanArray(0)
+    private var heapIds = IntArray(0)
+    private var heapPos = IntArray(0)
+    private var heapSize = 0
+    private var rawPath = IntArray(0)
+    private var rawPathLen = 0
+    private var smoothPath = IntArray(0)
+    private var smoothPathLen = 0
+    private var patrolCandidates = IntArray(0)
+
+    private var hideCount = 0
+    private var hideSpotX = FloatArray(0)
+    private var hideSpotY = FloatArray(0)
+    private var hideSpotZ = FloatArray(0)
+
+    // Preallocated directed edge penalty table
+    private val penFrom = IntArray(MAX_PENALTIES)
+    private val penTo = IntArray(MAX_PENALTIES)
+    private val penUntil = FloatArray(MAX_PENALTIES)
+    private var penWriteIdx = 0
+
+    // Preallocated 0.75s sliding progress history ring buffer
+    private val histTime = FloatArray(HIST_CAP)
+    private val histX = FloatArray(HIST_CAP)
+    private val histY = FloatArray(HIST_CAP)
+    private val histZ = FloatArray(HIST_CAP)
+    private var histHead = 0
+    private var histCount = 0
+    private var lastHistSampleTime = -10f
+    private var progTargetX = 0f
+    private var progTargetY = 0f
+    private var progTargetZ = 0f
+
+    // Preallocated recent goals circular buffer
+    private val recentGoals = IntArray(6)
+    private var recentGoalCount = 0
+    private var recentGoalWriteIdx = 0
+
+    // Preallocated swept body-check scratch constants
+    private val latOffsets = floatArrayOf(0f, -0.22f, 0.22f)
+    private val bodyHeights = floatArrayOf(0.38f, 1.15f)
 
     override var snapshot: HaseebSnapshot = HaseebSnapshot()
         private set
 
     private var difficulty = DifficultyLevel.NORMAL
-    private var pos = Vec3(0f, 0f, 4.8f)
+    private var currentDay = 1
+    private var posX = 0f
+    private var posY = 0f
+    private var posZ = 4.8f
     private var yawDeg = 180f
     private var walkCycle = 0f
     private var state = HaseebAiState.PATROL
     private var stateTimer = 0f
-    private var stuckTimer = 0f
+    private var chaseReplanTimer = 0f
     private var aiClock = 0f
 
-    private var currentPath: List<Int> = emptyList()
     private var pathIndex = 0
-    private var prevWaypointId: Int = -1
-    private var targetWorldPos: Vec3? = null
-    private var lastSeenPlayerPos: Vec3? = null
+    private var prevWaypointId = -1
+    private var goalWaypointId = -1
+
+    private var hasTargetWorldPos = false
+    private var targetWorldX = 0f
+    private var targetWorldY = 0f
+    private var targetWorldZ = 0f
+
+    private var hasLastSeen = false
+    private var lastSeenX = 0f
+    private var lastSeenY = 0f
+    private var lastSeenZ = 0f
+    private var lastGoalPlayerWp = -1
     private var lostSightTimer = 0f
-    private var currentDay = 1
+
+    // Player tracking & velocity estimation for doorway/stairway momentum projection
+    private var hasLastPlayerPos = false
+    private var lastPlayerX = 0f
+    private var lastPlayerY = 0f
+    private var lastPlayerZ = 0f
+    private var playerVelX = 0f
+    private var playerVelY = 0f
+    private var playerVelZ = 0f
+
+    // Hiding state
     private var wasPlayerHiddenLastTick = false
     private var sawPlayerEnterHide = false
-    private var sawHideSpotPos: Vec3? = null
-    private var caughtTriggered = false
-    private var stunRemainingSec = 0f
-    private var stunSourceLabel = ""
-    private var haseebStepAcc = 0f
+    private var heardHideNotSeen = false
+    private var hasHideSpotPos = false
+    private var hideTargetX = 0f
+    private var hideTargetY = 0f
+    private var hideTargetZ = 0f
 
-    // Obstacle-aware routing & anti-stall memory
-    private var noiseRerouteCooldown = 0f
+    // Sound urgency tracking
+    private var activeNoiseUrgency = 0f
+    private var activeNoiseTimestamp = -10f
+    private var isFirstDayPatrolLoop = true
+
+    // Patrol & door closing state
     private var patrolPauseTimer = 0f
     private var patrolLookPhase = 0f
-    private val recentGoals = ArrayDeque<Int>(6)
-    private val penalizedEdges = HashMap<Long, Float>()
+    private var doorCloseCooldown = 8f
+    private var disappointedLookYaw = 0f
+    private var hasDisappointedLook = false
+
+    // Catch & stun state
+    private var caughtTriggered = false
+    private var stunRemainingSec = 0f
+    private var haseebStepAcc = 0f
 
     private val rng = Random(System.currentTimeMillis())
 
@@ -72,6 +188,8 @@ class HaseebAiController(
         colliders: List<Aabb>,
         floorSupports: List<FloorSupport>,
         stairRamps: List<StairRamp>,
+        losBlockingBoxes: List<Aabb>,
+        hideSpots: List<HideSpotEntity>,
         hasLineOfSightFn: (Vec3, Vec3) -> Boolean
     ) {
         this.waypoints = waypoints
@@ -79,37 +197,99 @@ class HaseebAiController(
         this.colliders = colliders
         this.floorSupports = floorSupports
         this.stairRamps = stairRamps
+        this.losBlockingBoxes = losBlockingBoxes
+        this.hideSpots = hideSpots
         this.lineOfSightFn = hasLineOfSightFn
+
+        val n = waypoints.size
+        wpCount = n
+        wpX = FloatArray(n)
+        wpY = FloatArray(n)
+        wpZ = FloatArray(n)
+        wpNeighbors = Array(n) { i -> waypoints[i].neighbors.toIntArray() }
+        for (i in 0 until n) {
+            val p = waypoints[i].pos
+            wpX[i] = p.x
+            wpY[i] = p.y
+            wpZ[i] = p.z
+        }
+
+        if (astarG.size != n) {
+            astarG = FloatArray(n)
+            astarF = FloatArray(n)
+            astarParent = IntArray(n)
+            astarClosed = BooleanArray(n)
+            astarInOpen = BooleanArray(n)
+            heapIds = IntArray(n)
+            heapPos = IntArray(n)
+            rawPath = IntArray(n + 8)
+            smoothPath = IntArray(n + 8)
+            patrolCandidates = IntArray(n)
+        }
+
+        val m = hideSpots.size
+        hideCount = m
+        hideSpotX = FloatArray(m)
+        hideSpotY = FloatArray(m)
+        hideSpotZ = FloatArray(m)
+        for (i in 0 until m) {
+            val e = hideSpots[i].exitPos
+            hideSpotX[i] = e.x
+            hideSpotY[i] = e.y
+            hideSpotZ[i] = e.z
+        }
     }
 
     override fun onGameStarted(day: Int, difficulty: DifficultyLevel) {
         this.currentDay = day
         this.difficulty = difficulty
-        pos = Vec3(0.0f, 0.0f, 4.8f)
+        posX = 0.0f
+        posY = 0.0f
+        posZ = 4.8f
         yawDeg = 180f
         walkCycle = 0f
         state = HaseebAiState.PATROL
         stateTimer = 0f
-        stuckTimer = 0f
+        chaseReplanTimer = 0f
         aiClock = 0f
-        currentPath = emptyList()
+
+        smoothPathLen = 0
+        rawPathLen = 0
         pathIndex = 0
         prevWaypointId = -1
-        targetWorldPos = null
-        lastSeenPlayerPos = null
+        goalWaypointId = -1
+
+        hasTargetWorldPos = false
+        hasLastSeen = false
+        lastGoalPlayerWp = -1
         lostSightTimer = 0f
+        hasLastPlayerPos = false
+        playerVelX = 0f
+        playerVelY = 0f
+        playerVelZ = 0f
+
         wasPlayerHiddenLastTick = false
         sawPlayerEnterHide = false
-        sawHideSpotPos = null
-        caughtTriggered = false
-        stunRemainingSec = 0f
-        stunSourceLabel = ""
-        haseebStepAcc = 0f
-        noiseRerouteCooldown = 0f
+        heardHideNotSeen = false
+        hasHideSpotPos = false
+
+        activeNoiseUrgency = 0f
+        activeNoiseTimestamp = -10f
+        isFirstDayPatrolLoop = true
+
         patrolPauseTimer = 0f
         patrolLookPhase = 0f
-        recentGoals.clear()
-        penalizedEdges.clear()
+        doorCloseCooldown = 10f
+        hasDisappointedLook = false
+
+        caughtTriggered = false
+        stunRemainingSec = 0f
+        haseebStepAcc = 0f
+
+        recentGoalCount = 0
+        recentGoalWriteIdx = 0
+        clearPenalties()
+        resetProgressWindow()
         audioEngine.setHuntMusicActive(false)
 
         if (!difficulty.haseebPresent) {
@@ -126,7 +306,7 @@ class HaseebAiController(
         }
 
         pickRandomPatrolPath()
-        updateSnapshot(playerPos = Vec3(-7.4f, 3f, 5.2f), hasLos = false)
+        updateSnapshot(-7.4f, 3f, 5.2f, hasLos = false)
     }
 
     override fun reset() {
@@ -134,7 +314,9 @@ class HaseebAiController(
     }
 
     override fun setBalconyCutscenePose(pos: Vec3, yawDeg: Float, armThrowDeg: Float) {
-        this.pos = pos
+        this.posX = pos.x
+        this.posY = pos.y
+        this.posZ = pos.z
         this.yawDeg = yawDeg
         this.state = HaseebAiState.BALCONY_THROW
         audioEngine.setHuntMusicActive(false)
@@ -159,15 +341,16 @@ class HaseebAiController(
         if (state == HaseebAiState.KNOCKING_OUT_PLAYER || state == HaseebAiState.BALCONY_THROW) return
         state = HaseebAiState.STUNNED
         stunRemainingSec = maxOf(stunRemainingSec, durationSec)
-        stunSourceLabel = sourceLabel
         stateTimer = 0f
         patrolPauseTimer = 0f
         sawPlayerEnterHide = false
-        sawHideSpotPos = null
+        heardHideNotSeen = false
+        hasHideSpotPos = false
+        activeNoiseUrgency = 0f
         audioEngine.setHuntMusicActive(false)
         snapshot = snapshot.copy(
             isActive = true,
-            position = pos,
+            position = Vec3(posX, posY, posZ),
             yawDeg = yawDeg,
             bodyLeanDeg = 26f,
             aiState = HaseebAiState.STUNNED,
@@ -184,7 +367,9 @@ class HaseebAiController(
         stunRemainingSec: Float
     ) {
         if (!difficulty.haseebPresent) return
-        this.pos = position
+        this.posX = position.x
+        this.posY = position.y
+        this.posZ = position.z
         this.yawDeg = yawDeg
         this.state = when (aiState) {
             HaseebAiState.KNOCKING_OUT_PLAYER,
@@ -194,46 +379,101 @@ class HaseebAiController(
         }
         this.stunRemainingSec = if (this.state == HaseebAiState.STUNNED) stunRemainingSec.coerceAtLeast(0.5f) else 0f
         this.caughtTriggered = false
+        this.isFirstDayPatrolLoop = false
+        resetProgressWindow()
         if (this.state == HaseebAiState.PATROL) {
             pickRandomPatrolPath()
         }
-        updateSnapshot(playerPos = pos, hasLos = false)
+        updateSnapshot(posX, posY, posZ, hasLos = false)
     }
 
     override fun onNoiseEmitted(event: NoiseEvent) {
-        if (!difficulty.haseebPresent) return
+        if (!difficulty.haseebPresent || wpCount == 0) return
         if (state == HaseebAiState.KNOCKING_OUT_PLAYER ||
             state == HaseebAiState.BALCONY_THROW ||
             state == HaseebAiState.WAITING_AT_HIDE ||
-            state == HaseebAiState.STUNNED ||
-            state == HaseebAiState.CHASING
+            state == HaseebAiState.STUNNED
         ) return
 
-        val dist = pos.horizontalDistTo(event.position) + abs(pos.y - event.position.y) * 1.6f
-        val hearRange = event.radius * 1.45f
-        if (dist <= hearRange) {
-            if (state == HaseebAiState.INVESTIGATING_NOISE &&
-                noiseRerouteCooldown > 0f &&
-                event.intensity < 0.65f
-            ) {
-                targetWorldPos = event.position
+        val hearingMult = when (difficulty) {
+            DifficultyLevel.EASY -> 0.85f
+            DifficultyLevel.NORMAL -> 1.0f
+            DifficultyLevel.HARD -> 1.25f
+            DifficultyLevel.PRACTICE -> 0f
+        }
+        val evPos = event.position
+        val dx = posX - evPos.x
+        val dz = posZ - evPos.z
+        val dist = sqrt(dx * dx + dz * dz) + abs(posY - evPos.y) * 1.55f
+        val hearRange = event.radius * 1.45f * hearingMult
+        if (dist > hearRange) return
+
+        // If player is currently hidden and makes noise right at their hiding spot, expose it
+        if (wasPlayerHiddenLastTick && hasLastPlayerPos) {
+            val pdx = evPos.x - lastPlayerX
+            val pdz = evPos.z - lastPlayerZ
+            if (pdx * pdx + pdz * pdz <= 4.84f && abs(evPos.y - lastPlayerY) <= 1.8f) {
+                sawPlayerEnterHide = true
+                heardHideNotSeen = true
+                hasHideSpotPos = true
+                hideTargetX = lastPlayerX
+                hideTargetY = lastPlayerY
+                hideTargetZ = lastPlayerZ
+                state = HaseebAiState.CHASING
+                patrolPauseTimer = 0f
+                hasLastSeen = true
+                lastSeenX = lastPlayerX
+                lastSeenY = lastPlayerY
+                lastSeenZ = lastPlayerZ
+                lostSightTimer = 0f
+                routeToCoords(lastPlayerX, lastPlayerY, lastPlayerZ)
+                audioEngine.setHuntMusicActive(true)
+                audioEngine.playHaseebAlert()
                 return
             }
+        }
 
-            state = HaseebAiState.INVESTIGATING_NOISE
-            patrolPauseTimer = 0f
-            targetWorldPos = event.position
-            routeToWorldPos(event.position)
-            noiseRerouteCooldown = 1.15f
-            stateTimer = 0f
-            stuckTimer = 0f
-            snapshot = snapshot.copy(
-                aiState = HaseebAiState.INVESTIGATING_NOISE,
-                alertLabel = "Haseeb heard something..."
-            )
-            if (event.intensity >= 0.55f) {
+        // During CHASING without live sight, a loud noise (>= 0.72) snaps LKP toward the sound
+        if (state == HaseebAiState.CHASING) {
+            if (lostSightTimer > 0.30f && event.intensity >= 0.72f) {
+                hasLastSeen = true
+                lastSeenX = evPos.x
+                lastSeenY = evPos.y
+                lastSeenZ = evPos.z
+                lostSightTimer = 0f
+                routeToCoords(evPos.x, evPos.y, evPos.z)
+                chaseReplanTimer = CHASE_REPLAN_INTERVAL
                 audioEngine.playHaseebAlert()
             }
+            return
+        }
+
+        // Timestamped urgency hierarchy: higher intensity/urgency immediately overrides & cancels pause
+        val age = (aiClock - activeNoiseTimestamp).coerceAtLeast(0f)
+        val effectiveActiveUrgency = (activeNoiseUrgency - age * 0.08f).coerceAtLeast(0f)
+        val newUrgency = event.intensity
+        if (state == HaseebAiState.INVESTIGATING_NOISE && newUrgency < effectiveActiveUrgency - 0.05f) {
+            return
+        }
+
+        state = HaseebAiState.INVESTIGATING_NOISE
+        patrolPauseTimer = 0f
+        hasDisappointedLook = false
+        activeNoiseUrgency = newUrgency
+        activeNoiseTimestamp = aiClock
+        hasTargetWorldPos = true
+        targetWorldX = evPos.x
+        targetWorldY = evPos.y
+        targetWorldZ = evPos.z
+        routeToCoords(evPos.x, evPos.y, evPos.z)
+        stateTimer = 0f
+        resetProgressWindow()
+        snapshot = snapshot.copy(
+            aiState = HaseebAiState.INVESTIGATING_NOISE,
+            alertLabel = "Haseeb heard something..."
+        )
+        if (event.intensity >= 0.55f) {
+            audioEngine.playHaseebAlert()
         }
     }
 
@@ -244,12 +484,28 @@ class HaseebAiController(
         isPlayerCrouching: Boolean,
         onPlayerCaught: () -> Unit
     ) {
-        if (!difficulty.haseebPresent || waypoints.isEmpty()) return
+        if (!difficulty.haseebPresent || wpCount == 0) return
 
         aiClock += dt
-        if (noiseRerouteCooldown > 0f) {
-            noiseRerouteCooldown = (noiseRerouteCooldown - dt).coerceAtLeast(0f)
+        if (doorCloseCooldown > 0f) {
+            doorCloseCooldown = (doorCloseCooldown - dt).coerceAtLeast(0f)
         }
+
+        // Track player velocity cleanly without allocations
+        if (hasLastPlayerPos && dt > 1e-4f) {
+            val invDt = 1f / dt
+            val instVx = ((playerPos.x - lastPlayerX) * invDt).coerceIn(-6f, 6f)
+            val instVy = ((playerPos.y - lastPlayerY) * invDt).coerceIn(-4f, 4f)
+            val instVz = ((playerPos.z - lastPlayerZ) * invDt).coerceIn(-6f, 6f)
+            val blend = (dt * 6f).coerceAtMost(1f)
+            playerVelX += (instVx - playerVelX) * blend
+            playerVelY += (instVy - playerVelY) * blend
+            playerVelZ += (instVz - playerVelZ) * blend
+        }
+        lastPlayerX = playerPos.x
+        lastPlayerY = playerPos.y
+        lastPlayerZ = playerPos.z
+        hasLastPlayerPos = true
 
         if (state == HaseebAiState.KNOCKING_OUT_PLAYER) {
             stateTimer += dt
@@ -266,13 +522,12 @@ class HaseebAiController(
                 stateTimer < 0.62f -> 26f
                 else -> 14f
             }
-            val toPlayer = playerPos - pos
-            val targetYaw = Math.toDegrees(atan2(toPlayer.x.toDouble(), toPlayer.z.toDouble())).toFloat()
+            val targetYaw = atan2((playerPos.x - posX).toDouble(), (playerPos.z - posZ).toDouble()).toFloat() * RAD_TO_DEG
             yawDeg = smoothAngleToward(yawDeg, targetYaw, 380f * dt)
 
             snapshot = snapshot.copy(
                 isActive = true,
-                position = pos,
+                position = Vec3(posX, posY, posZ),
                 yawDeg = yawDeg,
                 knockoutSwingDeg = punchAngle,
                 headShakeDeg = 0f,
@@ -289,16 +544,14 @@ class HaseebAiController(
             stunRemainingSec = (stunRemainingSec - dt).coerceAtLeast(0f)
             audioEngine.setHuntMusicActive(false)
             if (stunRemainingSec <= 0f) {
-                state = HaseebAiState.DISAPPOINTED_SEARCH
+                enterDisappointedSearch(playerPos.x, playerPos.y, playerPos.z, playSound = false)
                 stateTimer = 1.0f
-                stuckTimer = 0f
-                patrolPauseTimer = 0f
-                updateSnapshot(playerPos, hasLos = false)
+                updateSnapshot(playerPos.x, playerPos.y, playerPos.z, hasLos = false)
                 return
             }
             snapshot = HaseebSnapshot(
                 isActive = true,
-                position = pos,
+                position = Vec3(posX, posY, posZ),
                 yawDeg = yawDeg,
                 walkCycle = walkCycle,
                 headShakeDeg = sin(aiClock * 11.5f) * 20f,
@@ -306,7 +559,7 @@ class HaseebAiController(
                 armThrowDeg = 0f,
                 bodyLeanDeg = 26f,
                 aiState = HaseebAiState.STUNNED,
-                distanceToPlayer = pos.horizontalDistTo(playerPos),
+                distanceToPlayer = dist3dWeighted(posX, posY, posZ, playerPos.x, playerPos.y, playerPos.z),
                 hasLineOfSight = false,
                 stunRemainingSec = stunRemainingSec,
                 alertLabel = "HASEEB STUNNED (${ceil(stunRemainingSec).toInt()}s) — RUN!"
@@ -314,25 +567,26 @@ class HaseebAiController(
             return
         }
 
-        // Handle waiting right beside the bed/wardrobe before pulling the player out!
         if (state == HaseebAiState.WAITING_AT_HIDE) {
             stateTimer += dt
-            val hideTarget = sawHideSpotPos ?: playerPos
-            val toHide = hideTarget - pos
-            if (toHide.horizontalDistTo(Vec3(0f, 0f, 0f)) > 0.05f) {
-                val targetYaw = Math.toDegrees(atan2(toHide.x.toDouble(), toHide.z.toDouble())).toFloat()
-                yawDeg = smoothAngleToward(yawDeg, targetYaw, 260f * dt)
+            val hx = if (hasHideSpotPos) hideTargetX else playerPos.x
+            val hz = if (hasHideSpotPos) hideTargetZ else playerPos.z
+            val dx = hx - posX
+            val dz = hz - posZ
+            if (dx * dx + dz * dz > 0.0025f) {
+                val targetYaw = atan2(dx.toDouble(), dz.toDouble()).toFloat() * RAD_TO_DEG
+                yawDeg = smoothAngleToward(yawDeg, targetYaw, 280f * dt)
             }
             audioEngine.setHuntMusicActive(true)
 
             if (!isPlayerHidden || stateTimer >= 1.20f) {
-                triggerCatch(playerPos, onPlayerCaught)
+                triggerCatch(playerPos.x, playerPos.z, onPlayerCaught)
                 return
             }
 
             snapshot = HaseebSnapshot(
                 isActive = true,
-                position = pos,
+                position = Vec3(posX, posY, posZ),
                 yawDeg = yawDeg,
                 walkCycle = walkCycle,
                 headShakeDeg = sin(stateTimer * 4.8f) * 14f,
@@ -340,84 +594,158 @@ class HaseebAiController(
                 armThrowDeg = 0f,
                 bodyLeanDeg = 28f,
                 aiState = HaseebAiState.WAITING_AT_HIDE,
-                distanceToPlayer = pos.horizontalDistTo(playerPos),
+                distanceToPlayer = dist3dWeighted(posX, posY, posZ, playerPos.x, playerPos.y, playerPos.z),
                 hasLineOfSight = true,
                 alertLabel = "HASEEB PEERS AT YOUR HIDING SPOT..."
             )
             return
         }
 
-        val haseebEye = Vec3(pos.x, pos.y + 1.58f, pos.z)
-        val haseebChest = Vec3(pos.x, pos.y + 1.08f, pos.z)
-        val playerEye = Vec3(playerPos.x, playerPos.y + if (isPlayerCrouching) 0.85f else 1.52f, playerPos.z)
-        val playerChest = Vec3(playerPos.x, playerPos.y + if (isPlayerCrouching) 0.55f else 1.05f, playerPos.z)
+        // ---------------------------------------------------------------------
+        // 1. TRUE 3D PITCH-AWARE MULTI-ELEVATION VISION + PROXIMITY BODY SENSE
+        // ---------------------------------------------------------------------
+        val px = playerPos.x
+        val py = playerPos.y
+        val pz = playerPos.z
+        val horizDx = px - posX
+        val horizDz = pz - posZ
+        val horizDist = sqrt(horizDx * horizDx + horizDz * horizDz)
+        val baseYDiff = abs(py - posY)
 
-        val distToPlayer = pos.horizontalDistTo(playerPos)
-        val yDiff = abs(pos.y - playerPos.y)
+        val eyeX = posX
+        val eyeY = posY + HASEEB_EYE_HEIGHT
+        val eyeZ = posZ
 
-        // Strict forward FOV cone (110 degrees total = +-55 degrees). Never sees behind!
-        val toPlayer = playerPos - pos
-        val inFrontFov = if (distToPlayer < 0.08f) {
+        val headY = py + (if (isPlayerCrouching) 0.88f else 1.65f)
+        val chestY = py + (if (isPlayerCrouching) 0.55f else 1.00f)
+        val shinY = py + 0.35f
+
+        val maxVisionRange = when (difficulty) {
+            DifficultyLevel.EASY -> 13.5f
+            DifficultyLevel.NORMAL -> 16.0f
+            DifficultyLevel.HARD -> 18.5f
+            DifficultyLevel.PRACTICE -> 0f
+        }
+        val alertedOrClose = horizDist <= 4.5f ||
+            state == HaseebAiState.CHASING ||
+            state == HaseebAiState.INVESTIGATING_NOISE ||
+            state == HaseebAiState.DISAPPOINTED_SEARCH
+        val maxHalfYawDeg = if (alertedOrClose) 85f else 62f
+
+        val inFrontFov = if (horizDist < 0.06f) {
             false
         } else {
-            val angleToPlayer = Math.toDegrees(atan2(toPlayer.x.toDouble(), toPlayer.z.toDouble())).toFloat()
-            var diff = angleToPlayer - yawDeg
-            while (diff > 180f) diff -= 360f
-            while (diff < -180f) diff += 360f
-            abs(diff) <= 55f
+            val angleToPlayer = atan2(horizDx.toDouble(), horizDz.toDouble()).toFloat() * RAD_TO_DEG
+            abs(normalizeAngleDelta(angleToPlayer - yawDeg)) <= maxHalfYawDeg
         }
 
-        val directGeomLos = distToPlayer < 14.5f &&
-            yDiff < 1.85f &&
-            inFrontFov &&
-            lineOfSightFn(haseebEye, playerEye) &&
-            lineOfSightFn(haseebChest, playerChest)
+        val coneVision = inFrontFov &&
+            baseYDiff <= 4.2f &&
+            (canSeeSample(eyeX, eyeY, eyeZ, px, headY, pz, horizDist, maxVisionRange) ||
+                canSeeSample(eyeX, eyeY, eyeZ, px, chestY, pz, horizDist, maxVisionRange) ||
+                canSeeSample(eyeX, eyeY, eyeZ, px, shinY, pz, horizDist, maxVisionRange))
 
+        // Close-proximity body sense: within 2.1m on same floor/stair ramp & NOT crouching silently
+        val sameFloorOrRamp = baseYDiff <= 1.6f &&
+            (baseYDiff <= 0.75f || onSameStairRamp(posX, posZ, px, pz))
+        val proximitySensed = horizDist <= 2.1f &&
+            sameFloorOrRamp &&
+            !isPlayerCrouching &&
+            !isPlayerHidden &&
+            (hasClear3dRay(eyeX, eyeY, eyeZ, px, chestY, pz) ||
+                hasClear3dRay(eyeX, eyeY, eyeZ, px, headY, pz))
+
+        if (proximitySensed && !coneVision && horizDist > 0.05f) {
+            val snapYaw = atan2(horizDx.toDouble(), horizDz.toDouble()).toFloat() * RAD_TO_DEG
+            yawDeg = snapYaw
+        }
+
+        val directGeomLos = coneVision || proximitySensed
         val canSeePlayer = directGeomLos && !isPlayerHidden
 
-        // Detect if Haseeb directly watched the player hide under a bed or inside a wardrobe
+        // Detect hiding transition: saw hide OR heard hide toggle within 4.5m
         if (!wasPlayerHiddenLastTick && isPlayerHidden) {
-            sawPlayerEnterHide = directGeomLos && distToPlayer < 13.5f && yDiff < 1.85f
+            val heardHideClose = horizDist <= 4.5f && baseYDiff <= 2.2f
+            sawPlayerEnterHide = (coneVision && horizDist < 14.5f && baseYDiff <= 4.2f) || heardHideClose
+            heardHideNotSeen = !coneVision && heardHideClose
             if (sawPlayerEnterHide) {
-                sawHideSpotPos = playerPos
+                hasHideSpotPos = true
+                hideTargetX = px
+                hideTargetY = py
+                hideTargetZ = pz
                 if (state != HaseebAiState.CHASING) {
                     audioEngine.playHaseebAlert()
                     stateTimer = 0f
                 }
                 patrolPauseTimer = 0f
                 state = HaseebAiState.CHASING
-                lastSeenPlayerPos = playerPos
+                hasLastSeen = true
+                lastSeenX = px
+                lastSeenY = py
+                lastSeenZ = pz
                 lostSightTimer = 0f
-                routeToWorldPos(playerPos)
+                routeToCoords(px, py, pz)
+                chaseReplanTimer = CHASE_REPLAN_INTERVAL
                 audioEngine.setHuntMusicActive(true)
             } else {
-                sawHideSpotPos = null
+                hasHideSpotPos = false
             }
         }
         if (!isPlayerHidden) {
             sawPlayerEnterHide = false
-            sawHideSpotPos = null
+            heardHideNotSeen = false
+            hasHideSpotPos = false
         }
         wasPlayerHiddenLastTick = isPlayerHidden
 
-        // State Transitions
+        // ---------------------------------------------------------------------
+        // 2. STATE TRANSITIONS
+        // ---------------------------------------------------------------------
         if (canSeePlayer) {
-            if (state != HaseebAiState.CHASING) {
+            val enteringChase = state != HaseebAiState.CHASING
+            if (enteringChase) {
                 audioEngine.playHaseebAlert()
                 stateTimer = 0f
-                routeToWorldPos(playerPos)
+                chaseReplanTimer = 0f
             }
             patrolPauseTimer = 0f
+            hasDisappointedLook = false
             state = HaseebAiState.CHASING
-            lastSeenPlayerPos = playerPos
+            hasLastSeen = true
+            lastSeenX = px
+            lastSeenY = py
+            lastSeenZ = pz
             lostSightTimer = 0f
             audioEngine.setHuntMusicActive(true)
+            if (enteringChase) {
+                routeToCoords(px, py, pz)
+                chaseReplanTimer = CHASE_REPLAN_INTERVAL
+            }
         } else if (state == HaseebAiState.CHASING) {
+            // Right on the tick LOS breaks, project LKP briefly along player velocity through doorways/stairs
+            if (lostSightTimer == 0f && !isPlayerHidden) {
+                val speedSq = playerVelX * playerVelX + playerVelZ * playerVelZ
+                if (speedSq > 0.25f) {
+                    val projX = lastSeenX + playerVelX * 0.42f
+                    val projY = lastSeenY + playerVelY * 0.35f
+                    val projZ = lastSeenZ + playerVelZ * 0.42f
+                    if (hasClearWalkSegment(lastSeenX, lastSeenY, lastSeenZ, projX, projY, projZ)) {
+                        lastSeenX = projX
+                        lastSeenY = projY
+                        lastSeenZ = projZ
+                    }
+                }
+                routeToCoords(lastSeenX, lastSeenY, lastSeenZ)
+                chaseReplanTimer = CHASE_REPLAN_INTERVAL
+            }
+
             if (isPlayerHidden && sawPlayerEnterHide) {
-                val hideTarget = sawHideSpotPos ?: playerPos
-                val distToHide = pos.horizontalDistTo(hideTarget)
-                if ((distToHide < 2.25f || distToPlayer < 2.35f) && yDiff < 1.5f) {
-                    // Wait beside the bed/wardrobe peering underneath before pulling player out!
+                val htx = if (hasHideSpotPos) hideTargetX else px
+                val htz = if (hasHideSpotPos) hideTargetZ else pz
+                val hdx = htx - posX
+                val hdz = htz - posZ
+                val distToHide = sqrt(hdx * hdx + hdz * hdz)
+                if ((distToHide < 2.25f || horizDist < 2.35f) && baseYDiff < 1.5f) {
                     state = HaseebAiState.WAITING_AT_HIDE
                     stateTimer = 0f
                     return
@@ -425,26 +753,51 @@ class HaseebAiController(
                 lostSightTimer += dt
                 if (lostSightTimer > 12.0f) {
                     sawPlayerEnterHide = false
-                    sawHideSpotPos = null
-                    enterDisappointedSearch()
+                    heardHideNotSeen = false
+                    hasHideSpotPos = false
+                    enterDisappointedSearch(px, py, pz)
                 }
             } else {
                 lostSightTimer += dt
+                val lx = if (hasLastSeen) lastSeenX else px
+                val ly = if (hasLastSeen) lastSeenY else py
+                val lz = if (hasLastSeen) lastSeenZ else pz
+                val ldx = lx - posX
+                val ldz = lz - posZ
+                val distToLkp = sqrt(ldx * ldx + ldz * ldz)
                 if (isPlayerHidden) {
-                    val lastPos = lastSeenPlayerPos ?: playerPos
-                    if (pos.horizontalDistTo(lastPos) < 1.35f || lostSightTimer > 2.4f) {
-                        enterDisappointedSearch()
+                    if ((distToLkp < 1.35f && abs(ly - posY) < 1.4f) || lostSightTimer > 2.4f) {
+                        enterDisappointedSearch(px, py, pz)
                     }
-                } else if (lostSightTimer > 3.6f) {
-                    enterDisappointedSearch()
+                } else {
+                    val maxLostTime = when (difficulty) {
+                        DifficultyLevel.EASY -> 3.0f
+                        DifficultyLevel.NORMAL -> 3.6f
+                        DifficultyLevel.HARD -> 4.4f
+                        DifficultyLevel.PRACTICE -> 2.0f
+                    }
+                    if ((distToLkp < 1.05f && abs(ly - posY) < 1.4f && lostSightTimer > 0.6f) ||
+                        lostSightTimer > maxLostTime
+                    ) {
+                        enterDisappointedSearch(px, py, pz)
+                    }
                 }
             }
         }
 
+        // ---------------------------------------------------------------------
+        // 3. MOVEMENT & BEHAVIOR EXECUTION
+        // ---------------------------------------------------------------------
         val dayBonus = (currentDay - 1) * 0.05f
         val patrolSpeed = difficulty.patrolSpeed + dayBonus
         val investigateSpeed = (difficulty.patrolSpeed + difficulty.chaseSpeed) * 0.5f + dayBonus
         val chaseSpeed = difficulty.chaseSpeed + dayBonus
+        val chaseTurnRate = when (difficulty) {
+            DifficultyLevel.EASY -> 240f
+            DifficultyLevel.NORMAL -> 290f
+            DifficultyLevel.HARD -> 340f
+            DifficultyLevel.PRACTICE -> 240f
+        }
 
         openNearbyUnlockedDoors()
         val prevWalkCycle = walkCycle
@@ -452,15 +805,23 @@ class HaseebAiController(
         when (state) {
             HaseebAiState.PATROL -> {
                 audioEngine.setHuntMusicActive(false)
+                maybeClosePassedPatrolDoor()
                 if (patrolPauseTimer > 0f) {
                     patrolPauseTimer -= dt
-                    patrolLookPhase += dt * 2.2f
+                    patrolLookPhase += dt * 2.4f
                     if (patrolPauseTimer <= 0f) {
+                        isFirstDayPatrolLoop = false
                         pickRandomPatrolPath()
                     }
                 } else {
-                    followCurrentPath(dt, patrolSpeed) {
-                        patrolPauseTimer = 0.65f + rng.nextFloat() * 0.60f
+                    followCurrentPath(dt, patrolSpeed, maxTurnRateDeg = 215f) {
+                        isFirstDayPatrolLoop = false
+                        patrolPauseTimer = when (difficulty) {
+                            DifficultyLevel.EASY -> 1.0f + rng.nextFloat() * 0.6f
+                            DifficultyLevel.NORMAL -> 0.60f + rng.nextFloat() * 0.50f
+                            DifficultyLevel.HARD -> 0.35f + rng.nextFloat() * 0.35f
+                            DifficultyLevel.PRACTICE -> 0.8f
+                        }
                         patrolLookPhase = 0f
                     }
                 }
@@ -468,39 +829,78 @@ class HaseebAiController(
 
             HaseebAiState.INVESTIGATING_NOISE -> {
                 audioEngine.setHuntMusicActive(false)
-                val tPos = targetWorldPos
-                if (tPos != null && pos.horizontalDistTo(tPos) < 1.15f && abs(pos.y - tPos.y) < 1.2f) {
-                    enterDisappointedSearch()
+                if (hasTargetWorldPos) {
+                    val tdx = targetWorldX - posX
+                    val tdz = targetWorldZ - posZ
+                    if (sqrt(tdx * tdx + tdz * tdz) < 1.15f && abs(targetWorldY - posY) < 1.2f) {
+                        activeNoiseUrgency = 0f
+                        enterDisappointedSearch(px, py, pz)
+                    } else {
+                        followCurrentPath(dt, investigateSpeed, maxTurnRateDeg = 240f) {
+                            activeNoiseUrgency = 0f
+                            enterDisappointedSearch(px, py, pz)
+                        }
+                    }
                 } else {
-                    followCurrentPath(dt, investigateSpeed) {
-                        enterDisappointedSearch()
+                    followCurrentPath(dt, investigateSpeed, maxTurnRateDeg = 240f) {
+                        activeNoiseUrgency = 0f
+                        enterDisappointedSearch(px, py, pz)
                     }
                 }
             }
 
             HaseebAiState.CHASING -> {
-                val target = when {
-                    canSeePlayer -> playerPos
-                    isPlayerHidden && sawPlayerEnterHide -> sawHideSpotPos ?: lastSeenPlayerPos ?: playerPos
-                    else -> lastSeenPlayerPos ?: playerPos
+                val tx: Float
+                val ty: Float
+                val tz: Float
+                when {
+                    canSeePlayer -> {
+                        tx = px; ty = py; tz = pz
+                    }
+                    isPlayerHidden && sawPlayerEnterHide && hasHideSpotPos -> {
+                        tx = hideTargetX; ty = hideTargetY; tz = hideTargetZ
+                    }
+                    hasLastSeen -> {
+                        tx = lastSeenX; ty = lastSeenY; tz = lastSeenZ
+                    }
+                    else -> {
+                        tx = px; ty = py; tz = pz
+                    }
                 }
-                if (canSeePlayer && yDiff < 1.4f && distToPlayer < 1.28f) {
-                    triggerCatch(playerPos, onPlayerCaught)
+
+                if (canSeePlayer && baseYDiff < 1.45f && horizDist < 1.28f) {
+                    triggerCatch(px, pz, onPlayerCaught)
                     return
                 }
-                if (yDiff < 0.75f && distToPlayer < 6.0f && hasClearWalkSegment(pos, target)) {
-                    moveToward(target, chaseSpeed, dt, maxTurnRateDeg = 270f)
+
+                val tdx = tx - posX
+                val tdz = tz - posZ
+                val targetHoriz = sqrt(tdx * tdx + tdz * tdz)
+                val canDirectPursue = targetHoriz < 7.5f &&
+                    (abs(ty - posY) < 0.75f || onSameStairRamp(posX, posZ, tx, tz)) &&
+                    hasClearWalkSegment(posX, posY, posZ, tx, ty, tz)
+
+                if (canDirectPursue) {
+                    moveToward(tx, ty, tz, chaseSpeed, dt, maxTurnRateDeg = chaseTurnRate)
+                    monitorProgressWindow(tx, ty, tz, dt, isDirectPursuit = true)
+                    chaseReplanTimer = 0f
                 } else {
-                    if (currentPath.isEmpty() || stateTimer <= 0f) {
-                        routeToWorldPos(target)
-                        stateTimer = 0.65f
+                    chaseReplanTimer -= dt
+                    val targetWpNow = findNearestReachableWaypoint(tx, ty, tz)
+                    if (smoothPathLen == 0 ||
+                        pathIndex >= smoothPathLen ||
+                        chaseReplanTimer <= 0f ||
+                        targetWpNow != lastGoalPlayerWp
+                    ) {
+                        lastGoalPlayerWp = targetWpNow
+                        routeToCoords(tx, ty, tz)
+                        chaseReplanTimer = CHASE_REPLAN_INTERVAL
                     }
-                    stateTimer -= dt
-                    followCurrentPath(dt, chaseSpeed, maxTurnRateDeg = 250f) {
-                        if (hasClearWalkSegment(pos, target)) {
-                            moveToward(target, chaseSpeed, dt, maxTurnRateDeg = 270f)
+                    followCurrentPath(dt, chaseSpeed, maxTurnRateDeg = chaseTurnRate) {
+                        if (hasClearWalkSegment(posX, posY, posZ, tx, ty, tz)) {
+                            moveToward(tx, ty, tz, chaseSpeed, dt, maxTurnRateDeg = chaseTurnRate)
                         } else {
-                            routeToWorldPos(target)
+                            routeToCoords(tx, ty, tz)
                         }
                     }
                 }
@@ -509,11 +909,21 @@ class HaseebAiController(
             HaseebAiState.DISAPPOINTED_SEARCH -> {
                 audioEngine.setHuntMusicActive(false)
                 stateTimer += dt
-                if (stateTimer >= 2.5f) {
+                if (hasDisappointedLook) {
+                    // Subtle suspicious scan toward nearest hiding spot + left/right room sweep
+                    val sweepYaw = disappointedLookYaw + sin(stateTimer * 2.4f) * 32f
+                    yawDeg = smoothAngleToward(yawDeg, sweepYaw, 150f * dt)
+                }
+                val searchDuration = when (difficulty) {
+                    DifficultyLevel.HARD -> 2.1f
+                    else -> 2.5f
+                }
+                if (stateTimer >= searchDuration) {
                     state = HaseebAiState.PATROL
                     stateTimer = 0f
-                    stuckTimer = 0f
                     patrolPauseTimer = 0f
+                    hasDisappointedLook = false
+                    resetProgressWindow()
                     pickRandomPatrolPath()
                 }
             }
@@ -529,52 +939,292 @@ class HaseebAiController(
             haseebStepAcc += movedThisTick
             if (haseebStepAcc >= 0.78f) {
                 haseebStepAcc = 0f
-                val stepDist = pos.horizontalDistTo(playerPos) + abs(pos.y - playerPos.y) * 1.4f
+                val stepDist = dist3dWeighted(posX, posY, posZ, px, py, pz)
                 audioEngine.playHaseebFootstep(stepDist, chasing = state == HaseebAiState.CHASING)
             }
         }
 
-        updateSnapshot(playerPos, canSeePlayer)
+        updateSnapshot(px, py, pz, canSeePlayer)
     }
 
-    /**
-     * Checks 3 parallel swept body rays (center, -0.22m left shoulder, +0.22m right shoulder) at
-     * both shin height (+0.38m: tables, sofas, tubs, guardrails, beds) AND chest height (+1.15m: walls,
-     * closed locked doors, bookcases) so Haseeb truly respects walls and furniture!
-     */
-    private fun hasClearWalkSegment(from: Vec3, to: Vec3): Boolean {
-        if (abs(from.y - to.y) > 0.75f) return false
-        val dx = to.x - from.x
-        val dz = to.z - from.z
-        val dist = sqrt(dx * dx + dz * dz)
-        if (dist < 0.15f) return true
-        val dirX = dx / dist
-        val dirZ = dz / dist
+    // =========================================================================
+    // TRUE 3D VISION & ZERO-ALLOCATION RAYCASTING
+    // =========================================================================
+
+    private fun canSeeSample(
+        eyeX: Float, eyeY: Float, eyeZ: Float,
+        tx: Float, ty: Float, tz: Float,
+        horizDist: Float,
+        maxVisionRange: Float
+    ): Boolean {
+        val dy = ty - eyeY
+        if (abs(dy) > 4.2f) return false
+        val dx = tx - eyeX
+        val dz = tz - eyeZ
+        val dist3d = sqrt(dx * dx + dy * dy + dz * dz)
+        if (dist3d > maxVisionRange) return false
+        val pitchDeg = atan2(abs(dy).toDouble(), maxOf(0.08f, horizDist).toDouble()).toFloat() * RAD_TO_DEG
+        if (pitchDeg > 65f) return false
+        return hasClear3dRay(eyeX, eyeY, eyeZ, tx, ty, tz)
+    }
+
+    private fun hasClear3dRay(
+        x0: Float, y0: Float, z0: Float,
+        x1: Float, y1: Float, z1: Float
+    ): Boolean {
+        if (losBlockingBoxes.isEmpty()) {
+            return lineOfSightFn(Vec3(x0, y0, z0), Vec3(x1, y1, z1))
+        }
+        val dx = x1 - x0
+        val dy = y1 - y0
+        val dz = z1 - z0
+        val dist = sqrt(dx * dx + dy * dy + dz * dz)
+        if (dist < 0.08f) return true
+        val invDist = 1f / dist
+        val dirX = dx * invDist
+        val dirY = dy * invDist
+        val dirZ = dz * invDist
+
+        for (i in losBlockingBoxes.indices) {
+            if (rayIntersectsAabb(x0, y0, z0, dirX, dirY, dirZ, dist, losBlockingBoxes[i])) {
+                return false
+            }
+        }
+        for (i in doors.indices) {
+            val d = doors[i]
+            if (rayIntersectsOrientedDoor(d, x0, y0, z0, dirX, dirY, dirZ, dist, d.currentYawDeg)) {
+                return false
+            }
+        }
+        return true
+    }
+
+    private fun rayIntersectsAabb(
+        ox: Float, oy: Float, oz: Float,
+        dx: Float, dy: Float, dz: Float,
+        maxDist: Float,
+        box: Aabb
+    ): Boolean {
+        var tMin = 0f
+        var tMax = maxDist
+
+        // X slab
+        if (abs(dx) < 1e-6f) {
+            if (ox < box.minX || ox > box.maxX) return false
+        } else {
+            val inv = 1f / dx
+            var t1 = (box.minX - ox) * inv
+            var t2 = (box.maxX - ox) * inv
+            if (t1 > t2) { val tmp = t1; t1 = t2; t2 = tmp }
+            if (t1 > tMin) tMin = t1
+            if (t2 < tMax) tMax = t2
+            if (tMin > tMax) return false
+        }
+
+        // Y slab
+        if (abs(dy) < 1e-6f) {
+            if (oy < box.minY || oy > box.maxY) return false
+        } else {
+            val inv = 1f / dy
+            var t1 = (box.minY - oy) * inv
+            var t2 = (box.maxY - oy) * inv
+            if (t1 > t2) { val tmp = t1; t1 = t2; t2 = tmp }
+            if (t1 > tMin) tMin = t1
+            if (t2 < tMax) tMax = t2
+            if (tMin > tMax) return false
+        }
+
+        // Z slab
+        if (abs(dz) < 1e-6f) {
+            if (oz < box.minZ || oz > box.maxZ) return false
+        } else {
+            val inv = 1f / dz
+            var t1 = (box.minZ - oz) * inv
+            var t2 = (box.maxZ - oz) * inv
+            if (t1 > t2) { val tmp = t1; t1 = t2; t2 = tmp }
+            if (t1 > tMin) tMin = t1
+            if (t2 < tMax) tMax = t2
+            if (tMin > tMax) return false
+        }
+
+        return tMin in 0f..maxDist
+    }
+
+    private fun rayIntersectsOrientedDoor(
+        door: DoorEntity,
+        ox: Float, oy: Float, oz: Float,
+        dx: Float, dy: Float, dz: Float,
+        maxDist: Float,
+        panelYawDeg: Float
+    ): Boolean {
+        val rad = panelYawDeg * DEG_TO_RAD
+        val ux = cos(rad)
+        val uz = -sin(rad)
+        val vx = -uz
+        val vz = ux
+
+        val rx = ox - door.hingePos.x
+        val rz = oz - door.hingePos.z
+        val lox = rx * ux + rz * uz
+        val loy = oy - door.hingePos.y
+        val loz = rx * vx + rz * vz
+
+        val ldx = dx * ux + dz * uz
+        val ldy = dy
+        val ldz = dx * vx + dz * vz
+
+        val halfT = maxOf(0.05f, door.thickness * 0.5f)
+        var tMin = 0f
+        var tMax = maxDist
+
+        // Local X (-0.04 .. width + 0.04)
+        if (abs(ldx) < 1e-6f) {
+            if (lox < -0.04f || lox > door.width + 0.04f) return false
+        } else {
+            val inv = 1f / ldx
+            var t1 = (-0.04f - lox) * inv
+            var t2 = (door.width + 0.04f - lox) * inv
+            if (t1 > t2) { val tmp = t1; t1 = t2; t2 = tmp }
+            if (t1 > tMin) tMin = t1
+            if (t2 < tMax) tMax = t2
+            if (tMin > tMax) return false
+        }
+
+        // Local Y (0 .. height)
+        if (abs(ldy) < 1e-6f) {
+            if (loy < 0f || loy > door.height) return false
+        } else {
+            val inv = 1f / ldy
+            var t1 = (0f - loy) * inv
+            var t2 = (door.height - loy) * inv
+            if (t1 > t2) { val tmp = t1; t1 = t2; t2 = tmp }
+            if (t1 > tMin) tMin = t1
+            if (t2 < tMax) tMax = t2
+            if (tMin > tMax) return false
+        }
+
+        // Local Z (-halfT .. halfT)
+        if (abs(ldz) < 1e-6f) {
+            if (loz < -halfT || loz > halfT) return false
+        } else {
+            val inv = 1f / ldz
+            var t1 = (-halfT - loz) * inv
+            var t2 = (halfT - loz) * inv
+            if (t1 > t2) { val tmp = t1; t1 = t2; t2 = tmp }
+            if (t1 > tMin) tMin = t1
+            if (t2 < tMax) tMax = t2
+            if (tMin > tMax) return false
+        }
+
+        return tMin in 0f..maxDist
+    }
+
+    // =========================================================================
+    // ELEVATION- & STAIR-AWARE WALKABILITY + SUPPORT CONTINUITY
+    // =========================================================================
+
+    private fun onSameStairRamp(x0: Float, z0: Float, x1: Float, z1: Float): Boolean {
+        for (i in stairRamps.indices) {
+            val r = stairRamps[i]
+            if (r.containsXZ(x0, z0) && r.containsXZ(x1, z1)) return true
+        }
+        return false
+    }
+
+    private fun hasFloorOrStairSupportAt(x: Float, y: Float, z: Float, tolerance: Float): Boolean {
+        for (i in stairRamps.indices) {
+            val r = stairRamps[i]
+            if (r.containsXZ(x, z) && abs(r.heightAtZ(z) - y) <= tolerance) return true
+        }
+        for (i in floorSupports.indices) {
+            val f = floorSupports[i]
+            if (f.containsXZ(x, z) && abs(f.surfaceY - y) <= tolerance) return true
+        }
+        return false
+    }
+
+    private fun hasClearWalkSegment(
+        x0: Float, y0: Float, z0: Float,
+        x1: Float, y1: Float, z1: Float
+    ): Boolean {
+        val dx = x1 - x0
+        val dy = y1 - y0
+        val dz = z1 - z0
+        val distXZ = sqrt(dx * dx + dz * dz)
+        val absDy = abs(dy)
+
+        if (distXZ < 0.12f && absDy < 0.75f) return true
+
+        val hasFloors = floorSupports.isNotEmpty() || stairRamps.isNotEmpty()
+        if (!hasFloors) {
+            if (absDy > 3.5f) return false
+        } else if (absDy > 0.75f) {
+            // Must follow a valid StairRamp slope smoothly without dropping into stairwell void
+            if (absDy > 3.25f) return false
+            var sharedRamp = false
+            for (i in stairRamps.indices) {
+                val r = stairRamps[i]
+                val margin = 0.45f
+                if (x0 in (r.minX - margin)..(r.maxX + margin) &&
+                    z0 in (r.containMinZ - margin)..(r.containMaxZ + margin) &&
+                    x1 in (r.minX - margin)..(r.maxX + margin) &&
+                    z1 in (r.containMinZ - margin)..(r.containMaxZ + margin)
+                ) {
+                    sharedRamp = true
+                    break
+                }
+            }
+            if (!sharedRamp) return false
+            // Verify intermediate samples stay close to stair/landing surface
+            for (s in 1..3) {
+                val t = s * 0.25f
+                if (!hasFloorOrStairSupportAt(x0 + dx * t, y0 + dy * t, z0 + dz * t, 0.58f)) {
+                    return false
+                }
+            }
+        } else if (distXZ > 0.75f) {
+            // Flat floor: prevent cutting across open Foyer/Basement stairwell voids
+            val steps = if (distXZ > 3.2f) 4 else 2
+            val inv = 1f / (steps + 1)
+            for (s in 1..steps) {
+                val t = s * inv
+                if (!hasFloorOrStairSupportAt(x0 + dx * t, y0 + dy * t, z0 + dz * t, 0.62f)) {
+                    return false
+                }
+            }
+        }
+
+        // Check eye/chest sightline (blocks walls & floor slabs)
+        if (!hasClear3dRay(x0, y0 + 1.15f, z0, x1, y1 + 1.15f, z1)) return false
+
+        if (distXZ < 0.12f) return true
+        val dirX = dx / distXZ
+        val dirZ = dz / distXZ
         val perpX = -dirZ
         val perpZ = dirX
+        val dist3d = sqrt(dx * dx + dy * dy + dz * dz)
+        val trimDist = (dist3d - 0.10f).coerceAtLeast(0.05f)
+        val dir3X = dx / dist3d
+        val dir3Y = dy / dist3d
+        val dir3Z = dz / dist3d
 
-        val centerFrom = Vec3(from.x, from.y + 1.15f, from.z)
-        val centerTo = Vec3(to.x, to.y + 1.15f, to.z)
-        if (!lineOfSightFn(centerFrom, centerTo)) return false
-
-        val trimDist = (dist - 0.10f).coerceAtLeast(0.05f)
-        val dir3d = Vec3(dirX, (to.y - from.y) / dist, dirZ).normalized()
-        val offsets = floatArrayOf(0f, -0.22f, 0.22f)
-        val heights = floatArrayOf(0.38f, 1.15f)
-
-        for (lat in offsets) {
-            val ox = from.x + perpX * lat + dirX * 0.08f
-            val oz = from.z + perpZ * lat + dirZ * 0.08f
-            for (h in heights) {
-                val rayOrigin = Vec3(ox, from.y + h, oz)
-                for (box in colliders) {
-                    if (box.rayIntersect(rayOrigin, dir3d, trimDist) != null) return false
+        for (li in latOffsets.indices) {
+            val lat = latOffsets[li]
+            val ox = x0 + perpX * lat + dirX * 0.08f
+            val oz = z0 + perpZ * lat + dirZ * 0.08f
+            for (hi in bodyHeights.indices) {
+                val oy = y0 + bodyHeights[hi]
+                for (bi in colliders.indices) {
+                    if (rayIntersectsAabb(ox, oy, oz, dir3X, dir3Y, dir3Z, trimDist, colliders[bi])) {
+                        return false
+                    }
                 }
-                for (door in doors) {
+                for (di in doors.indices) {
+                    val door = doors[di]
                     val lockedAndClosed = door.lockType != DoorLockType.NONE && !door.isUnlocked
                     val swungOpen = abs(door.currentYawDeg - door.closedYawDeg) >= 24f
                     if (lockedAndClosed || swungOpen) {
-                        if (DoorGeometryHelper.rayIntersectOriented(door, rayOrigin, dir3d, trimDist, door.currentYawDeg) != null) {
+                        if (rayIntersectsOrientedDoor(door, ox, oy, oz, dir3X, dir3Y, dir3Z, trimDist, door.currentYawDeg)) {
                             return false
                         }
                     }
@@ -584,185 +1234,232 @@ class HaseebAiController(
         return true
     }
 
-    private fun enterDisappointedSearch() {
-        state = HaseebAiState.DISAPPOINTED_SEARCH
-        stateTimer = 0f
-        stuckTimer = 0f
-        patrolPauseTimer = 0f
-        audioEngine.setHuntMusicActive(false)
-        audioEngine.playHaseebDisappointed()
-    }
+    // =========================================================================
+    // CONTINUOUS WALL-SLIDE MOVEMENT & DOORWAY CENTERING (ZERO ALLOCATIONS)
+    // =========================================================================
 
-    private fun triggerCatch(playerPos: Vec3, onPlayerCaught: () -> Unit) {
-        if (caughtTriggered) return
-        caughtTriggered = true
-        state = HaseebAiState.KNOCKING_OUT_PLAYER
-        stateTimer = 0f
-        val toPlayer = playerPos - pos
-        yawDeg = Math.toDegrees(atan2(toPlayer.x.toDouble(), toPlayer.z.toDouble())).toFloat()
-        audioEngine.setHuntMusicActive(false)
-        audioEngine.playKnockoutCatch()
-        onPlayerCaught()
-    }
-
-    private fun followCurrentPath(
-        dt: Float,
+    private fun moveToward(
+        tx: Float, ty: Float, tz: Float,
         speed: Float,
-        maxTurnRateDeg: Float = 205f,
-        onArrived: () -> Unit
-    ) {
-        if (currentPath.isEmpty() || pathIndex >= currentPath.size) {
-            onArrived()
-            return
-        }
-        val wp = waypoints[currentPath[pathIndex]]
-        val distXZ = pos.horizontalDistTo(wp.pos)
-        val dy = abs(pos.y - wp.pos.y)
-
-        // Obstacle-verified lookahead: only skip ahead if body-swept corridor is genuinely clear!
-        if (pathIndex + 1 < currentPath.size && distXZ < 1.35f && dy < 0.65f) {
-            val nextWp = waypoints[currentPath[pathIndex + 1]]
-            if (hasClearWalkSegment(pos, nextWp.pos)) {
-                prevWaypointId = currentPath[pathIndex]
-                pathIndex++
-            }
-        }
-
-        val activeWpId = currentPath[pathIndex]
-        val activeWp = waypoints[activeWpId]
-        val activeDistXZ = pos.horizontalDistTo(activeWp.pos)
-        val activeDy = abs(pos.y - activeWp.pos.y)
-        if (activeDistXZ < 0.44f && activeDy < 0.85f) {
-            stuckTimer = 0f
-            prevWaypointId = activeWpId
-            pathIndex++
-            if (pathIndex >= currentPath.size) {
-                onArrived()
-            }
-            return
-        }
-
-        val moved = moveToward(activeWp.pos, speed, dt, maxTurnRateDeg)
-        if (moved < speed * dt * 0.10f) {
-            stuckTimer += dt
-            if (stuckTimer > 0.65f) {
-                stuckTimer = 0f
-                // Penalize stalled edge temporarily & re-plan around the blockage!
-                if (prevWaypointId >= 0) {
-                    penalizeEdge(prevWaypointId, activeWpId, durationSec = 8.0f)
-                }
-                val finalGoal = currentPath.lastOrNull()
-                if (state == HaseebAiState.PATROL && finalGoal != null && finalGoal != activeWpId) {
-                    val startId = findNearestWaypoint(pos)
-                    val newPath = shortestPath(startId, finalGoal)
-                    if (newPath.isNotEmpty() && newPath.first() != activeWpId) {
-                        currentPath = newPath
-                        pathIndex = 0
-                        return
-                    }
-                }
-                onArrived()
-            }
-        } else {
-            stuckTimer = 0f
-        }
-    }
-
-    private fun moveToward(target: Vec3, speed: Float, dt: Float, maxTurnRateDeg: Float = 205f): Float {
-        val dx = target.x - pos.x
-        val dz = target.z - pos.z
-        val distXZ = sqrt(dx * dx + dz * dz)
+        dt: Float,
+        maxTurnRateDeg: Float = 215f
+    ): Float {
+        val rawDx = tx - posX
+        val rawDz = tz - posZ
+        val distXZ = sqrt(rawDx * rawDx + rawDz * rawDz)
         if (distXZ < 0.02f) return 0f
 
-        val desiredYaw = Math.toDegrees(atan2(dx.toDouble(), dz.toDouble())).toFloat()
-        yawDeg = smoothAngleToward(yawDeg, desiredYaw, maxTurnRateDeg * dt)
+        var dirX = rawDx / distXZ
+        var dirZ = rawDz / distXZ
 
-        var yawDiff = abs(desiredYaw - yawDeg)
-        while (yawDiff > 180f) yawDiff -= 360f
-        val turnSpeedFactor = if (abs(yawDiff) > 78f) 0.45f else 1.0f
-
-        val step = minOf(speed * turnSpeedFactor * dt, distXZ)
-        val dirX = dx / distXZ
-        val dirZ = dz / distXZ
-
-        val radius = 0.26f
-        val bodyBottom = pos.y + 0.16f
-        val bodyTop = pos.y + 1.80f
-
-        var nextX = pos.x + dirX * step
-        var nextZ = pos.z
-        if (collidesAt(nextX, nextZ, radius, bodyBottom, bodyTop)) {
-            nextX = pos.x
-        }
-        nextZ = pos.z + dirZ * step
-        if (collidesAt(nextX, nextZ, radius, bodyBottom, bodyTop)) {
-            nextZ = pos.z
-        }
-
-        // Smooth wall-corner steering if straight + axis slide stalled!
-        var movedDist = sqrt((nextX - pos.x) * (nextX - pos.x) + (nextZ - pos.z) * (nextZ - pos.z))
-        if (movedDist < step * 0.25f) {
-            val baseAngle = atan2(dirZ.toDouble(), dirX.toDouble())
-            val probeOffsets = doubleArrayOf(0.55, -0.55, 1.05, -1.05, 1.45, -1.45)
-            for (angOff in probeOffsets) {
-                val a = baseAngle + angOff
-                val candX = pos.x + cos(a).toFloat() * step * 0.90f
-                val candZ = pos.z + sin(a).toFloat() * step * 0.90f
-                if (!collidesAt(candX, candZ, radius, bodyBottom, bodyTop)) {
-                    val candY = solveFloorY(candX, candZ, pos.y)
-                    if (abs(candY - pos.y) <= 0.85f) {
-                        nextX = candX
-                        nextZ = candZ
-                        movedDist = sqrt((nextX - pos.x) * (nextX - pos.x) + (nextZ - pos.z) * (nextZ - pos.z))
+        // Automatic doorway centering when approaching unlocked/open doors within 1.2m
+        if (distXZ > 0.35f) {
+            for (i in doors.indices) {
+                val door = doors[i]
+                if (door.lockType != DoorLockType.NONE && !door.isUnlocked) continue
+                if (abs(posY - door.hingePos.y) >= 1.2f) continue
+                val cRad = door.closedYawDeg * DEG_TO_RAD
+                val midX = door.hingePos.x + door.width * 0.5f * cos(cRad)
+                val midZ = door.hingePos.z - door.width * 0.5f * sin(cRad)
+                val toDoorX = midX - posX
+                val toDoorZ = midZ - posZ
+                val dDoorSq = toDoorX * toDoorX + toDoorZ * toDoorZ
+                if (dDoorSq in 0.02f..1.44f) {
+                    val dDoor = sqrt(dDoorSq)
+                    val dotHeading = (toDoorX * dirX + toDoorZ * dirZ) / dDoor
+                    if (dotHeading > 0.25f) {
+                        val ndx = toDoorX / dDoor
+                        val ndz = toDoorZ / dDoor
+                        val weight = ((1.2f - dDoor) / 1.2f).coerceIn(0f, 0.55f)
+                        val bx = dirX * (1f - weight) + ndx * weight
+                        val bz = dirZ * (1f - weight) + ndz * weight
+                        val bLen = sqrt(bx * bx + bz * bz)
+                        if (bLen > 1e-4f) {
+                            dirX = bx / bLen
+                            dirZ = bz / bLen
+                        }
                         break
                     }
                 }
             }
         }
 
-        val floorY = solveFloorY(nextX, nextZ, pos.y)
-        val targetYDiff = target.y - pos.y
-        val nextY = if (floorSupports.isEmpty() && stairRamps.isEmpty()) {
-            pos.y + (targetYDiff * (step / maxOf(0.25f, distXZ))).coerceIn(-0.4f, 0.4f)
-        } else {
-            floorY
+        val desiredYaw = atan2(dirX.toDouble(), dirZ.toDouble()).toFloat() * RAD_TO_DEG
+        yawDeg = smoothAngleToward(yawDeg, desiredYaw, maxTurnRateDeg * dt)
+
+        val yawDiff = abs(normalizeAngleDelta(desiredYaw - yawDeg))
+        val turnSpeedFactor = if (yawDiff > 95f) 0.55f else 1.0f
+
+        val step = minOf(speed * turnSpeedFactor * dt, distXZ)
+        val oldX = posX
+        val oldZ = posZ
+        var candX = oldX + dirX * step
+        var candZ = oldZ + dirZ * step
+
+        val bodyBottom = posY + HASEEB_BODY_BOTTOM
+        val bodyTop = posY + HASEEB_BODY_TOP
+
+        // 2-pass continuous wall-slide projection against AABBs & doors
+        for (pass in 0 until 2) {
+            for (i in colliders.indices) {
+                val box = colliders[i]
+                if (!box.overlapsY(bodyBottom, bodyTop)) continue
+                val cx = candX.coerceIn(box.minX, box.maxX)
+                val cz = candZ.coerceIn(box.minZ, box.maxZ)
+                val ox = candX - cx
+                val oz = candZ - cz
+                val dSq = ox * ox + oz * oz
+                if (dSq < HASEEB_RADIUS * HASEEB_RADIUS) {
+                    val nx: Float
+                    val nz: Float
+                    val pen: Float
+                    if (dSq > 1e-8f) {
+                        val d = sqrt(dSq)
+                        nx = ox / d
+                        nz = oz / d
+                        pen = HASEEB_RADIUS - d
+                    } else {
+                        val dLeft = abs(candX - box.minX)
+                        val dRight = abs(box.maxX - candX)
+                        val dNorth = abs(candZ - box.minZ)
+                        val dSouth = abs(box.maxZ - candZ)
+                        val m = minOf(minOf(dLeft, dRight), minOf(dNorth, dSouth))
+                        when (m) {
+                            dLeft -> { nx = -1f; nz = 0f; pen = HASEEB_RADIUS + dLeft }
+                            dRight -> { nx = 1f; nz = 0f; pen = HASEEB_RADIUS + dRight }
+                            dNorth -> { nx = 0f; nz = -1f; pen = HASEEB_RADIUS + dNorth }
+                            else -> { nx = 0f; nz = 1f; pen = HASEEB_RADIUS + dSouth }
+                        }
+                    }
+                    candX += nx * (pen + 0.002f)
+                    candZ += nz * (pen + 0.002f)
+                }
+            }
+
+            for (i in doors.indices) {
+                val door = doors[i]
+                val lockedAndClosed = door.lockType != DoorLockType.NONE && !door.isUnlocked
+                val swungOpen = abs(door.currentYawDeg - door.closedYawDeg) >= 24f
+                if (!lockedAndClosed && !swungOpen) continue
+                if (bodyTop <= door.hingePos.y + 0.05f || bodyBottom >= door.hingePos.y + door.height - 0.05f) continue
+
+                val rad = door.currentYawDeg * DEG_TO_RAD
+                val p0x = door.hingePos.x
+                val p0z = door.hingePos.z
+                val segX = door.width * cos(rad)
+                val segZ = -door.width * sin(rad)
+                val segLenSq = segX * segX + segZ * segZ
+                val t = if (segLenSq > 1e-6f) {
+                    (((candX - p0x) * segX + (candZ - p0z) * segZ) / segLenSq).coerceIn(0f, 1f)
+                } else 0f
+                val cx = p0x + segX * t
+                val cz = p0z + segZ * t
+                val ox = candX - cx
+                val oz = candZ - cz
+                val dSq = ox * ox + oz * oz
+                val combinedR = HASEEB_RADIUS + maxOf(0.045f, door.thickness * 0.5f)
+                if (dSq < combinedR * combinedR) {
+                    val nx: Float
+                    val nz: Float
+                    val pen: Float
+                    if (dSq > 1e-8f) {
+                        val d = sqrt(dSq)
+                        nx = ox / d
+                        nz = oz / d
+                        pen = combinedR - d
+                    } else {
+                        val inv = 1f / maxOf(0.01f, sqrt(segLenSq))
+                        nx = -segZ * inv
+                        nz = segX * inv
+                        pen = combinedR
+                    }
+                    candX += nx * (pen + 0.002f)
+                    candZ += nz * (pen + 0.002f)
+                }
+            }
         }
 
-        pos = Vec3(nextX, nextY, nextZ)
+        // Guard against tight wedges or stepping off an unguarded drop
+        if (collidesAt(candX, candZ, HASEEB_RADIUS, bodyBottom, bodyTop)) {
+            val tryX = oldX + dirX * step
+            val tryZ = oldZ + dirZ * step
+            when {
+                !collidesAt(tryX, oldZ, HASEEB_RADIUS, bodyBottom, bodyTop) -> {
+                    candX = tryX; candZ = oldZ
+                }
+                !collidesAt(oldX, tryZ, HASEEB_RADIUS, bodyBottom, bodyTop) -> {
+                    candX = oldX; candZ = tryZ
+                }
+                else -> {
+                    candX = oldX; candZ = oldZ
+                }
+            }
+        }
+
+        val targetYDiff = ty - posY
+        val nextY = if (floorSupports.isEmpty() && stairRamps.isEmpty()) {
+            posY + (targetYDiff * (step / maxOf(0.25f, distXZ))).coerceIn(-0.4f, 0.4f)
+        } else {
+            val solved = solveFloorY(candX, candZ, posY)
+            if (abs(solved - posY) > 0.85f) {
+                // Prevent walking off an upper floor ledge without stairs
+                candX = oldX
+                candZ = oldZ
+                posY
+            } else {
+                solved
+            }
+        }
+
+        val movedX = candX - oldX
+        val movedZ = candZ - oldZ
+        val movedDist = sqrt(movedX * movedX + movedZ * movedZ)
+        posX = candX
+        posY = nextY
+        posZ = candZ
         walkCycle += movedDist * 5.0f
         return movedDist
     }
 
-    private fun smoothAngleToward(current: Float, target: Float, maxDelta: Float): Float {
-        var diff = target - current
-        while (diff > 180f) diff -= 360f
-        while (diff < -180f) diff += 360f
-        val step = diff.coerceIn(-maxDelta, maxDelta)
-        return (current + step + 360f) % 360f
-    }
-
     private fun collidesAt(x: Float, z: Float, radius: Float, bottomY: Float, topY: Float): Boolean {
-        for (box in colliders) {
+        for (i in colliders.indices) {
+            val box = colliders[i]
             if (!box.overlapsY(bottomY, topY)) continue
-            val closestX = x.coerceIn(box.minX, box.maxX)
-            val closestZ = z.coerceIn(box.minZ, box.maxZ)
-            val distSq = (x - closestX) * (x - closestX) + (z - closestZ) * (z - closestZ)
-            if (distSq < radius * radius) return true
+            val cx = x.coerceIn(box.minX, box.maxX)
+            val cz = z.coerceIn(box.minZ, box.maxZ)
+            val dx = x - cx
+            val dz = z - cz
+            if (dx * dx + dz * dz < radius * radius) return true
         }
-        for (door in doors) {
+        for (i in doors.indices) {
+            val door = doors[i]
             val lockedAndClosed = door.lockType != DoorLockType.NONE && !door.isUnlocked
             val swungOpen = abs(door.currentYawDeg - door.closedYawDeg) >= 24f
-            if (lockedAndClosed || swungOpen) {
-                if (DoorGeometryHelper.collidesCircle(door, x, z, radius, bottomY, topY, door.currentYawDeg)) {
-                    return true
-                }
-            }
+            if (!lockedAndClosed && !swungOpen) continue
+            if (topY <= door.hingePos.y + 0.05f || bottomY >= door.hingePos.y + door.height - 0.05f) continue
+
+            val rad = door.currentYawDeg * DEG_TO_RAD
+            val p0x = door.hingePos.x
+            val p0z = door.hingePos.z
+            val segX = door.width * cos(rad)
+            val segZ = -door.width * sin(rad)
+            val segLenSq = segX * segX + segZ * segZ
+            val t = if (segLenSq > 1e-6f) {
+                (((x - p0x) * segX + (z - p0z) * segZ) / segLenSq).coerceIn(0f, 1f)
+            } else 0f
+            val cx = p0x + segX * t
+            val cz = p0z + segZ * t
+            val dx = x - cx
+            val dz = z - cz
+            val comb = radius + maxOf(0.045f, door.thickness * 0.5f)
+            if (dx * dx + dz * dz < comb * comb) return true
         }
         return false
     }
 
     private fun solveFloorY(x: Float, z: Float, currentY: Float): Float {
-        for (ramp in stairRamps) {
+        for (i in stairRamps.indices) {
+            val ramp = stairRamps[i]
             if (ramp.containsXZ(x, z)) {
                 val rampY = ramp.heightAtZ(z)
                 if (abs(rampY - currentY) <= 1.25f) return rampY
@@ -770,7 +1467,8 @@ class HaseebAiController(
         }
         var bestY = currentY
         var bestDiff = Float.MAX_VALUE
-        for (floor in floorSupports) {
+        for (i in floorSupports.indices) {
+            val floor = floorSupports[i]
             if (floor.containsXZ(x, z)) {
                 val diff = abs(floor.surfaceY - currentY)
                 if (diff < 1.2f && diff < bestDiff) {
@@ -782,146 +1480,624 @@ class HaseebAiController(
         return bestY
     }
 
+    // =========================================================================
+    // PATH FOLLOWING & SLIDING 0.75s PROGRESS WINDOW
+    // =========================================================================
+
+    private fun followCurrentPath(
+        dt: Float,
+        speed: Float,
+        maxTurnRateDeg: Float = 215f,
+        onArrived: () -> Unit
+    ) {
+        if (smoothPathLen == 0 || pathIndex >= smoothPathLen) {
+            onArrived()
+            return
+        }
+
+        // Dynamic string-pull lookahead along current path
+        if (pathIndex + 1 < smoothPathLen) {
+            val curId = smoothPath[pathIndex]
+            val curDx = wpX[curId] - posX
+            val curDz = wpZ[curId] - posZ
+            val curDistXZ = sqrt(curDx * curDx + curDz * curDz)
+            if (curDistXZ < 1.45f && abs(wpY[curId] - posY) < 0.75f) {
+                val nextId = smoothPath[pathIndex + 1]
+                if (hasClearWalkSegment(posX, posY, posZ, wpX[nextId], wpY[nextId], wpZ[nextId])) {
+                    prevWaypointId = curId
+                    pathIndex++
+                    resetProgressWindow()
+                }
+            }
+        }
+
+        val activeWpId = smoothPath[pathIndex]
+        val ax = wpX[activeWpId]
+        val ay = wpY[activeWpId]
+        val az = wpZ[activeWpId]
+
+        val dx = ax - posX
+        val dz = az - posZ
+        val activeDistXZ = sqrt(dx * dx + dz * dz)
+        val activeDy = abs(ay - posY)
+
+        if (activeDistXZ <= ARRIVAL_XZ && activeDy <= ARRIVAL_Y) {
+            resetProgressWindow()
+            prevWaypointId = activeWpId
+            pathIndex++
+            if (pathIndex >= smoothPathLen) {
+                onArrived()
+            }
+            return
+        }
+
+        moveToward(ax, ay, az, speed, dt, maxTurnRateDeg)
+
+        if (monitorProgressWindow(ax, ay, az, dt, isDirectPursuit = false)) {
+            if (prevWaypointId >= 0) {
+                penalizeDirectedEdge(prevWaypointId, activeWpId, EDGE_PENALTY_DURATION)
+            }
+            val finalGoal = if (goalWaypointId >= 0) goalWaypointId else smoothPath[smoothPathLen - 1]
+            if (finalGoal != activeWpId) {
+                val startId = findNearestReachableWaypoint(posX, posY, posZ)
+                computePath(startId, finalGoal)
+                if (smoothPathLen > pathIndex && smoothPath[pathIndex] != activeWpId) {
+                    return
+                }
+            }
+            if (state == HaseebAiState.PATROL) {
+                pickRandomPatrolPath()
+            } else if (state != HaseebAiState.CHASING) {
+                onArrived()
+            }
+        }
+    }
+
+    private fun resetProgressWindow() {
+        histHead = 0
+        histCount = 0
+        lastHistSampleTime = -10f
+    }
+
+    /**
+     * Tracks net displacement toward (tx, ty, tz) over a sliding 0.75s window.
+     * Returns true if displacement toward the active target dropped below 0.25m.
+     */
+    private fun monitorProgressWindow(
+        tx: Float, ty: Float, tz: Float,
+        dt: Float,
+        isDirectPursuit: Boolean
+    ): Boolean {
+        val td = abs(tx - progTargetX) + abs(ty - progTargetY) + abs(tz - progTargetZ)
+        if (td > 0.65f && !isDirectPursuit) {
+            resetProgressWindow()
+        }
+        progTargetX = tx
+        progTargetY = ty
+        progTargetZ = tz
+
+        if (aiClock - lastHistSampleTime >= 0.05f || histCount == 0) {
+            histTime[histHead] = aiClock
+            histX[histHead] = posX
+            histY[histHead] = posY
+            histZ[histHead] = posZ
+            histHead = (histHead + 1) % HIST_CAP
+            if (histCount < HIST_CAP) histCount++
+            lastHistSampleTime = aiClock
+        }
+
+        if (histCount < 4) return false
+
+        // Find sample closest to aiClock - PROGRESS_WINDOW_SEC
+        val targetAge = aiClock - PROGRESS_WINDOW_SEC
+        var refIdx = -1
+        for (i in 0 until histCount) {
+            val idx = (histHead - histCount + i + HIST_CAP) % HIST_CAP
+            if (histTime[idx] <= targetAge) {
+                refIdx = idx
+            } else {
+                break
+            }
+        }
+        if (refIdx < 0) return false
+
+        val ox = histX[refIdx]
+        val oy = histY[refIdx]
+        val oz = histZ[refIdx]
+        val dOld = dist3dWeighted(ox, oy, oz, tx, ty, tz)
+        val dNow = dist3dWeighted(posX, posY, posZ, tx, ty, tz)
+        val progressTowardTarget = dOld - dNow
+
+        if (progressTowardTarget < PROGRESS_MIN_DISPLACEMENT) {
+            resetProgressWindow()
+            return true
+        }
+        return false
+    }
+
+    // =========================================================================
+    // DOOR INTERACTIONS (OPEN AHEAD & PATROL CLOSE BEHIND)
+    // =========================================================================
+
     private fun openNearbyUnlockedDoors() {
-        for (door in doors) {
+        for (i in doors.indices) {
+            val door = doors[i]
             if (door.lockType != DoorLockType.NONE || door.isOpen) continue
-            if (abs(pos.y - door.hingePos.y) >= 1.4f) continue
-            val rad = Math.toRadians(door.closedYawDeg.toDouble())
-            val midX = door.hingePos.x + door.width * 0.5f * cos(rad).toFloat()
-            val midZ = door.hingePos.z - door.width * 0.5f * sin(rad).toFloat()
-            val midPos = Vec3(midX, door.hingePos.y, midZ)
-            if (pos.horizontalDistTo(door.hingePos) < 2.25f || pos.horizontalDistTo(midPos) < 2.15f) {
+            if (abs(posY - door.hingePos.y) >= 1.4f) continue
+            val rad = door.closedYawDeg * DEG_TO_RAD
+            val midX = door.hingePos.x + door.width * 0.5f * cos(rad)
+            val midZ = door.hingePos.z - door.width * 0.5f * sin(rad)
+            val hdx = posX - door.hingePos.x
+            val hdz = posZ - door.hingePos.z
+            val mdx = posX - midX
+            val mdz = posZ - midZ
+            if (hdx * hdx + hdz * hdz < 2.25f * 2.25f || mdx * mdx + mdz * mdz < 2.15f * 2.15f) {
                 door.isOpen = true
                 audioEngine.playDoorCreak(true)
             }
         }
     }
 
+    private fun maybeClosePassedPatrolDoor() {
+        if (doorCloseCooldown > 0f) return
+        val fwdX = sin(yawDeg * DEG_TO_RAD)
+        val fwdZ = cos(yawDeg * DEG_TO_RAD)
+        for (i in doors.indices) {
+            val door = doors[i]
+            if (door.lockType != DoorLockType.NONE || !door.isOpen) continue
+            if (abs(posY - door.hingePos.y) >= 1.2f) continue
+            val rad = door.closedYawDeg * DEG_TO_RAD
+            val midX = door.hingePos.x + door.width * 0.5f * cos(rad)
+            val midZ = door.hingePos.z - door.width * 0.5f * sin(rad)
+            val toDoorX = midX - posX
+            val toDoorZ = midZ - posZ
+            val dSq = toDoorX * toDoorX + toDoorZ * toDoorZ
+            if (dSq in (1.55f * 1.55f)..(2.65f * 2.65f)) {
+                val d = sqrt(dSq)
+                val dotFwd = (toDoorX * fwdX + toDoorZ * fwdZ) / d
+                // Only close doors strictly behind Haseeb while walking away
+                if (dotFwd < -0.50f) {
+                    doorCloseCooldown = 14f + rng.nextFloat() * 8f
+                    if (rng.nextFloat() < 0.45f) {
+                        door.isOpen = false
+                        audioEngine.playDoorCreak(false)
+                    }
+                    return
+                }
+            }
+        }
+    }
+
+    // =========================================================================
+    // ZERO-ALLOCATION 3D EUCLIDEAN A* + FUNNEL STRING-PULLING
+    // =========================================================================
+
     private fun pickRandomPatrolPath() {
-        if (waypoints.isEmpty()) return
-        val startId = findNearestWaypoint(pos)
+        if (wpCount == 0) return
+        val startId = findNearestReachableWaypoint(posX, posY, posZ)
         prevWaypointId = startId
-        val candidates = waypoints.filter { wp ->
-            wp.id != startId && wp.id !in recentGoals
-        }.ifEmpty {
-            waypoints.filter { it.id != startId }
-        }.ifEmpty {
-            waypoints
-        }
 
-        val picked = if (candidates.size > 3) {
-            val weighted = candidates.sortedByDescending { wp ->
-                wp.pos.horizontalDistTo(pos) + abs(wp.pos.y - pos.y) * 1.5f
+        var candCount = 0
+        for (i in 0 until wpCount) {
+            if (i == startId) continue
+            if (isFirstDayPatrolLoop && wpY[i] > 0.5f) continue
+            if (!isWaypointDoorPassable(i)) continue
+            var isRecent = false
+            for (r in 0 until recentGoalCount) {
+                if (recentGoals[r] == i) {
+                    isRecent = true
+                    break
+                }
             }
-            val topSlice = weighted.take(maxOf(3, weighted.size * 2 / 3))
-            topSlice[rng.nextInt(topSlice.size)]
-        } else {
-            candidates[rng.nextInt(candidates.size)]
-        }
-
-        if (recentGoals.size >= 5) recentGoals.removeFirst()
-        recentGoals.addLast(picked.id)
-
-        currentPath = shortestPath(startId, picked.id)
-        pathIndex = 0
-    }
-
-    private fun routeToWorldPos(target: Vec3) {
-        if (waypoints.isEmpty()) return
-        val startId = findNearestWaypoint(pos)
-        prevWaypointId = startId
-        val goalId = findNearestWaypoint(target)
-        currentPath = shortestPath(startId, goalId)
-        pathIndex = 0
-    }
-
-    private fun findNearestWaypoint(p: Vec3): Int {
-        var bestVisibleId = -1
-        var bestVisibleScore = Float.MAX_VALUE
-        var bestFallbackId = 0
-        var bestFallbackScore = Float.MAX_VALUE
-
-        for (wp in waypoints) {
-            val yGap = abs(wp.pos.y - p.y)
-            val d = wp.pos.horizontalDistTo(p) + yGap * 3.2f
-            if (d < bestFallbackScore) {
-                bestFallbackScore = d
-                bestFallbackId = wp.id
-            }
-            if (yGap < 0.9f && d < bestVisibleScore && hasClearWalkSegment(p, wp.pos)) {
-                bestVisibleScore = d
-                bestVisibleId = wp.id
+            if (!isRecent) {
+                patrolCandidates[candCount++] = i
             }
         }
-        return if (bestVisibleId >= 0) bestVisibleId else bestFallbackId
-    }
 
-    private fun edgeKey(a: Int, b: Int): Long {
-        val lo = minOf(a, b).toLong()
-        val hi = maxOf(a, b).toLong()
-        return (lo shl 32) or (hi and 0xffffffffL)
-    }
-
-    private fun penalizeEdge(a: Int, b: Int, durationSec: Float) {
-        penalizedEdges[edgeKey(a, b)] = aiClock + durationSec
-    }
-
-    /**
-     * Distance-weighted Dijkstra / A* shortest path over the verified waypoint graph,
-     * respecting temporary edge penalties if a narrow passage was recently congested.
-     */
-    private fun shortestPath(startId: Int, goalId: Int): List<Int> {
-        if (startId == goalId) return listOf(goalId)
-        val n = waypoints.size
-        val dist = FloatArray(n) { Float.MAX_VALUE }
-        val parent = IntArray(n) { -1 }
-        val visited = BooleanArray(n)
-
-        data class NodeCost(val id: Int, val fCost: Float) : Comparable<NodeCost> {
-            override fun compareTo(other: NodeCost): Int = fCost.compareTo(other.fCost)
-        }
-
-        val pq = PriorityQueue<NodeCost>()
-        val goalPos = waypoints[goalId].pos
-        dist[startId] = 0f
-        pq.add(NodeCost(startId, waypoints[startId].pos.horizontalDistTo(goalPos)))
-
-        while (pq.isNotEmpty()) {
-            val cur = pq.poll()!!.id
-            if (visited[cur]) continue
-            visited[cur] = true
-            if (cur == goalId) break
-
-            val curWp = waypoints[cur]
-            for (next in curWp.neighbors) {
-                if (next !in waypoints.indices || visited[next]) continue
-                val nextWp = waypoints[next]
-                val baseStep = curWp.pos.horizontalDistTo(nextWp.pos) + abs(curWp.pos.y - nextWp.pos.y) * 1.4f
-                val penaltyUntil = penalizedEdges[edgeKey(cur, next)] ?: 0f
-                val penalty = if (aiClock < penaltyUntil) 35.0f else 0f
-                val candDist = dist[cur] + baseStep + penalty
-                if (candDist < dist[next]) {
-                    dist[next] = candDist
-                    parent[next] = cur
-                    val h = nextWp.pos.horizontalDistTo(goalPos)
-                    pq.add(NodeCost(next, candDist + h))
+        if (candCount == 0) {
+            for (i in 0 until wpCount) {
+                if (i != startId && isWaypointDoorPassable(i)) {
+                    patrolCandidates[candCount++] = i
                 }
             }
         }
 
-        if (parent[goalId] == -1) return listOf(goalId)
-        val result = ArrayList<Int>()
-        var trace = goalId
-        while (trace != -1 && trace != startId) {
-            result.add(trace)
-            trace = parent[trace]
+        val goalId = if (candCount > 0) {
+            patrolCandidates[rng.nextInt(candCount)]
+        } else {
+            startId
         }
-        result.reverse()
-        return result
+
+        recentGoals[recentGoalWriteIdx] = goalId
+        recentGoalWriteIdx = (recentGoalWriteIdx + 1) % recentGoals.size
+        if (recentGoalCount < recentGoals.size) recentGoalCount++
+
+        computePath(startId, goalId)
     }
 
-    private fun updateSnapshot(playerPos: Vec3, hasLos: Boolean) {
-        val dist = pos.horizontalDistTo(playerPos) + abs(pos.y - playerPos.y) * 1.4f
+    private fun routeToCoords(tx: Float, ty: Float, tz: Float) {
+        if (wpCount == 0) return
+        val startId = findNearestReachableWaypoint(posX, posY, posZ)
+        val goalId = findNearestReachableWaypoint(tx, ty, tz)
+        prevWaypointId = startId
+        computePath(startId, goalId)
+    }
+
+    private fun findNearestReachableWaypoint(px: Float, py: Float, pz: Float): Int {
+        var bestWalkId = -1
+        var bestWalkScore = Float.MAX_VALUE
+        var bestRayId = -1
+        var bestRayScore = Float.MAX_VALUE
+        var bestFallbackId = 0
+        var bestFallbackScore = Float.MAX_VALUE
+
+        for (i in 0 until wpCount) {
+            if (!isWaypointDoorPassable(i)) continue
+            val wx = wpX[i]
+            val wy = wpY[i]
+            val wz = wpZ[i]
+            val dx = wx - px
+            val dy = wy - py
+            val dz = wz - pz
+            val score = sqrt(dx * dx + dy * dy * 1.35f + dz * dz)
+
+            val fallbackScore = sqrt(dx * dx + dz * dz) + abs(dy) * 4.5f
+            if (fallbackScore < bestFallbackScore) {
+                bestFallbackScore = fallbackScore
+                bestFallbackId = i
+            }
+
+            if (score < bestWalkScore && hasClearWalkSegment(px, py, pz, wx, wy, wz)) {
+                bestWalkScore = score
+                bestWalkId = i
+            } else if (bestWalkId < 0 && abs(dy) <= 2.2f && score < bestRayScore &&
+                hasClear3dRay(px, py + 1.15f, pz, wx, wy + 1.15f, wz)
+            ) {
+                bestRayScore = score
+                bestRayId = i
+            }
+        }
+
+        return when {
+            bestWalkId >= 0 -> bestWalkId
+            bestRayId >= 0 -> bestRayId
+            else -> bestFallbackId
+        }
+    }
+
+    private fun isWaypointDoorPassable(wpId: Int): Boolean {
+        // Do not patrol outside locked exterior doors (Front Porch node 38, Backyard Gate outside node 84)
+        if (wpId == 38) {
+            for (i in doors.indices) {
+                val d = doors[i]
+                if (d.lockType == DoorLockType.FRONT_EXIT && !d.isUnlocked) return false
+            }
+        } else if (wpId == 84) {
+            for (i in doors.indices) {
+                val d = doors[i]
+                if (d.lockType == DoorLockType.BACKYARD_GATE && !d.isUnlocked) return false
+            }
+        }
+        return true
+    }
+
+    private fun isLockedDoorBetween(u: Int, v: Int): Boolean {
+        for (i in doors.indices) {
+            val door = doors[i]
+            if (door.lockType == DoorLockType.NONE || door.isUnlocked) continue
+            if (abs(wpY[u] - door.hingePos.y) > 1.4f && abs(wpY[v] - door.hingePos.y) > 1.4f) continue
+            val dx = wpX[v] - wpX[u]
+            val dy = wpY[v] - wpY[u]
+            val dz = wpZ[v] - wpZ[u]
+            val dist = sqrt(dx * dx + dy * dy + dz * dz)
+            if (dist < 0.05f) continue
+            val inv = 1f / dist
+            if (rayIntersectsOrientedDoor(door, wpX[u], wpY[u] + 1.0f, wpZ[u], dx * inv, dy * inv, dz * inv, dist, door.currentYawDeg)) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun clearPenalties() {
+        for (i in 0 until MAX_PENALTIES) {
+            penFrom[i] = -1
+            penTo[i] = -1
+            penUntil[i] = 0f
+        }
+        penWriteIdx = 0
+    }
+
+    private fun penalizeDirectedEdge(u: Int, v: Int, durationSec: Float) {
+        val until = aiClock + durationSec
+        for (i in 0 until MAX_PENALTIES) {
+            if (penFrom[i] == u && penTo[i] == v) {
+                penUntil[i] = until
+                return
+            }
+        }
+        penFrom[penWriteIdx] = u
+        penTo[penWriteIdx] = v
+        penUntil[penWriteIdx] = until
+        penWriteIdx = (penWriteIdx + 1) % MAX_PENALTIES
+    }
+
+    private fun getDirectedPenalty(u: Int, v: Int): Float {
+        for (i in 0 until MAX_PENALTIES) {
+            if (penFrom[i] == u && penTo[i] == v && aiClock < penUntil[i]) {
+                return EDGE_PENALTY_COST
+            }
+        }
+        return 0f
+    }
+
+    private fun heuristic3d(a: Int, b: Int): Float {
+        val dx = wpX[b] - wpX[a]
+        val dy = wpY[b] - wpY[a]
+        val dz = wpZ[b] - wpZ[a]
+        return sqrt(dx * dx + dy * dy + dz * dz)
+    }
+
+    private fun computePath(startId: Int, goalId: Int) {
+        goalWaypointId = goalId
+        if (wpCount == 0) {
+            smoothPathLen = 0
+            pathIndex = 0
+            return
+        }
+        if (startId == goalId) {
+            smoothPath[0] = goalId
+            smoothPathLen = 1
+            pathIndex = 0
+            return
+        }
+
+        val n = wpCount
+        for (i in 0 until n) {
+            astarG[i] = Float.MAX_VALUE
+            astarF[i] = Float.MAX_VALUE
+            astarParent[i] = -1
+            astarClosed[i] = false
+            astarInOpen[i] = false
+            heapPos[i] = -1
+        }
+        heapSize = 0
+
+        astarG[startId] = 0f
+        astarF[startId] = heuristic3d(startId, goalId)
+        heapPush(startId)
+
+        while (heapSize > 0) {
+            val cur = heapPop()
+            if (cur == goalId) break
+            astarClosed[cur] = true
+
+            val nbrs = wpNeighbors[cur]
+            for (ni in nbrs.indices) {
+                val next = nbrs[ni]
+                if (next < 0 || next >= n || astarClosed[next]) continue
+                if (isLockedDoorBetween(cur, next)) continue
+
+                val dx = wpX[next] - wpX[cur]
+                val dy = wpY[next] - wpY[cur]
+                val dz = wpZ[next] - wpZ[cur]
+                val edgeCost = sqrt(dx * dx + dy * dy * 1.35f + dz * dz) + getDirectedPenalty(cur, next)
+                val candG = astarG[cur] + edgeCost
+                if (candG < astarG[next]) {
+                    astarParent[next] = cur
+                    astarG[next] = candG
+                    astarF[next] = candG + heuristic3d(next, goalId)
+                    if (astarInOpen[next]) {
+                        heapSiftUp(heapPos[next])
+                    } else {
+                        heapPush(next)
+                    }
+                }
+            }
+        }
+
+        if (astarParent[goalId] == -1) {
+            smoothPath[0] = goalId
+            smoothPathLen = 1
+            pathIndex = 0
+            return
+        }
+
+        // Reconstruct rawPath [startId .. goalId]
+        rawPathLen = 0
+        var trace = goalId
+        while (trace != -1 && rawPathLen < rawPath.size) {
+            rawPath[rawPathLen++] = trace
+            if (trace == startId) break
+            trace = astarParent[trace]
+        }
+        // Reverse rawPath in place
+        var l = 0
+        var r = rawPathLen - 1
+        while (l < r) {
+            val tmp = rawPath[l]
+            rawPath[l] = rawPath[r]
+            rawPath[r] = tmp
+            l++
+            r--
+        }
+
+        // Funnel / LOS String-Pulling across rawPath
+        if (rawPathLen <= 2) {
+            for (i in 0 until rawPathLen) smoothPath[i] = rawPath[i]
+            smoothPathLen = rawPathLen
+        } else {
+            smoothPathLen = 0
+            var anchor = 0
+            smoothPath[smoothPathLen++] = rawPath[0]
+            while (anchor < rawPathLen - 1 && smoothPathLen < smoothPath.size) {
+                val au = rawPath[anchor]
+                var jumped = anchor + 1
+                var probe = rawPathLen - 1
+                while (probe >= anchor + 2) {
+                    val bv = rawPath[probe]
+                    if (hasClearWalkSegment(wpX[au], wpY[au], wpZ[au], wpX[bv], wpY[bv], wpZ[bv])) {
+                        jumped = probe
+                        break
+                    }
+                    probe--
+                }
+                anchor = jumped
+                smoothPath[smoothPathLen++] = rawPath[anchor]
+            }
+        }
+
+        // Skip leading nodes already cleanly reachable from current (posX, posY, posZ)
+        var bestStartIdx = 0
+        val maxProbe = minOf(smoothPathLen - 1, 4)
+        var k = maxProbe
+        while (k >= 1) {
+            val nid = smoothPath[k]
+            if (hasClearWalkSegment(posX, posY, posZ, wpX[nid], wpY[nid], wpZ[nid])) {
+                bestStartIdx = k
+                break
+            }
+            k--
+        }
+        pathIndex = bestStartIdx
+    }
+
+    private fun heapPush(nodeId: Int) {
+        val idx = heapSize++
+        heapIds[idx] = nodeId
+        heapPos[nodeId] = idx
+        astarInOpen[nodeId] = true
+        heapSiftUp(idx)
+    }
+
+    private fun heapPop(): Int {
+        val top = heapIds[0]
+        astarInOpen[top] = false
+        heapPos[top] = -1
+        heapSize--
+        if (heapSize > 0) {
+            val last = heapIds[heapSize]
+            heapIds[0] = last
+            heapPos[last] = 0
+            heapSiftDown(0)
+        }
+        return top
+    }
+
+    private fun heapSiftUp(startIdx: Int) {
+        var idx = startIdx
+        val id = heapIds[idx]
+        val key = astarF[id]
+        while (idx > 0) {
+            val parentIdx = (idx - 1) ushr 1
+            val parentId = heapIds[parentIdx]
+            if (key >= astarF[parentId]) break
+            heapIds[idx] = parentId
+            heapPos[parentId] = idx
+            idx = parentIdx
+        }
+        heapIds[idx] = id
+        heapPos[id] = idx
+    }
+
+    private fun heapSiftDown(startIdx: Int) {
+        var idx = startIdx
+        val id = heapIds[idx]
+        val key = astarF[id]
+        val half = heapSize ushr 1
+        while (idx < half) {
+            var childIdx = (idx shl 1) + 1
+            var childId = heapIds[childIdx]
+            var childKey = astarF[childId]
+            val rightIdx = childIdx + 1
+            if (rightIdx < heapSize) {
+                val rightId = heapIds[rightIdx]
+                val rightKey = astarF[rightId]
+                if (rightKey < childKey) {
+                    childIdx = rightIdx
+                    childId = rightId
+                    childKey = rightKey
+                }
+            }
+            if (key <= childKey) break
+            heapIds[idx] = childId
+            heapPos[childId] = idx
+            idx = childIdx
+        }
+        heapIds[idx] = id
+        heapPos[id] = idx
+    }
+
+    // =========================================================================
+    // ROOM SWEEP, CATCH & SNAPSHOT HELPERS
+    // =========================================================================
+
+    private fun enterDisappointedSearch(px: Float, py: Float, pz: Float, playSound: Boolean = true) {
+        state = HaseebAiState.DISAPPOINTED_SEARCH
+        stateTimer = 0f
+        patrolPauseTimer = 0f
+        resetProgressWindow()
+        audioEngine.setHuntMusicActive(false)
+        if (playSound) {
+            audioEngine.playHaseebDisappointed()
+        }
+
+        // Aim room scan briefly toward nearest hide spot in current room (without cheating)
+        hasDisappointedLook = false
+        var bestDist = 4.6f
+        for (i in 0 until hideCount) {
+            if (abs(hideSpotY[i] - posY) > 1.3f) continue
+            val dx = hideSpotX[i] - posX
+            val dz = hideSpotZ[i] - posZ
+            val d = sqrt(dx * dx + dz * dz)
+            if (d in 0.4f..bestDist) {
+                bestDist = d
+                disappointedLookYaw = atan2(dx.toDouble(), dz.toDouble()).toFloat() * RAD_TO_DEG
+                hasDisappointedLook = true
+            }
+        }
+        if (!hasDisappointedLook) {
+            disappointedLookYaw = yawDeg
+            hasDisappointedLook = true
+        }
+        updateSnapshot(px, py, pz, hasLos = false)
+    }
+
+    private fun triggerCatch(px: Float, pz: Float, onPlayerCaught: () -> Unit) {
+        if (caughtTriggered) return
+        caughtTriggered = true
+        state = HaseebAiState.KNOCKING_OUT_PLAYER
+        stateTimer = 0f
+        yawDeg = atan2((px - posX).toDouble(), (pz - posZ).toDouble()).toFloat() * RAD_TO_DEG
+        audioEngine.setHuntMusicActive(false)
+        audioEngine.playKnockoutCatch()
+        onPlayerCaught()
+    }
+
+    private fun dist3dWeighted(
+        x0: Float, y0: Float, z0: Float,
+        x1: Float, y1: Float, z1: Float
+    ): Float {
+        val dx = x1 - x0
+        val dz = z1 - z0
+        return sqrt(dx * dx + dz * dz) + abs(y1 - y0) * 1.4f
+    }
+
+    private fun normalizeAngleDelta(rawDelta: Float): Float {
+        var d = rawDelta
+        while (d > 180f) d -= 360f
+        while (d < -180f) d += 360f
+        return d
+    }
+
+    private fun smoothAngleToward(current: Float, target: Float, maxDelta: Float): Float {
+        val diff = normalizeAngleDelta(target - current)
+        val step = diff.coerceIn(-maxDelta, maxDelta)
+        return (current + step + 360f) % 360f
+    }
+
+    private fun updateSnapshot(px: Float, py: Float, pz: Float, hasLos: Boolean) {
+        val dist = dist3dWeighted(posX, posY, posZ, px, py, pz)
         val headShake = when {
             state == HaseebAiState.DISAPPOINTED_SEARCH -> sin(stateTimer * 8.5f) * 38f
             state == HaseebAiState.STUNNED -> sin(aiClock * 11.5f) * 20f
@@ -934,7 +2110,11 @@ class HaseebAiController(
             else -> 5f
         }
         val banner = when (state) {
-            HaseebAiState.CHASING -> if (sawPlayerEnterHide) "HASEEB SAW YOU HIDE!" else "HASEEB SEES YOU — RUN & HIDE!"
+            HaseebAiState.CHASING -> when {
+                heardHideNotSeen -> "HASEEB HEARD YOU HIDE!"
+                sawPlayerEnterHide -> "HASEEB SAW YOU HIDE!"
+                else -> "HASEEB SEES YOU — RUN & HIDE!"
+            }
             HaseebAiState.WAITING_AT_HIDE -> "HASEEB PEERS AT YOUR HIDING SPOT..."
             HaseebAiState.STUNNED -> "HASEEB STUNNED (${ceil(stunRemainingSec).toInt()}s) — RUN!"
             HaseebAiState.INVESTIGATING_NOISE -> "Haseeb heard something..."
@@ -944,7 +2124,7 @@ class HaseebAiController(
         }
         snapshot = HaseebSnapshot(
             isActive = difficulty.haseebPresent,
-            position = pos,
+            position = Vec3(posX, posY, posZ),
             yawDeg = yawDeg,
             walkCycle = walkCycle,
             headShakeDeg = headShake,

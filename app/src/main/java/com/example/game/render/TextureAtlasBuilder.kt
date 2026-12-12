@@ -3,29 +3,29 @@ package com.example.game.render
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.LinearGradient
-import android.graphics.Paint
-import android.graphics.RadialGradient
-import android.graphics.Shader
 import android.opengl.GLES20
 import android.opengl.GLUtils
 import com.example.R
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.sin
-import kotlin.random.Random
+import kotlin.math.sqrt
 
 /**
- * Generates a high-detail 1024x1024 procedural 4x4 material atlas (256x256 per tile)
- * for the house and loads the Haseeb character texture atlas.
+ * Generates high-resolution pixel-synthesized PBR-style material textures (512x512 / 256x256
+ * with GL_REPEAT world tiling for architecture & dedicated CLAMP_TO_EDGE textures for doors,
+ * rugs, and bundled gallery paintings), plus the compact 4x4 atlas used by MenuHaseebView.
  */
 object TextureAtlasBuilder {
 
-    // 4x4 Tile Indices (256x256 each inside 1024x1024)
+    // Core material / tile IDs (0..15 match legacy 4x4 atlas indices; 16..22 are dedicated textures)
     const val TILE_OAK_FLOOR = 0
     const val TILE_WALLPAPER = 1
     const val TILE_KITCHEN = 2
-    const val TILE_BATHROOM = 3
+    const val TILE_BATHROOM = 3 // Warm Cream Veined Calacatta Marble (zero blue!)
     const val TILE_BASEMENT_STONE = 4
     const val TILE_MAHOGANY = 5
     const val TILE_RUG_RED = 6
@@ -39,340 +39,708 @@ object TextureAtlasBuilder {
     const val TILE_GRANITE = 14
     const val TILE_FOLIAGE = 15
 
-    fun uploadHouseAtlasTexture(): Int {
-        val tileSize = 256f
-        val bmp = Bitmap.createBitmap(1024, 1024, Bitmap.Config.ARGB_8888)
-        val c = Canvas(bmp)
-        val p = Paint(Paint.ANTI_ALIAS_FLAG)
-        val rng = Random(77)
+    const val MAT_WASHROOM_SLATE = 16
+    const val MAT_OAK_FURNITURE = 17
+    const val MAT_DOOR_WOOD = 18
+    const val MAT_DOOR_GATE = 19
+    const val MAT_PAINTING_ADAM = 20
+    const val MAT_PAINTING_MONA = 21
+    const val MAT_PAINTING_PEARL = 22
 
-        fun tileOrigin(idx: Int): Pair<Float, Float> {
+    /**
+     * Uploads dedicated high-resolution GL textures for HouseRenderer static geometry,
+     * doors, props, items, and wall-mounted paintings.
+     */
+    fun uploadMaterialTextures(context: Context): Map<Int, Int> {
+        val map = HashMap<Int, Int>(24)
+
+        fun gen(matId: Int, size: Int, repeat: Boolean, builder: (IntArray, Int) -> Unit) {
+            val px = IntArray(size * size)
+            builder(px, size)
+            val bmp = Bitmap.createBitmap(px, size, size, Bitmap.Config.ARGB_8888)
+            map[matId] = uploadBitmapToGl(bmp, repeat = repeat)
+            bmp.recycle()
+        }
+
+        gen(TILE_OAK_FLOOR, 512, repeat = true) { px, s -> renderOakFloor(px, s) }
+        gen(TILE_WALLPAPER, 512, repeat = true) { px, s -> renderDamaskWallpaper(px, s) }
+        gen(TILE_KITCHEN, 512, repeat = true) { px, s -> renderKitchenMarbleCheck(px, s) }
+        gen(TILE_BATHROOM, 512, repeat = true) { px, s -> renderCreamMarbleWall(px, s) }
+        gen(TILE_BASEMENT_STONE, 512, repeat = true) { px, s -> renderBasementStone(px, s) }
+        gen(TILE_MAHOGANY, 512, repeat = true) { px, s -> renderWoodGrain(px, s, darkWalnut = true) }
+        gen(TILE_RUG_RED, 512, repeat = false) { px, s -> renderPersianRug(px, s) }
+        gen(TILE_FABRIC_SOFA, 256, repeat = true) { px, s -> renderTuftedVelvet(px, s) }
+        gen(TILE_FIREPLACE_BRICK, 512, repeat = true) { px, s -> renderMasonryBrick(px, s) }
+        gen(TILE_CEILING, 256, repeat = true) { px, s -> renderPlasterCeiling(px, s) }
+        gen(TILE_METAL, 256, repeat = true) { px, s -> renderBrushedIron(px, s) }
+        gen(TILE_PAINTING, 256, repeat = false) { px, s -> renderFallbackPortrait(px, s) }
+        gen(TILE_WHITE_SOLID, 256, repeat = true) { px, s -> renderWarmPorcelain(px, s) }
+        gen(TILE_LAMP_GLOW, 256, repeat = false) { px, s -> renderLampGlow(px, s) }
+        gen(TILE_GRANITE, 256, repeat = true) { px, s -> renderDarkGranite(px, s) }
+        gen(TILE_FOLIAGE, 256, repeat = true) { px, s -> renderFoliageTurf(px, s) }
+
+        gen(MAT_WASHROOM_SLATE, 512, repeat = true) { px, s -> renderWashroomSlateFloor(px, s) }
+        gen(MAT_OAK_FURNITURE, 512, repeat = true) { px, s -> renderWoodGrain(px, s, darkWalnut = false) }
+        gen(MAT_DOOR_WOOD, 512, repeat = false) { px, s -> renderCarvedManorDoor(px, s) }
+        gen(MAT_DOOR_GATE, 512, repeat = false) { px, s -> renderIronGateDoor(px, s) }
+
+        map[MAT_PAINTING_ADAM] = uploadDrawableTexture(context, R.drawable.painting_creation_adam, repeat = false)
+        map[MAT_PAINTING_MONA] = uploadDrawableTexture(context, R.drawable.painting_mona_lisa, repeat = false)
+        map[MAT_PAINTING_PEARL] = uploadDrawableTexture(context, R.drawable.painting_pearl_earring, repeat = false)
+
+        return map
+    }
+
+    /**
+     * Builds a crisp 1024x1024 4x4 texture atlas (256x256 per tile) for MenuHaseebView
+     * and any single-atlas renderers using the same upgraded procedural materials.
+     */
+    fun uploadHouseAtlasTexture(): Int {
+        val tile = 256
+        val atlasSize = tile * 4
+        val atlasPixels = IntArray(atlasSize * atlasSize)
+        val buf = IntArray(tile * tile)
+
+        val renderers: Array<(IntArray, Int) -> Unit> = arrayOf(
+            { px, s -> renderOakFloor(px, s) },
+            { px, s -> renderDamaskWallpaper(px, s) },
+            { px, s -> renderKitchenMarbleCheck(px, s) },
+            { px, s -> renderCreamMarbleWall(px, s) },
+            { px, s -> renderBasementStone(px, s) },
+            { px, s -> renderWoodGrain(px, s, darkWalnut = true) },
+            { px, s -> renderPersianRug(px, s) },
+            { px, s -> renderTuftedVelvet(px, s) },
+            { px, s -> renderMasonryBrick(px, s) },
+            { px, s -> renderPlasterCeiling(px, s) },
+            { px, s -> renderBrushedIron(px, s) },
+            { px, s -> renderFallbackPortrait(px, s) },
+            { px, s -> renderWarmPorcelain(px, s) },
+            { px, s -> renderLampGlow(px, s) },
+            { px, s -> renderDarkGranite(px, s) },
+            { px, s -> renderFoliageTurf(px, s) }
+        )
+
+        for (idx in renderers.indices) {
+            renderers[idx](buf, tile)
             val col = idx % 4
             val row = idx / 4
-            return col * tileSize to row * tileSize
-        }
-
-        // 0: Detailed Aged Oak Floor Planks with Wood Grain & Knots
-        run {
-            val (ox, oy) = tileOrigin(TILE_OAK_FLOOR)
-            p.color = Color.rgb(124, 84, 50)
-            c.drawRect(ox, oy, ox + tileSize, oy + tileSize, p)
-            for (i in 0 until 8) {
-                val y = oy + i * 32f
-                val shade = (i % 3) * 8 - 8
-                p.color = Color.rgb(120 + shade, 80 + shade / 2, 48 + shade / 3)
-                c.drawRect(ox, y, ox + tileSize, y + 30f, p)
-                // Fine horizontal wood grain streaks
-                for (g in 0 until 6) {
-                    p.color = Color.argb(38, 68, 42, 20)
-                    val gy = y + 3f + g * 4.5f
-                    c.drawLine(ox, gy, ox + tileSize, gy + (g % 2) * 1.5f, p)
-                }
-                // Wood knot
-                if (i % 2 == 0) {
-                    val kx = ox + 45f + (i * 53f % 170f)
-                    p.color = Color.argb(65, 58, 34, 16)
-                    c.drawOval(kx, y + 9f, kx + 16f, y + 19f, p)
-                }
-                // Dark plank bevel & vertical join
-                p.color = Color.rgb(54, 34, 18)
-                c.drawRect(ox, y + 30f, ox + tileSize, y + 32f, p)
-                val seamX = ox + ((i * 89 + 40) % 220)
-                c.drawRect(seamX, y, seamX + 2.5f, y + 32f, p)
+            val ox = col * tile
+            val oy = row * tile
+            for (y in 0 until tile) {
+                System.arraycopy(buf, y * tile, atlasPixels, (oy + y) * atlasSize + ox, tile)
             }
         }
 
-        // 1: Ornate Vintage Damask Manor Wallpaper with Wainscoting
-        run {
-            val (ox, oy) = tileOrigin(TILE_WALLPAPER)
-            p.shader = LinearGradient(
-                ox, oy, ox, oy + tileSize,
-                Color.rgb(148, 134, 114), Color.rgb(112, 98, 82), Shader.TileMode.CLAMP
-            )
-            c.drawRect(ox, oy, ox + tileSize, oy + tileSize, p)
-            p.shader = null
-            // Damask vertical stripes
-            for (x in 0 until 256 step 32) {
-                p.color = Color.argb(38, 86, 72, 56)
-                c.drawRect(ox + x, oy, ox + x + 12f, oy + tileSize, p)
-            }
-            // Subtle diamond motifs
-            p.color = Color.argb(42, 92, 76, 58)
-            for (row in 0 until 4) {
-                for (col in 0 until 4) {
-                    val cx = ox + 32f + col * 64f
-                    val cy = oy + 32f + row * 64f
-                    c.drawCircle(cx, cy, 10f, p)
-                }
-            }
-            // Lower wood wainscoting strip
-            p.color = Color.rgb(72, 46, 28)
-            c.drawRect(ox, oy + 206f, ox + tileSize, oy + tileSize, p)
-            p.color = Color.rgb(96, 64, 40)
-            c.drawRect(ox, oy + 200f, ox + tileSize, oy + 207f, p)
-        }
-
-        // 2: Marble Checkered Kitchen Tile
-        run {
-            val (ox, oy) = tileOrigin(TILE_KITCHEN)
-            for (r in 0 until 4) {
-                for (col in 0 until 4) {
-                    val dark = (r + col) % 2 == 0
-                    val x0 = ox + col * 64f
-                    val y0 = oy + r * 64f
-                    p.color = if (dark) Color.rgb(58, 62, 68) else Color.rgb(198, 192, 178)
-                    c.drawRect(x0, y0, x0 + 64f, y0 + 64f, p)
-                    // Subtle marble veining
-                    p.color = if (dark) Color.argb(32, 140, 145, 155) else Color.argb(36, 120, 114, 102)
-                    c.drawLine(x0 + 8f, y0 + 14f, x0 + 52f, y0 + 48f, p)
-                }
-            }
-            p.color = Color.rgb(38, 38, 42)
-            p.strokeWidth = 3f
-            for (i in 0..4) {
-                c.drawLine(ox + i * 64f, oy, ox + i * 64f, oy + tileSize, p)
-                c.drawLine(ox, oy + i * 64f, ox + tileSize, oy + i * 64f, p)
-            }
-            p.strokeWidth = 1f
-        }
-
-        // 3: Glossy Ceramic Bathroom Subway Tile
-        run {
-            val (ox, oy) = tileOrigin(TILE_BATHROOM)
-            p.color = Color.rgb(142, 168, 164)
-            c.drawRect(ox, oy, ox + tileSize, oy + tileSize, p)
-            for (row in 0 until 8) {
-                val y = oy + row * 32f
-                val shift = if (row % 2 == 0) 0f else 32f
-                for (col in 0 until 4) {
-                    val x = ox + ((col * 64f + shift) % tileSize)
-                    val tone = rng.nextInt(-6, 8)
-                    p.color = Color.rgb(138 + tone, 166 + tone, 162 + tone)
-                    c.drawRect(x + 2f, y + 2f, minOf(ox + tileSize - 2f, x + 62f), y + 30f, p)
-                    // Tile top specular highlight
-                    p.color = Color.argb(48, 225, 240, 240)
-                    c.drawRect(x + 4f, y + 3f, minOf(ox + tileSize - 4f, x + 60f), y + 8f, p)
-                }
-            }
-        }
-
-        // 4: Weathered Basement Cobblestone & Concrete
-        run {
-            val (ox, oy) = tileOrigin(TILE_BASEMENT_STONE)
-            p.color = Color.rgb(72, 76, 82)
-            c.drawRect(ox, oy, ox + tileSize, oy + tileSize, p)
-            for (row in 0 until 6) {
-                val y = oy + row * 42.6f
-                val offset = if (row % 2 == 0) 0f else 32f
-                for (col in 0 until 4) {
-                    val x = ox + (col * 64f + offset) % tileSize
-                    p.color = Color.rgb(88 + rng.nextInt(22), 92 + rng.nextInt(20), 96 + rng.nextInt(20))
-                    c.drawRoundRect(x + 3f, y + 3f, minOf(ox + tileSize - 3f, x + 60f), y + 39f, 8f, 8f, p)
-                }
-            }
-            p.color = Color.argb(40, 48, 62, 42) // faint cellar moss
-            for (i in 0 until 12) {
-                c.drawCircle(ox + rng.nextFloat() * 230f + 12f, oy + rng.nextFloat() * 230f + 12f, 14f, p)
-            }
-        }
-
-        // 5: Rich Paneled Walnut / Mahogany Wood
-        run {
-            val (ox, oy) = tileOrigin(TILE_MAHOGANY)
-            p.color = Color.rgb(98, 58, 36)
-            c.drawRect(ox, oy, ox + tileSize, oy + tileSize, p)
-            for (i in 0 until 32) {
-                p.color = Color.argb(48, 42, 20, 10)
-                c.drawRect(ox, oy + i * 8f, ox + tileSize, oy + i * 8f + 2.5f, p)
-            }
-            p.style = Paint.Style.STROKE
-            p.color = Color.rgb(54, 30, 16)
-            p.strokeWidth = 6f
-            c.drawRect(ox + 18f, oy + 18f, ox + 238f, oy + 238f, p)
-            p.color = Color.rgb(122, 74, 46)
-            p.strokeWidth = 3f
-            c.drawRect(ox + 34f, oy + 34f, ox + 222f, oy + 222f, p)
-            p.style = Paint.Style.FILL
-        }
-
-        // 6: Ornate Persian Crimson Rug
-        run {
-            val (ox, oy) = tileOrigin(TILE_RUG_RED)
-            p.color = Color.rgb(126, 32, 34)
-            c.drawRect(ox, oy, ox + tileSize, oy + tileSize, p)
-            p.style = Paint.Style.STROKE
-            p.color = Color.rgb(196, 152, 74)
-            p.strokeWidth = 10f
-            c.drawRect(ox + 14f, oy + 14f, ox + 242f, oy + 242f, p)
-            p.color = Color.rgb(58, 22, 24)
-            p.strokeWidth = 6f
-            c.drawRect(ox + 30f, oy + 30f, ox + 226f, oy + 226f, p)
-            p.color = Color.rgb(196, 152, 74)
-            p.strokeWidth = 4f
-            c.drawRect(ox + 44f, oy + 44f, ox + 212f, oy + 212f, p)
-            p.style = Paint.Style.FILL
-            p.color = Color.rgb(66, 20, 26)
-            c.drawCircle(ox + 128f, oy + 128f, 48f, p)
-            p.color = Color.rgb(196, 152, 74)
-            c.drawCircle(ox + 128f, oy + 128f, 24f, p)
-            p.color = Color.rgb(142, 42, 42)
-            c.drawCircle(ox + 128f, oy + 128f, 10f, p)
-        }
-
-        // 7: Tufted Velvet / Woven Sofa Fabric
-        run {
-            val (ox, oy) = tileOrigin(TILE_FABRIC_SOFA)
-            p.color = Color.rgb(146, 136, 126)
-            c.drawRect(ox, oy, ox + tileSize, oy + tileSize, p)
-            p.color = Color.argb(32, 40, 34, 28)
-            for (i in 0 until 256 step 8) {
-                c.drawLine(ox + i, oy, ox + i, oy + tileSize, p)
-                c.drawLine(ox, oy + i, ox + tileSize, oy + i, p)
-            }
-            // Tufted diamond buttons
-            for (r in 0 until 4) {
-                for (col in 0 until 4) {
-                    val cx = ox + 32f + col * 64f
-                    val cy = oy + 32f + r * 64f
-                    p.color = Color.argb(55, 30, 24, 20)
-                    c.drawCircle(cx, cy, 4.5f, p)
-                }
-            }
-        }
-
-        // 8: Weathered Masonry Brick
-        run {
-            val (ox, oy) = tileOrigin(TILE_FIREPLACE_BRICK)
-            p.color = Color.rgb(74, 64, 58)
-            c.drawRect(ox, oy, ox + tileSize, oy + tileSize, p)
-            for (r in 0 until 8) {
-                val y = oy + r * 32f
-                val off = if (r % 2 == 0) 0f else 32f
-                for (col in 0 until 4) {
-                    val x = ox + (col * 64f + off) % tileSize
-                    p.color = Color.rgb(116 + rng.nextInt(26), 54 + rng.nextInt(16), 44 + rng.nextInt(14))
-                    c.drawRoundRect(x + 3f, y + 3f, minOf(ox + tileSize - 3f, x + 60f), y + 29f, 4f, 4f, p)
-                }
-            }
-        }
-
-        // 9: Molded Plaster Ceiling
-        run {
-            val (ox, oy) = tileOrigin(TILE_CEILING)
-            p.color = Color.rgb(138, 130, 120)
-            c.drawRect(ox, oy, ox + tileSize, oy + tileSize, p)
-            p.style = Paint.Style.STROKE
-            p.color = Color.argb(55, 76, 68, 58)
-            p.strokeWidth = 4f
-            c.drawRect(ox + 14f, oy + 14f, ox + 242f, oy + 242f, p)
-            p.style = Paint.Style.FILL
-        }
-
-        // 10: Brushed Iron & Riveted Steel
-        run {
-            val (ox, oy) = tileOrigin(TILE_METAL)
-            p.color = Color.rgb(104, 110, 118)
-            c.drawRect(ox, oy, ox + tileSize, oy + tileSize, p)
-            p.color = Color.argb(32, 225, 232, 242)
-            for (i in 0 until 256 step 4) {
-                c.drawLine(ox, oy + i, ox + tileSize, oy + i, p)
-            }
-            p.color = Color.rgb(66, 70, 76)
-            for (rx in listOf(22f, 234f)) {
-                for (ry in listOf(22f, 234f)) {
-                    c.drawCircle(ox + rx, oy + ry, 5f, p)
-                }
-            }
-        }
-
-        // 11: Haunted Framed Oil Portrait
-        run {
-            val (ox, oy) = tileOrigin(TILE_PAINTING)
-            p.color = Color.rgb(86, 56, 26)
-            c.drawRect(ox, oy, ox + tileSize, oy + tileSize, p)
-            p.color = Color.rgb(174, 134, 52)
-            c.drawRect(ox + 16f, oy + 16f, ox + 240f, oy + 240f, p)
-            p.color = Color.rgb(26, 34, 46)
-            c.drawRect(ox + 26f, oy + 26f, ox + 230f, oy + 230f, p)
-            p.color = Color.rgb(212, 198, 152)
-            c.drawCircle(ox + 178f, oy + 76f, 24f, p) // Pale moon
-            p.color = Color.rgb(16, 18, 24)
-            c.drawRect(ox + 54f, oy + 118f, ox + 150f, oy + 230f, p) // Manor silhouette
-            // Glowing lit window in portrait
-            p.color = Color.rgb(225, 160, 62)
-            c.drawRect(ox + 88f, oy + 146f, ox + 114f, oy + 176f, p)
-        }
-
-        // 12: Clean Smooth Porcelain / Tintable Base
-        run {
-            val (ox, oy) = tileOrigin(TILE_WHITE_SOLID)
-            p.color = Color.rgb(236, 232, 226)
-            c.drawRect(ox, oy, ox + tileSize, oy + tileSize, p)
-        }
-
-        // 13: Warm Glowing Lamp Shade / Candle Glow
-        run {
-            val (ox, oy) = tileOrigin(TILE_LAMP_GLOW)
-            p.shader = RadialGradient(
-                ox + 128f, oy + 128f, 140f,
-                intArrayOf(Color.rgb(255, 244, 200), Color.rgb(245, 190, 102), Color.rgb(198, 128, 58)),
-                floatArrayOf(0f, 0.55f, 1f),
-                Shader.TileMode.CLAMP
-            )
-            c.drawRect(ox, oy, ox + tileSize, oy + tileSize, p)
-            p.shader = null
-        }
-
-        // 14: Speckled Dark Granite Countertop
-        run {
-            val (ox, oy) = tileOrigin(TILE_GRANITE)
-            p.color = Color.rgb(66, 68, 72)
-            c.drawRect(ox, oy, ox + tileSize, oy + tileSize, p)
-            for (i in 0 until 180) {
-                val gx = ox + rng.nextFloat() * 248f + 4f
-                val gy = oy + rng.nextFloat() * 248f + 4f
-                p.color = if (i % 3 == 0) Color.argb(95, 175, 175, 182) else Color.argb(95, 34, 34, 38)
-                c.drawCircle(gx, gy, 1.5f + rng.nextFloat() * 2.5f, p)
-            }
-        }
-
-        // 15: Potted Leafy Foliage
-        run {
-            val (ox, oy) = tileOrigin(TILE_FOLIAGE)
-            p.color = Color.rgb(42, 86, 46)
-            c.drawRect(ox, oy, ox + tileSize, oy + tileSize, p)
-            for (i in 0 until 45) {
-                val lx = ox + rng.nextFloat() * 236f + 10f
-                val ly = oy + rng.nextFloat() * 236f + 10f
-                p.color = Color.rgb(48 + rng.nextInt(32), 96 + rng.nextInt(40), 46 + rng.nextInt(22))
-                c.drawOval(lx - 18f, ly - 10f, lx + 18f, ly + 10f, p)
-            }
-        }
-
-        val texId = uploadBitmapToGl(bmp)
+        val bmp = Bitmap.createBitmap(atlasPixels, atlasSize, atlasSize, Bitmap.Config.ARGB_8888)
+        val texId = uploadBitmapToGl(bmp, repeat = false)
         bmp.recycle()
         return texId
     }
 
-    fun uploadHaseebTexture(context: Context): Int {
+    fun uploadHaseebTexture(context: Context): Int =
+        uploadDrawableTexture(context, R.drawable.tex_haseeb_atlas, repeat = false)
+
+    private fun uploadDrawableTexture(context: Context, resId: Int, repeat: Boolean): Int {
         val opts = BitmapFactory.Options().apply { inScaled = false }
-        val bmp = BitmapFactory.decodeResource(context.resources, R.drawable.tex_haseeb_atlas, opts)
-        val texId = uploadBitmapToGl(bmp)
+        val bmp = BitmapFactory.decodeResource(context.resources, resId, opts)
+        val texId = uploadBitmapToGl(bmp, repeat = repeat)
         bmp.recycle()
         return texId
     }
 
-    private fun uploadBitmapToGl(bitmap: Bitmap): Int {
+    private fun uploadBitmapToGl(bitmap: Bitmap, repeat: Boolean): Int {
         val ids = IntArray(1)
         GLES20.glGenTextures(1, ids, 0)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, ids[0])
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR_MIPMAP_LINEAR)
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        val wrap = if (repeat) GLES20.GL_REPEAT else GLES20.GL_CLAMP_TO_EDGE
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, wrap)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, wrap)
         GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bitmap, 0)
         GLES20.glGenerateMipmap(GLES20.GL_TEXTURE_2D)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
         return ids[0]
+    }
+
+    // =========================================================================
+    // FAST TILEABLE NOISE & COLOR MATH (ZERO PER-PIXEL ALLOCATIONS)
+    // =========================================================================
+
+    private fun hash2(ix: Int, iy: Int, seed: Int): Float {
+        var n = ix * 374761393 + iy * 668265263 + seed * 1442695041
+        n = (n xor (n ushr 13)) * 1274126177
+        n = n xor (n ushr 16)
+        return (n and 0xFFFF) / 65535f
+    }
+
+    private fun tileNoise(u: Float, v: Float, period: Int, seed: Int): Float {
+        val x = ((u % 1f) + 1f) % 1f * period
+        val y = ((v % 1f) + 1f) % 1f * period
+        val x0 = floor(x).toInt()
+        val y0 = floor(y).toInt()
+        val fx = x - x0
+        val fy = y - y0
+        val sx = fx * fx * (3f - 2f * fx)
+        val sy = fy * fy * (3f - 2f * fy)
+        val ix0 = ((x0 % period) + period) % period
+        val iy0 = ((y0 % period) + period) % period
+        val ix1 = (ix0 + 1) % period
+        val iy1 = (iy0 + 1) % period
+
+        val a = hash2(ix0, iy0, seed)
+        val b = hash2(ix1, iy0, seed)
+        val c = hash2(ix0, iy1, seed)
+        val d = hash2(ix1, iy1, seed)
+        val top = a + (b - a) * sx
+        val bot = c + (d - c) * sx
+        return top + (bot - top) * sy
+    }
+
+    private fun fbmTile(u: Float, v: Float, basePeriod: Int, octaves: Int, seed: Int): Float {
+        var sum = 0f
+        var amp = 0.5f
+        var norm = 0f
+        var p = basePeriod
+        for (o in 0 until octaves) {
+            sum += tileNoise(u, v, p, seed + o * 31) * amp
+            norm += amp
+            amp *= 0.5f
+            p *= 2
+        }
+        return sum / norm
+    }
+
+    private fun rgb(r: Float, g: Float, b: Float): Int {
+        val ir = (r * 255f).toInt().coerceIn(0, 255)
+        val ig = (g * 255f).toInt().coerceIn(0, 255)
+        val ib = (b * 255f).toInt().coerceIn(0, 255)
+        return Color.rgb(ir, ig, ib)
+    }
+
+    // =========================================================================
+    // PROCEDURAL HIGH-RES MATERIAL TEXTURE SYNTHESIS
+    // =========================================================================
+
+    private fun renderOakFloor(px: IntArray, s: Int) {
+        val plankRows = 8
+        val invS = 1f / s
+        for (y in 0 until s) {
+            val v = y * invS
+            val rowF = v * plankRows
+            val row = floor(rowF).toInt()
+            val fy = rowF - row
+            val edgeY = minOf(fy, 1f - fy)
+            val rowOffset = ((row * 37) % 10) * 0.1f
+
+            for (x in 0 until s) {
+                val u = x * invS
+                val uShift = (u + rowOffset) % 1f
+                val colF = uShift * 2f
+                val col = floor(colF).toInt()
+                val fx = colF - col
+                val edgeX = minOf(fx, 1f - fx)
+
+                val plankSeed = row * 17 + col * 53
+                val plankVar = (hash2(row, col, 11) - 0.5f) * 0.14f
+
+                val grainWarp = fbmTile(uShift, v + row * 0.13f, 8, 3, 101 + plankSeed) * 2.2f
+                val ring = 0.5f + 0.5f * sin((v * 54f + grainWarp * 6.5f) * PI.toFloat())
+                val fineFiber = tileNoise(uShift * 1.5f, v * 8f, 32, 203) * 0.12f
+
+                var tone = 0.44f + plankVar + ring * 0.11f + fineFiber - 0.06f
+                // Plank bevel & dark seam
+                if (edgeY < 0.045f || edgeX < 0.015f) {
+                    val seam = minOf(edgeY / 0.045f, edgeX / 0.015f).coerceIn(0f, 1f)
+                    tone *= 0.34f + 0.66f * seam
+                }
+                // Subtle wood knot near center of alternating planks
+                val kx = abs(fx - 0.62f)
+                val ky = abs(fy - 0.50f) * 0.45f
+                val kd = sqrt(kx * kx + ky * ky)
+                if ((row + col) % 2 == 0 && kd < 0.08f) {
+                    tone *= 0.68f + 0.32f * (kd / 0.08f)
+                }
+
+                px[y * s + x] = rgb(tone * 1.06f, tone * 0.72f, tone * 0.44f)
+            }
+        }
+    }
+
+    private fun renderWoodGrain(px: IntArray, s: Int, darkWalnut: Boolean) {
+        val invS = 1f / s
+        val seed = if (darkWalnut) 401 else 509
+        for (y in 0 until s) {
+            val v = y * invS
+            for (x in 0 until s) {
+                val u = x * invS
+                val warp = fbmTile(u, v, 4, 3, seed) * 2.5f
+                val rings = 0.5f + 0.5f * sin((u * 14f + warp * 3.8f) * PI.toFloat())
+                val micro = tileNoise(u * 6f, v, 32, seed + 17) * 0.10f
+                val base = if (darkWalnut) {
+                    0.26f + rings * 0.12f + micro
+                } else {
+                    0.46f + rings * 0.16f + micro
+                }
+                px[y * s + x] = if (darkWalnut) {
+                    rgb(base * 1.08f, base * 0.66f, base * 0.44f)
+                } else {
+                    rgb(base * 1.08f, base * 0.80f, base * 0.52f)
+                }
+            }
+        }
+    }
+
+    private fun renderDamaskWallpaper(px: IntArray, s: Int) {
+        val invS = 1f / s
+        for (y in 0 until s) {
+            val v = y * invS
+            for (x in 0 until s) {
+                val u = x * invS
+                // Linen plaster weave + aged patina
+                val weave = ((x + y) and 1) * 0.014f + fbmTile(u, v, 8, 3, 701) * 0.08f
+                // Vertical damask stripe + ornate repeating diamond/medallion scroll
+                val stripe = 0.5f + 0.5f * cos(u * 8f * PI.toFloat())
+                val mu = ((u * 4f) % 1f) - 0.5f
+                val mv = ((v * 4f) % 1f) - 0.5f
+                val d = sqrt(mu * mu + mv * mv)
+                val petal = 0.5f + 0.5f * cos(kotlin.math.atan2(mv, mu) * 6f)
+                val motif = if (d < 0.28f) (1f - d / 0.28f) * (0.55f + 0.45f * petal) else 0f
+                val diamond = if (abs(mu) + abs(mv) in 0.34f..0.42f) 0.35f else 0f
+
+                val valTone = 0.30f + weave + stripe * 0.055f + motif * 0.085f + diamond * 0.05f
+                // Rich warm haunted manor crimson-taupe plaster tint
+                px[y * s + x] = rgb(valTone * 1.12f, valTone * 0.96f, valTone * 0.82f)
+            }
+        }
+    }
+
+    private fun renderCreamMarbleWall(px: IntArray, s: Int) {
+        val invS = 1f / s
+        val tiles = 4
+        for (y in 0 until s) {
+            val v = y * invS
+            val ty = (v * tiles) % 1f
+            val edgeY = minOf(ty, 1f - ty)
+            for (x in 0 until s) {
+                val u = x * invS
+                val row = floor(v * tiles).toInt()
+                val uShift = (u + (row and 1) * 0.125f) % 1f
+                val tx = (uShift * tiles) % 1f
+                val edgeX = minOf(tx, 1f - tx)
+
+                val n1 = fbmTile(u, v, 4, 4, 811)
+                val veinWave = abs(sin((u * 2.5f + v * 1.8f + n1 * 3.8f) * PI.toFloat()))
+                val vein = (1f - veinWave).let { it * it * it * it }
+                val softCloud = fbmTile(u, v, 2, 2, 823) * 0.07f
+
+                var r = 0.90f - softCloud - vein * 0.18f
+                var g = 0.85f - softCloud - vein * 0.20f
+                var b = 0.76f - softCloud - vein * 0.22f
+
+                // Warm taupe stone grout lines
+                if (edgeX < 0.022f || edgeY < 0.022f) {
+                    r *= 0.68f; g *= 0.66f; b *= 0.63f
+                }
+                px[y * s + x] = rgb(r, g, b)
+            }
+        }
+    }
+
+    private fun renderWashroomSlateFloor(px: IntArray, s: Int) {
+        val invS = 1f / s
+        val tiles = 4
+        for (y in 0 until s) {
+            val v = y * invS
+            val row = floor(v * tiles).toInt()
+            val ty = (v * tiles) % 1f
+            val edgeY = minOf(ty, 1f - ty)
+            for (x in 0 until s) {
+                val u = x * invS
+                val uShift = (u + (row and 1) * 0.125f) % 1f
+                val col = floor(uShift * tiles).toInt()
+                val tx = (uShift * tiles) % 1f
+                val edgeX = minOf(tx, 1f - tx)
+
+                val tileVar = (hash2(col, row, 907) - 0.5f) * 0.06f
+                val stone = fbmTile(u, v, 8, 3, 919) * 0.10f
+                var tone = 0.24f + tileVar + stone
+                if (edgeX < 0.025f || edgeY < 0.025f) {
+                    tone = 0.42f // clean warm grout contrast
+                }
+                px[y * s + x] = rgb(tone * 1.04f, tone * 1.00f, tone * 0.95f)
+            }
+        }
+    }
+
+    private fun renderKitchenMarbleCheck(px: IntArray, s: Int) {
+        val invS = 1f / s
+        val tiles = 4
+        for (y in 0 until s) {
+            val v = y * invS
+            val row = floor(v * tiles).toInt()
+            val ty = (v * tiles) % 1f
+            val edgeY = minOf(ty, 1f - ty)
+            for (x in 0 until s) {
+                val u = x * invS
+                val col = floor(u * tiles).toInt()
+                val tx = (u * tiles) % 1f
+                val edgeX = minOf(tx, 1f - tx)
+
+                val isLight = ((row + col) and 1) == 0
+                val n = fbmTile(u, v, 6, 3, 1021)
+                val vein = (1f - abs(sin((u * 3f + v * 2.5f + n * 4f) * PI.toFloat()))).let { it * it * it }
+                var base = if (isLight) {
+                    0.82f - vein * 0.18f - n * 0.05f
+                } else {
+                    0.24f + vein * 0.14f + n * 0.05f
+                }
+                if (edgeX < 0.026f || edgeY < 0.026f) {
+                    base *= 0.55f
+                }
+                px[y * s + x] = rgb(base * 1.02f, base * 0.99f, base * 0.94f)
+            }
+        }
+    }
+
+    private fun renderBasementStone(px: IntArray, s: Int) {
+        val invS = 1f / s
+        val rows = 6
+        for (y in 0 until s) {
+            val v = y * invS
+            val rowF = v * rows
+            val row = floor(rowF).toInt()
+            val fy = rowF - row
+            val edgeY = minOf(fy, 1f - fy)
+            for (x in 0 until s) {
+                val u = x * invS
+                val uShift = (u + (row and 1) * 0.16f) % 1f
+                val colF = uShift * 4f
+                val col = floor(colF).toInt()
+                val fx = colF - col
+                val edgeX = minOf(fx, 1f - fx)
+
+                val jitter = (fbmTile(u, v, 16, 2, 1117) - 0.5f) * 0.04f
+                val distEdge = minOf(edgeX, edgeY) + jitter
+                val stoneNoise = fbmTile(u, v, 12, 3, 1151) * 0.18f
+                val blockVar = (hash2(col, row, 1181) - 0.5f) * 0.10f
+                val moss = (fbmTile(u, v, 4, 2, 1193) - 0.55f).coerceAtLeast(0f) * 0.22f
+
+                var tone = 0.28f + stoneNoise + blockVar
+                if (distEdge < 0.06f) {
+                    tone *= 0.48f
+                }
+                px[y * s + x] = rgb(tone * 0.96f, tone * 0.98f + moss * 0.35f, tone * 0.95f)
+            }
+        }
+    }
+
+    private fun renderPersianRug(px: IntArray, s: Int) {
+        val invS = 1f / s
+        for (y in 0 until s) {
+            val v = y * invS
+            for (x in 0 until s) {
+                val u = x * invS
+                val weave = tileNoise(u * 12f, v * 12f, 64, 1301) * 0.08f
+                val du = abs(u - 0.5f)
+                val dv = abs(v - 0.5f)
+                val edge = minOf(minOf(u, 1f - u), minOf(v, 1f - v))
+                val rad = sqrt(du * du + dv * dv)
+                val angle = kotlin.math.atan2((v - 0.5f), (u - 0.5f))
+
+                var r = 0.48f
+                var g = 0.10f
+                var b = 0.11f
+
+                // Braided fringe + outer antique gold & obsidian borders
+                if (v < 0.025f || v > 0.975f) {
+                    val fringe = ((x / 3) and 1) * 0.22f
+                    r = 0.58f + fringe; g = 0.52f + fringe; b = 0.40f + fringe
+                } else if (edge in 0.025f..0.045f || edge in 0.095f..0.112f || edge in 0.145f..0.158f) {
+                    r = 0.78f; g = 0.60f; b = 0.26f // gold trim
+                } else if (edge in 0.045f..0.095f) {
+                    val floral = 0.5f + 0.5f * sin(u * 40f) * cos(v * 40f)
+                    r = 0.18f + floral * 0.35f; g = 0.08f + floral * 0.20f; b = 0.09f + floral * 0.08f
+                } else {
+                    // Crimson field with arabesque diamonds
+                    val field = 0.5f + 0.5f * sin(u * 30f) * sin(v * 30f)
+                    r += field * 0.06f; g += field * 0.03f
+                    // Corner spandrels
+                    if (du + dv > 0.68f) {
+                        r = 0.16f; g = 0.12f; b = 0.16f
+                    }
+                    // Ornate central medallion
+                    val petalR = 0.19f + 0.035f * cos(angle * 8f)
+                    if (rad < petalR) {
+                        if (rad > petalR - 0.022f || rad in 0.085f..0.105f) {
+                            r = 0.80f; g = 0.62f; b = 0.28f
+                        } else if (rad < 0.055f) {
+                            r = 0.72f; g = 0.54f; b = 0.24f
+                        } else {
+                            r = 0.20f; g = 0.10f; b = 0.14f
+                        }
+                    }
+                }
+                px[y * s + x] = rgb(r - weave, g - weave * 0.5f, b - weave * 0.5f)
+            }
+        }
+    }
+
+    private fun renderTuftedVelvet(px: IntArray, s: Int) {
+        val invS = 1f / s
+        for (y in 0 until s) {
+            val v = y * invS
+            for (x in 0 until s) {
+                val u = x * invS
+                val twill = if (((x + y) and 3) == 0) -0.04f else 0.02f
+                val weaveNoise = tileNoise(u * 8f, v * 8f, 32, 1423) * 0.06f
+                // Subtle Chesterfield diamond cushion puff
+                val cu = ((u * 4f) % 1f) - 0.5f
+                val cv = ((v * 4f) % 1f) - 0.5f
+                val d = sqrt(cu * cu + cv * cv)
+                val puff = (1f - (d * 1.4f).coerceIn(0f, 1f)) * 0.10f
+                val crease = if (abs(abs(cu) - abs(cv)) < 0.06f) -0.05f else 0f
+                val shade = 0.76f + twill + weaveNoise + puff + crease
+                px[y * s + x] = rgb(shade, shade * 0.97f, shade * 0.94f)
+            }
+        }
+    }
+
+    private fun renderMasonryBrick(px: IntArray, s: Int) {
+        val invS = 1f / s
+        val rows = 8
+        for (y in 0 until s) {
+            val v = y * invS
+            val rowF = v * rows
+            val row = floor(rowF).toInt()
+            val fy = rowF - row
+            val edgeY = minOf(fy, 1f - fy)
+            for (x in 0 until s) {
+                val u = x * invS
+                val uShift = (u + (row and 1) * 0.125f) % 1f
+                val colF = uShift * 4f
+                val col = floor(colF).toInt()
+                val fx = colF - col
+                val edgeX = minOf(fx, 1f - fx)
+
+                val grit = fbmTile(u, v, 16, 3, 1543) * 0.12f
+                if (edgeY < 0.08f || edgeX < 0.03f) {
+                    val m = 0.30f + grit * 0.5f
+                    px[y * s + x] = rgb(m * 0.96f, m * 0.92f, m * 0.85f)
+                } else {
+                    val bVar = (hash2(col, row, 1559) - 0.5f) * 0.16f
+                    val soot = tileNoise(u, v, 6, 1571) * 0.12f
+                    val r = (0.48f + bVar + grit - soot).coerceIn(0.16f, 0.78f)
+                    val g = (0.22f + bVar * 0.4f + grit * 0.5f - soot * 0.6f).coerceIn(0.08f, 0.44f)
+                    val b = (0.17f + bVar * 0.3f + grit * 0.4f - soot * 0.5f).coerceIn(0.06f, 0.36f)
+                    px[y * s + x] = rgb(r, g, b)
+                }
+            }
+        }
+    }
+
+    private fun renderPlasterCeiling(px: IntArray, s: Int) {
+        val invS = 1f / s
+        for (y in 0 until s) {
+            val v = y * invS
+            val edgeY = minOf(v, 1f - v)
+            for (x in 0 until s) {
+                val u = x * invS
+                val edgeX = minOf(u, 1f - u)
+                val plaster = fbmTile(u, v, 8, 3, 1619) * 0.09f
+                val e = minOf(edgeX, edgeY)
+                var tone = 0.52f + plaster
+                if (e in 0.04f..0.07f || e < 0.015f) {
+                    tone *= 0.68f
+                }
+                px[y * s + x] = rgb(tone * 1.04f, tone * 0.98f, tone * 0.88f)
+            }
+        }
+    }
+
+    private fun renderBrushedIron(px: IntArray, s: Int) {
+        val invS = 1f / s
+        for (y in 0 until s) {
+            val v = y * invS
+            val streak = tileNoise(0.25f, v * 4f, 64, 1721) * 0.09f
+            for (x in 0 until s) {
+                val u = x * invS
+                val pit = fbmTile(u, v, 16, 2, 1747) * 0.08f
+                val tone = 0.46f + streak + pit
+                px[y * s + x] = rgb(tone * 0.96f, tone * 0.98f, tone * 1.02f)
+            }
+        }
+    }
+
+    private fun renderWarmPorcelain(px: IntArray, s: Int) {
+        val invS = 1f / s
+        for (y in 0 until s) {
+            val v = y * invS
+            for (x in 0 until s) {
+                val u = x * invS
+                val glaze = fbmTile(u, v, 4, 2, 1801) * 0.04f
+                val t = 0.93f - glaze
+                px[y * s + x] = rgb(t, t * 0.98f, t * 0.94f)
+            }
+        }
+    }
+
+    private fun renderLampGlow(px: IntArray, s: Int) {
+        val invS = 1f / s
+        for (y in 0 until s) {
+            val v = y * invS - 0.5f
+            for (x in 0 until s) {
+                val u = x * invS - 0.5f
+                val d = sqrt(u * u + v * v).coerceIn(0f, 0.7f) / 0.7f
+                val r = 1.0f - d * 0.16f
+                val g = 0.95f - d * 0.36f
+                val b = 0.78f - d * 0.52f
+                px[y * s + x] = rgb(r, g, b)
+            }
+        }
+    }
+
+    private fun renderDarkGranite(px: IntArray, s: Int) {
+        val invS = 1f / s
+        for (y in 0 until s) {
+            val v = y * invS
+            for (x in 0 until s) {
+                val u = x * invS
+                val n1 = tileNoise(u * 3f, v * 3f, 64, 1907)
+                val n2 = fbmTile(u, v, 12, 3, 1933)
+                val fleck = if (n1 > 0.78f) 0.24f else if (n1 < 0.20f) -0.10f else 0f
+                val tone = 0.26f + n2 * 0.10f + fleck
+                px[y * s + x] = rgb(tone, tone * 0.98f, tone * 0.96f)
+            }
+        }
+    }
+
+    private fun renderFoliageTurf(px: IntArray, s: Int) {
+        val invS = 1f / s
+        for (y in 0 until s) {
+            val v = y * invS
+            for (x in 0 until s) {
+                val u = x * invS
+                val n = fbmTile(u, v, 10, 3, 2011)
+                val blade = tileNoise(u * 4f, v * 4f, 48, 2029)
+                val g = 0.28f + n * 0.16f + blade * 0.09f
+                px[y * s + x] = rgb(g * 0.54f, g, g * 0.44f)
+            }
+        }
+    }
+
+    private fun renderFallbackPortrait(px: IntArray, s: Int) {
+        val invS = 1f / s
+        for (y in 0 until s) {
+            val v = y * invS
+            for (x in 0 until s) {
+                val u = x * invS
+                val edge = minOf(minOf(u, 1f - u), minOf(v, 1f - v))
+                px[y * s + x] = when {
+                    edge < 0.08f -> rgb(0.28f, 0.18f, 0.10f)
+                    edge < 0.11f -> rgb(0.74f, 0.58f, 0.24f)
+                    else -> {
+                        val vignette = 1f - ((u - 0.5f) * (u - 0.5f) + (v - 0.5f) * (v - 0.5f)) * 1.4f
+                        rgb(0.18f * vignette, 0.16f * vignette, 0.15f * vignette)
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Authentic 6-panel carved haunted manor wood door (stiles, rails, beveled recessed panels,
+     * brass lockplate, keyhole & wrought iron hinges) mapped cleanly onto door front/back faces.
+     */
+    private fun renderCarvedManorDoor(px: IntArray, s: Int) {
+        val invS = 1f / s
+        for (y in 0 until s) {
+            val v = y * invS
+            for (x in 0 until s) {
+                val u = x * invS
+                val warp = fbmTile(u, v, 6, 3, 2207) * 1.8f
+                val grain = 0.5f + 0.5f * sin((u * 22f + warp * 3.0f) * PI.toFloat())
+                var base = 0.34f + grain * 0.10f
+
+                // Outer frame stiles & top/mid/bottom rails
+                val inPanelCol = (u in 0.14f..0.44f) || (u in 0.56f..0.86f)
+                val inTopPanel = v in 0.09f..0.34f
+                val inMidPanel = v in 0.40f..0.64f
+                val inBotPanel = v in 0.70f..0.89f
+                if (inPanelCol && (inTopPanel || inMidPanel || inBotPanel)) {
+                    val pxLocal = if (u < 0.5f) (u - 0.14f) / 0.30f else (u - 0.56f) / 0.30f
+                    val pyLocal = when {
+                        inTopPanel -> (v - 0.09f) / 0.25f
+                        inMidPanel -> (v - 0.40f) / 0.24f
+                        else -> (v - 0.70f) / 0.19f
+                    }
+                    val pEdge = minOf(minOf(pxLocal, 1f - pxLocal), minOf(pyLocal, 1f - pyLocal))
+                    if (pEdge < 0.08f) {
+                        base *= 0.52f // recessed dark molding shadow
+                    } else if (pEdge < 0.15f) {
+                        base *= 1.16f // beveled highlight ridge
+                    } else {
+                        base *= 0.88f // raised inner panel
+                    }
+                }
+
+                // Vertical center rail crease
+                if (abs(u - 0.5f) < 0.006f) base *= 0.65f
+                // Subtle aged scuffing near bottom kickplate
+                if (v > 0.91f) base *= 0.72f
+
+                var r = base * 1.12f
+                var g = base * 0.72f
+                var b = base * 0.48f
+
+                // Brass lock escutcheon plate on right edge (u ~ 0.86..0.92, v ~ 0.46..0.58)
+                if (u in 0.86f..0.92f && v in 0.47f..0.57f) {
+                    r = 0.78f; g = 0.60f; b = 0.22f
+                    if (u in 0.885f..0.895f && v in 0.535f..0.555f) {
+                        r = 0.10f; g = 0.08f; b = 0.06f // keyhole
+                    }
+                }
+
+                // Wrought-iron hinge straps on left edge (u ~ 0.0..0.11)
+                if (u < 0.11f && (v in 0.14f..0.19f || v in 0.78f..0.83f)) {
+                    r = 0.20f; g = 0.21f; b = 0.23f
+                }
+
+                px[y * s + x] = rgb(r, g, b)
+            }
+        }
+    }
+
+    /**
+     * Heavy forged wrought-iron gate / safe door texture with vertical bars, riveted rails & lockbox.
+     */
+    private fun renderIronGateDoor(px: IntArray, s: Int) {
+        val invS = 1f / s
+        for (y in 0 until s) {
+            val v = y * invS
+            for (x in 0 until s) {
+                val u = x * invS
+                val metalNoise = fbmTile(u, v, 10, 2, 2411) * 0.08f
+                val isBorder = u < 0.09f || u > 0.91f || v < 0.07f || v > 0.93f
+                val isRail = v in 0.46f..0.54f || v in 0.20f..0.24f || v in 0.76f..0.80f
+                val barCycle = (u * 8f) % 1f
+                val isBar = barCycle in 0.35f..0.65f
+                val isLockBox = u in 0.76f..0.92f && v in 0.43f..0.57f
+
+                var tone = when {
+                    isLockBox -> 0.42f + metalNoise
+                    isBorder || isRail -> 0.34f + metalNoise
+                    isBar -> {
+                        val cyl = 1f - abs(barCycle - 0.5f) / 0.15f
+                        0.26f + cyl * 0.22f + metalNoise
+                    }
+                    else -> 0.16f + metalNoise * 0.5f // dark iron backing plate
+                }
+                if (isBorder && (abs(v - 0.5f) < 0.015f || abs(v - 0.22f) < 0.015f || abs(v - 0.78f) < 0.015f)) {
+                    tone += 0.12f // rivet highlight
+                }
+                px[y * s + x] = rgb(tone * 0.94f, tone * 0.96f, tone * 1.02f)
+            }
+        }
     }
 }

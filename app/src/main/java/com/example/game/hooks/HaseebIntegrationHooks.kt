@@ -3,6 +3,7 @@ package com.example.game.hooks
 import com.example.game.model.Aabb
 import com.example.game.model.DifficultyLevel
 import com.example.game.model.DoorEntity
+import com.example.game.model.HideSpotEntity
 import com.example.game.model.NoiseEvent
 import com.example.game.model.Vec3
 import com.example.game.model.WaypointNode
@@ -45,6 +46,8 @@ interface HaseebController {
         colliders: List<Aabb> = emptyList(),
         floorSupports: List<FloorSupport> = emptyList(),
         stairRamps: List<StairRamp> = emptyList(),
+        losBlockingBoxes: List<Aabb> = emptyList(),
+        hideSpots: List<HideSpotEntity> = emptyList(),
         hasLineOfSightFn: (Vec3, Vec3) -> Boolean
     )
 

@@ -352,7 +352,8 @@ data class BearTrapEntity(
     val pos: Vec3,
     var isTriggered: Boolean = false,
     var rearmCooldown: Float = 0f,
-    var trappedTarget: BearTrapTarget = BearTrapTarget.NONE
+    var trappedTarget: BearTrapTarget = BearTrapTarget.NONE,
+    var setterGraceSec: Float = 0f
 )
 
 data class WellEntity(

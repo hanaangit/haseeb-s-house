@@ -50,7 +50,6 @@ import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.South
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -283,7 +282,7 @@ fun GameHudScreen(
             )
         }
 
-        // 7. Haseeb Chase / Alert Banner + Toast Banner
+        // 7. Contextual Item / Lock Toast Banner (Haseeb status banners intentionally omitted for pure horror tension)
         if (uiState.screenState == GameScreenState.PLAYING) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -293,40 +292,6 @@ fun GameHudScreen(
                     .windowInsetsPadding(WindowInsets.safeDrawing)
                     .padding(top = 60.dp, start = 24.dp, end = 24.dp)
             ) {
-                AnimatedVisibility(
-                    visible = uiState.haseebAlertBanner != null,
-                    enter = fadeIn(),
-                    exit = fadeOut()
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(50),
-                        color = if (uiState.isChasedByHaseeb) BloodRust.copy(alpha = 0.92f) else ManorCharcoal.copy(alpha = 0.88f),
-                        modifier = Modifier.border(
-                            1.dp,
-                            if (uiState.isChasedByHaseeb) WarningCrimson else AmberLantern,
-                            RoundedCornerShape(50)
-                        )
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Warning,
-                                contentDescription = null,
-                                tint = BoneParchment,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = uiState.haseebAlertBanner.orEmpty(),
-                                style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
-                                color = BoneParchment
-                            )
-                        }
-                    }
-                }
-
                 AnimatedVisibility(
                     visible = uiState.toastMessage != null,
                     enter = fadeIn(),

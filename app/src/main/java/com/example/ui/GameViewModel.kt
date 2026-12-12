@@ -479,7 +479,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 isTrappedInBearTrap = engine.isTrappedInBearTrap,
                 bearTrapEscapeProgress = engine.bearTrapEscapeProgress,
                 wasPulledFromHiding = engine.wasPulledFromHiding,
-                haseebAlertBanner = hSnap.alertLabel,
+                haseebAlertBanner = null,
                 knockoutFlashAlpha = engine.knockoutFlashAlpha,
                 stunFlashAlpha = engine.stunFlashAlpha,
                 isWakingUp = engine.isWakingUp,

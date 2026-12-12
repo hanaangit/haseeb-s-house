@@ -170,6 +170,15 @@ class HouseEngine(
         get() = if (trappedTimer <= 0f) 1f else (1f - trappedTimer / maxTrapTimer).coerceIn(0f, 1f)
 
     private var haseebTrapDropTimer = 16f
+    private val trapChokeSpots = arrayOf(
+        Vec3(0.1f, 0.0f, 1.5f),     // Center Foyer Archway
+        Vec3(-3.2f, 0.0f, 5.35f),   // Living Room Doorway
+        Vec3(3.2f, 0.0f, 5.35f),    // Kitchen Doorway
+        Vec3(0.0f, 0.0f, -7.8f),    // Backyard Door Interior
+        Vec3(-2.0f, 3.0f, -2.2f),   // Upper Stair Landing
+        Vec3(1.8f, 3.0f, 3.6f),     // Upper Hallway Choke
+        Vec3(2.04f, -3.0f, -6.5f)   // Basement Stair Bottom
+    )
 
     var isBalconyCutscene = false
         private set
@@ -217,6 +226,8 @@ class HouseEngine(
                 colliders = world.wallAndPropColliders,
                 floorSupports = world.floorSupports,
                 stairRamps = world.stairRamps,
+                losBlockingBoxes = world.losBlockingBoxes,
+                hideSpots = world.hideSpots,
                 hasLineOfSightFn = ::hasLineOfSight
             )
             playerPos = world.spawnPos
@@ -900,18 +911,47 @@ class HouseEngine(
             stepThrownItems(dt)
             animateEntities(dt)
 
-            // On Normal/Hard patrol, Haseeb can set 1 extra bear trap in the house (up to 3 total)
+            // On Normal/Hard patrol, Haseeb sets bear traps at high-traffic choke points
+            val maxTraps = if (difficulty == DifficultyLevel.HARD) 4 else 3
             if (haseebSnapshot.isActive &&
                 haseebSnapshot.aiState == HaseebAiState.PATROL &&
                 difficulty != DifficultyLevel.EASY &&
-                world.bearTraps.size < 3
+                world.bearTraps.size < maxTraps
             ) {
                 haseebTrapDropTimer -= dt
                 if (haseebTrapDropTimer <= 0f) {
-                    haseebTrapDropTimer = 24f
+                    haseebTrapDropTimer = if (difficulty == DifficultyLevel.HARD) 18f else 24f
                     val hp = haseebSnapshot.position
-                    if (hp.y >= -0.15f && hp.y <= 3.1f && hp.horizontalDistTo(playerPos) > 3.0f) {
-                        world.bearTraps.add(BearTrapEntity("trap_haseeb_${world.bearTraps.size}", Vec3(hp.x, hp.y, hp.z)))
+                    var matchedChoke: Vec3? = null
+                    for (spot in trapChokeSpots) {
+                        if (abs(spot.y - hp.y) < 0.45f &&
+                            hp.horizontalDistTo(spot) < 1.35f &&
+                            spot.horizontalDistTo(playerPos) > 3.0f
+                        ) {
+                            var tooClose = false
+                            for (existing in world.bearTraps) {
+                                if (abs(existing.pos.y - spot.y) < 0.8f && existing.pos.horizontalDistTo(spot) < 2.2f) {
+                                    tooClose = true
+                                    break
+                                }
+                            }
+                            if (!tooClose) {
+                                matchedChoke = spot
+                                break
+                            }
+                        }
+                    }
+                    if (matchedChoke != null) {
+                        world.bearTraps.add(
+                            BearTrapEntity(
+                                id = "trap_haseeb_${world.bearTraps.size}",
+                                pos = matchedChoke,
+                                setterGraceSec = 4.5f
+                            )
+                        )
+                    } else {
+                        // Retry shortly when passing a choke point instead of sleeping full 24s
+                        haseebTrapDropTimer = 2.0f
                     }
                 }
             }
@@ -1115,6 +1155,9 @@ class HouseEngine(
     private fun tickBearTraps(dt: Float) {
         val hSnap = haseebController.snapshot
         for (trap in world.bearTraps) {
+            if (trap.setterGraceSec > 0f) {
+                trap.setterGraceSec = (trap.setterGraceSec - dt).coerceAtLeast(0f)
+            }
             if (!trap.isTriggered) {
                 // Check player step-in
                 if (playerMode != PlayerMode.HIDING &&
@@ -1131,8 +1174,9 @@ class HouseEngine(
                     showToast("BEAR TRAP! Tap Hand repeatedly to pry free!")
                     continue
                 }
-                // Check Haseeb step-in
-                if (hSnap.isActive &&
+                // Check Haseeb step-in (honoring brief setterGraceSec right after he places one)
+                if (trap.setterGraceSec <= 0f &&
+                    hSnap.isActive &&
                     hSnap.aiState != HaseebAiState.STUNNED &&
                     hSnap.aiState != HaseebAiState.KNOCKING_OUT_PLAYER &&
                     hSnap.aiState != HaseebAiState.BALCONY_THROW &&
@@ -1617,6 +1661,8 @@ class HouseEngine(
                 colliders = world.wallAndPropColliders,
                 floorSupports = world.floorSupports,
                 stairRamps = world.stairRamps,
+                losBlockingBoxes = world.losBlockingBoxes,
+                hideSpots = world.hideSpots,
                 hasLineOfSightFn = ::hasLineOfSight
             )
 

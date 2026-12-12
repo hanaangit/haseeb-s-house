@@ -120,18 +120,18 @@ class HouseShader {
                 float bulbFlicker = 0.94 + 0.06 * sin(uTime * 4.2 + 1.1);
                 float cellarFlicker = (sin(uTime * 17.0) > 0.92) ? 0.55 : 0.95;
 
-                vec3 brightAmbient = vec3(0.68, 0.66, 0.65)
+                vec3 brightAmbient = vec3(0.68, 0.66, 0.64)
                     + vec3(0.24) * max(dot(n, normalize(vec3(0.35, 0.88, 0.32))), 0.0);
-                vec3 darkAmbient = vec3(0.24, 0.22, 0.27);
+                vec3 darkAmbient = vec3(0.24, 0.22, 0.20);
                 vec3 lighting = mix(brightAmbient, darkAmbient, uDarkMode);
 
                 float lightScale = mix(0.45, 1.05, uDarkMode);
                 // Foyer chandelier
-                lighting += calcPointLight(vec3(0.0, 2.35, 5.7), vec3(0.92, 0.72, 0.44), 9.5, n, vWorldPos, viewDir) * lightScale * bulbFlicker;
+                lighting += calcPointLight(vec3(0.0, 2.35, 5.7), vec3(0.94, 0.74, 0.45), 9.5, n, vWorldPos, viewDir) * lightScale * bulbFlicker;
                 // Living room flickering fireplace embers
-                lighting += calcPointLight(vec3(-10.1, 0.65, 5.1), vec3(1.05, 0.48, 0.18), 8.5, n, vWorldPos, viewDir) * lightScale * fireFlicker;
-                // Bathroom vanity sconce light
-                lighting += calcPointLight(vec3(-8.4, 2.25, -3.5), vec3(0.84, 0.90, 0.96), 7.8, n, vWorldPos, viewDir) * lightScale;
+                lighting += calcPointLight(vec3(-10.1, 0.65, 5.1), vec3(1.06, 0.50, 0.18), 8.5, n, vWorldPos, viewDir) * lightScale * fireFlicker;
+                // Bathroom warm brass vanity sconce light (zero blue cast!)
+                lighting += calcPointLight(vec3(-8.4, 2.25, -3.5), vec3(0.98, 0.84, 0.62), 8.2, n, vWorldPos, viewDir) * lightScale;
                 // Kitchen warm pendant light
                 lighting += calcPointLight(vec3(6.6, 2.55, 5.2), vec3(0.86, 0.80, 0.66), 8.5, n, vWorldPos, viewDir) * lightScale;
                 // Study desk lamp
