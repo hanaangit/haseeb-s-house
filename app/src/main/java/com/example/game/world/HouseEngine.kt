@@ -141,9 +141,7 @@ class HouseEngine(
         private set
     var drawersSearchedCount = 0
         private set
-    var toastMessage: String? = null
-        private set
-    private var toastTimer = 0f
+    val toastMessage: String? = null
 
     var isWakingUp = false
         private set
@@ -266,12 +264,6 @@ class HouseEngine(
             isEscaped = false
             stepDistanceAcc = 0f
             beginWakeUpAnimation()
-            val introToast = if (!difficulty.haseebPresent) {
-                "Practice Mode — Haseeb isn't home! Explore the house & backyard freely."
-            } else {
-                "Day 1 (${difficulty.label}) — Unlock the Front Door or Backyard Gate!"
-            }
-            showToast(introToast)
             haseebController.onGameStarted(currentDay, difficulty)
             updateRaycastTarget()
         }
@@ -291,7 +283,6 @@ class HouseEngine(
         noiseLevel = 0f
         beginWakeUpAnimation()
         haseebController.onGameStarted(currentDay, difficulty)
-        showToast("Day $currentDay — You woke up bruised in the bedroom...")
         updateRaycastTarget()
     }
 
@@ -318,7 +309,7 @@ class HouseEngine(
                 while (diff < -180f) diff += 360f
                 diff = diff.coerceIn(-45f, 45f)
                 yawDeg = (baseYaw + diff + 360f) % 360f
-                pitchDeg = (pitchDeg - dy * scale).coerceIn(-25f, 25f)
+                pitchDeg = 0f
             } else {
                 pitchDeg = (pitchDeg - dy * scale).coerceIn(-72f, 72f)
             }
@@ -343,49 +334,31 @@ class HouseEngine(
         audioEngine.playFlashlightClick()
     }
 
-    fun dropHeldItem() {
-        synchronized(lock) {
-            if (isCollapsing || isBalconyCutscene) return
-            val item = heldItem ?: return
-            val forward = lookHorizontalVector()
-            val dropPos = Vec3(
-                playerPos.x + forward.x * 0.55f,
-                playerPos.y + 0.08f,
-                playerPos.z + forward.z * 0.55f
-            )
-            world.items.add(
-                WorldItem(
-                    id = "dropped_${item.name}_${System.nanoTime()}",
-                    type = item,
-                    position = dropPos,
-                    isCollected = false,
-                    containerId = null,
-                    chargesRemaining = heldItemCharges.takeIf { it > 0 } ?: item.maxCharges
-                )
-            )
-            heldItem = null
-            heldItemCharges = 0
-            emitNoise(dropPos, radius = 10.5f, intensity = 0.85f, label = "Dropped ${item.displayName}")
-            audioEngine.playDropItem()
-            showToast("Dropped ${item.displayName} (Haseeb heard that!)")
-        }
-    }
-
     fun throwHeldItem(): Boolean {
         synchronized(lock) {
             if (isCollapsing || isBalconyCutscene || isWakingUp || playerMode == PlayerMode.HIDING) return false
             val item = heldItem ?: return false
             val eye = getEyePosition()
             val dir = getLookDirection()
+            var spawnDist = 0.10f
+            for (candidate in floatArrayOf(0.42f, 0.30f, 0.20f, 0.12f)) {
+                val sx = eye.x + dir.x * candidate
+                val sy = (eye.y + dir.y * candidate - 0.05f).coerceAtLeast(playerPos.y + 0.18f)
+                val sz = eye.z + dir.z * candidate
+                if (!collidesAt(sx, sz, 0.11f, sy - 0.06f, sy + 0.08f)) {
+                    spawnDist = candidate
+                    break
+                }
+            }
             val spawn = Vec3(
-                eye.x + dir.x * 0.45f,
-                eye.y + dir.y * 0.45f - 0.06f,
-                eye.z + dir.z * 0.45f
+                eye.x + dir.x * spawnDist,
+                (eye.y + dir.y * spawnDist - 0.05f).coerceAtLeast(playerPos.y + 0.18f),
+                eye.z + dir.z * spawnDist
             )
             val velocity = Vec3(
-                dir.x * 9.2f,
-                dir.y * 9.2f + 1.85f,
-                dir.z * 9.2f
+                dir.x * 9.5f,
+                (dir.y * 9.5f + 1.75f).coerceIn(-8.5f, 10.5f),
+                dir.z * 9.5f
             )
             thrownItems.add(
                 ThrownItemEntity(
@@ -399,7 +372,6 @@ class HouseEngine(
             heldItem = null
             heldItemCharges = 0
             audioEngine.playThrowWhoosh()
-            showToast("Threw ${item.displayName}!")
             updateRaycastTarget()
             return true
         }
@@ -417,7 +389,6 @@ class HouseEngine(
                 ItemType.PEPPER_SPRAY -> {
                     if (heldItemCharges <= 0) {
                         heldItem = null
-                        showToast("Pepper Spray canister is empty!")
                         return false
                     }
                     heldItemCharges--
@@ -438,18 +409,8 @@ class HouseEngine(
                         }
                     }
                     stunFlashAlpha = if (hitHaseeb) 0.52f else 0.24f
-                    val chargesLeft = heldItemCharges
-                    if (chargesLeft <= 0) {
+                    if (heldItemCharges <= 0) {
                         heldItem = null
-                        showToast(
-                            if (hitHaseeb) "Blinded Haseeb! Pepper Spray empty."
-                            else "Sprayed Pepper Spray — canister empty!"
-                        )
-                    } else {
-                        showToast(
-                            if (hitHaseeb) "Blinded Haseeb for 4.5s! ($chargesLeft left)"
-                            else "Sprayed Pepper Spray! ($chargesLeft left)"
-                        )
                     }
                     true
                 }
@@ -457,7 +418,6 @@ class HouseEngine(
                 ItemType.SHOCK_TASER -> {
                     if (taserCooldownSec > 0f) {
                         audioEngine.playLockedRattle()
-                        showToast("Taser recharging (${ceil(taserCooldownSec).toInt()}s)...")
                         return false
                     }
                     taserCooldownSec = taserMaxCooldownSec
@@ -478,10 +438,6 @@ class HouseEngine(
                         }
                     }
                     stunFlashAlpha = if (hitHaseeb) 0.72f else 0.36f
-                    showToast(
-                        if (hitHaseeb) "ZAPPED! Haseeb stunned for 5.5s!"
-                        else "Taser discharged! Recharging (${taserMaxCooldownSec.toInt()}s)..."
-                    )
                     true
                 }
 
@@ -497,7 +453,6 @@ class HouseEngine(
                 trappedTimer = (trappedTimer - 0.65f).coerceAtLeast(0f)
                 if (trappedTimer <= 0f) {
                     audioEngine.playUnlock()
-                    showToast("Pried the bear trap open!")
                 } else {
                     audioEngine.playLockedRattle()
                 }
@@ -533,7 +488,6 @@ class HouseEngine(
                         emitNoise(playerPos, radius = 5.5f, intensity = 0.45f, label = "Swapped item")
                     }
                     audioEngine.playPickupItem()
-                    showToast("Picked up ${target.item.type.displayName}: ${target.item.type.shortHint}")
                 }
 
                 is InteractTarget.DoorTarget -> handleDoorInteract(target.door)
@@ -563,10 +517,8 @@ class HouseEngine(
                         frontLocks = frontLocks.copy(powerRestored = true)
                         audioEngine.playUnlock()
                         emitNoise(playerPos, radius = 7.5f, intensity = 0.6f, label = "Breaker Powered")
-                        showToast("Power restored! (${frontLocks.unlockedCount}/4 Seals)")
                     } else if (!frontLocks.powerRestored) {
                         audioEngine.playLockedRattle()
-                        showToast("Breaker Box is missing a Power Fuse.")
                     }
                 }
 
@@ -577,10 +529,8 @@ class HouseEngine(
                         frontLocks = frontLocks.copy(alarmWireCut = true)
                         audioEngine.playUnlock()
                         emitNoise(playerPos, radius = 6.5f, intensity = 0.5f, label = "Alarm Wire")
-                        showToast("Security wire snipped! (${frontLocks.unlockedCount}/4 Seals)")
                     } else if (!frontLocks.alarmWireCut) {
                         audioEngine.playLockedRattle()
-                        showToast("Live security wire! Find the Cutting Pliers in the Backyard.")
                     }
                 }
 
@@ -590,9 +540,6 @@ class HouseEngine(
                         audioEngine.playDoorCreak(true)
                         audioEngine.playUnlock()
                         emitNoise(world.well.bucketItemSpot, radius = 8.5f, intensity = 0.65f, label = "Wishing Well")
-                        showToast("Cranked up the well bucket! Inspect the rim.")
-                    } else {
-                        showToast("Wishing Well bucket is already raised.")
                     }
                 }
 
@@ -623,10 +570,8 @@ class HouseEngine(
                     door.isOpen = true
                     doorsOpenedCount++
                     audioEngine.playUnlock()
-                    showToast("Unlocked Iron Safe!")
                 } else {
                     audioEngine.playLockedRattle()
-                    showToast("Locked! Find the Safe Key to open the Iron Safe.")
                 }
             }
 
@@ -635,7 +580,6 @@ class HouseEngine(
                     door.isUnlocked = true
                     door.isOpen = !door.isOpen
                     audioEngine.playDoorCreak(door.isOpen)
-                    if (door.isOpen) showToast("Front Door is open! Run out onto the porch!")
                 } else {
                     when (heldItem) {
                         ItemType.PADLOCK_KEY if !frontLocks.padlockUnlocked -> {
@@ -644,7 +588,6 @@ class HouseEngine(
                             frontLocks = frontLocks.copy(padlockUnlocked = true)
                             audioEngine.playUnlock()
                             emitNoise(door.hingePos, radius = 7.0f, intensity = 0.55f, label = "Padlock")
-                            showToast("Padlock removed! (${frontLocks.unlockedCount}/4 Seals)")
                         }
                         ItemType.CROWBAR if !frontLocks.plankRemoved -> {
                             heldItem = null
@@ -652,17 +595,9 @@ class HouseEngine(
                             frontLocks = frontLocks.copy(plankRemoved = true)
                             audioEngine.playUnlock()
                             emitNoise(door.hingePos, radius = 11.0f, intensity = 0.9f, label = "Plank")
-                            showToast("Wooden plank pried off! (${frontLocks.unlockedCount}/4 Seals)")
                         }
                         else -> {
                             audioEngine.playLockedRattle()
-                            val missing = buildList {
-                                if (!frontLocks.padlockUnlocked) add("Padlock Key")
-                                if (!frontLocks.plankRemoved) add("Crowbar")
-                                if (!frontLocks.powerRestored) add("Basement Fuse")
-                                if (!frontLocks.alarmWireCut) add("Cutting Pliers (Wire)")
-                            }.joinToString(", ")
-                            showToast("Front Door sealed! Missing: $missing")
                         }
                     }
                 }
@@ -673,7 +608,6 @@ class HouseEngine(
                     door.isUnlocked = true
                     door.isOpen = !door.isOpen
                     audioEngine.playDoorCreak(door.isOpen)
-                    if (door.isOpen) showToast("Backyard Gate is open! Sprint through to escape!")
                 } else {
                     when (heldItem) {
                         ItemType.WRENCH if !backyardLocks.wrenchUnbolted -> {
@@ -682,7 +616,6 @@ class HouseEngine(
                             backyardLocks = backyardLocks.copy(wrenchUnbolted = true)
                             audioEngine.playUnlock()
                             emitNoise(door.hingePos, radius = 9.5f, intensity = 0.80f, label = "Gate Bolt")
-                            showToast("Steel gate bolt unbolted! (${backyardLocks.unlockedCount}/2 Locks)")
                         }
                         ItemType.GATE_KEY if !backyardLocks.gateKeyUnlocked -> {
                             heldItem = null
@@ -690,15 +623,9 @@ class HouseEngine(
                             backyardLocks = backyardLocks.copy(gateKeyUnlocked = true)
                             audioEngine.playUnlock()
                             emitNoise(door.hingePos, radius = 6.5f, intensity = 0.50f, label = "Gate Padlock")
-                            showToast("Backyard Gate padlock unlocked! (${backyardLocks.unlockedCount}/2 Locks)")
                         }
                         else -> {
                             audioEngine.playLockedRattle()
-                            val missing = buildList {
-                                if (!backyardLocks.wrenchUnbolted) add("Heavy Wrench")
-                                if (!backyardLocks.gateKeyUnlocked) add("Gate Key")
-                            }.joinToString(" & ")
-                            showToast("Backyard Gate locked! Needs: $missing")
                         }
                     }
                 }
@@ -712,7 +639,6 @@ class HouseEngine(
         yawDeg = spot.hideLookYawDeg
         pitchDeg = 0f
         audioEngine.playHideToggle()
-        showToast("Hiding (${spot.label.removePrefix("Hide ")}). Stay quiet!")
     }
 
     fun exitHiding() {
@@ -733,7 +659,6 @@ class HouseEngine(
         prop.isKnockedOver = true
         audioEngine.playNoiseClatter()
         emitNoise(prop.pos, radius = 14.0f, intensity = 0.98f, label = prop.label)
-        showToast("CRASH! Knocked over ${prop.label}!")
     }
 
     fun step(
@@ -823,10 +748,6 @@ class HouseEngine(
             elapsedTimeSec += dt
             taserCooldownSec = (taserCooldownSec - dt).coerceAtLeast(0f)
             stunFlashAlpha = (stunFlashAlpha - dt * 1.9f).coerceAtLeast(0f)
-            if (toastTimer > 0f) {
-                toastTimer -= dt
-                if (toastTimer <= 0f) toastMessage = null
-            }
             noiseLevel = (noiseLevel - dt * 0.40f).coerceAtLeast(0f)
 
             if (isWakingUp) {
@@ -856,6 +777,9 @@ class HouseEngine(
                 }
                 eyeHeight += (targetEye - eyeHeight) * (dt * 10f).coerceAtMost(1f)
                 cameraRollDeg += (0f - cameraRollDeg) * (dt * 8f).coerceAtMost(1f)
+                if (playerMode == PlayerMode.HIDING) {
+                    pitchDeg = 0f
+                }
             }
 
             if (playerMode != PlayerMode.HIDING && (!isWakingUp || wakeTimer >= 0.95f)) {
@@ -863,7 +787,6 @@ class HouseEngine(
                     trappedTimer = (trappedTimer - dt).coerceAtLeast(0f)
                     if (trappedTimer <= 0f) {
                         audioEngine.playUnlock()
-                        showToast("Freed yourself from the bear trap!")
                     }
                 } else {
                     // Adrenaline sprint when Haseeb is chasing so player can run faster & hide!
@@ -901,7 +824,11 @@ class HouseEngine(
                             if (stepDistanceAcc >= stepThreshold) {
                                 stepDistanceAcc = 0f
                                 val crouching = playerMode == PlayerMode.CROUCHING
-                                audioEngine.playFootstep(crouching = crouching, sprinting = isChasedByHaseeb)
+                                audioEngine.playFootstep(
+                                    crouching = crouching,
+                                    sprinting = isChasedByHaseeb,
+                                    surface = HouseLayoutBuilder.getFootstepSurface(playerPos)
+                                )
                                 if (!crouching) {
                                     emitNoise(playerPos, radius = 4.2f, intensity = 0.26f, label = "Movement")
                                 }
@@ -976,7 +903,6 @@ class HouseEngine(
                     eyeHeight = 0.42f
                     activeHideSpot = null
                     playerMode = PlayerMode.STANDING
-                    showToast("HASEEB SAW YOU HIDE — KNOCKED YOU UNCONSCIOUS!")
                 } else {
                     wasPulledFromHiding = false
                     val hPos = haseebController.snapshot.position
@@ -986,7 +912,6 @@ class HouseEngine(
                         val push = (1.05f - dist)
                         moveWithCollision((sep.x / dist) * push, (sep.z / dist) * push)
                     }
-                    showToast("HASEEB KNOCKED YOU UNCONSCIOUS!")
                 }
                 trappedTimer = 0f
                 isWakingUp = false
@@ -1027,7 +952,6 @@ class HouseEngine(
         pitchDeg = -4f
         cameraRollDeg = 0f
         knockoutFlashAlpha = 0f
-        toastMessage = null
         balconyCutsceneCaption = "DAY 5 OVER — HASEEB DRAGS YOU TO THE BALCONY..."
         world.doors.find { it.id == "door_balcony" }?.let {
             it.isOpen = true
@@ -1175,7 +1099,6 @@ class HouseEngine(
                     trappedTimer = maxTrapTimer
                     audioEngine.playBearTrapSnap()
                     emitNoise(trap.pos, radius = 15.5f, intensity = 0.99f, label = "Bear Trap")
-                    showToast("BEAR TRAP! Tap Hand repeatedly to pry free!")
                     continue
                 }
                 // Check Haseeb step-in (honoring brief setterGraceSec right after he places one)
@@ -1193,7 +1116,6 @@ class HouseEngine(
                     trap.rearmCooldown = 18.0f
                     audioEngine.playBearTrapSnap()
                     haseebController.applyStun(3.6f, "Bear Trap")
-                    showToast("Haseeb stepped in a Bear Trap! Stunned for 3.6s!")
                 }
             } else {
                 val canRearmCountDown = trap.trappedTarget != BearTrapTarget.PLAYER || trappedTimer <= 0f
@@ -1209,6 +1131,42 @@ class HouseEngine(
         }
     }
 
+    private fun solveProjectileSupportY(x: Float, z: Float, curY: Float): Float {
+        var bestY = -10f
+        for (ramp in world.stairRamps) {
+            if (ramp.containsXZ(x, z)) {
+                val rampY = ramp.heightAtZ(z)
+                if (rampY <= curY + 0.25f && rampY > bestY) {
+                    bestY = rampY
+                }
+            }
+        }
+        for (floor in world.floorSupports) {
+            if (floor.containsXZ(x, z) && floor.surfaceY <= curY + 0.25f && floor.surfaceY > bestY) {
+                bestY = floor.surfaceY
+            }
+        }
+        for (box in world.wallAndPropColliders) {
+            val h = box.maxY - box.minY
+            if (h in 0.16f..1.38f &&
+                x in (box.minX - 0.06f)..(box.maxX + 0.06f) &&
+                z in (box.minZ - 0.06f)..(box.maxZ + 0.06f) &&
+                box.maxY <= curY + 0.14f &&
+                box.maxY > bestY
+            ) {
+                bestY = box.maxY
+            }
+        }
+        if (bestY < -9f) {
+            for (floor in world.floorSupports) {
+                if (floor.containsXZ(x, z) && floor.surfaceY > bestY) {
+                    bestY = floor.surfaceY
+                }
+            }
+        }
+        return if (bestY < -9f) 0f else bestY
+    }
+
     private fun stepThrownItems(dt: Float) {
         if (thrownItems.isEmpty()) return
         val iter = thrownItems.iterator()
@@ -1216,78 +1174,108 @@ class HouseEngine(
             val item = iter.next()
             item.ageSec += dt
             item.spinDeg = (item.spinDeg + dt * 520f) % 360f
-            item.vel = Vec3(item.vel.x, item.vel.y - 14.5f * dt, item.vel.z)
 
-            val nx = item.pos.x + item.vel.x * dt
-            val ny = item.pos.y + item.vel.y * dt
-            val nz = item.pos.z + item.vel.z * dt
+            var settled = false
+            val subDt = dt * 0.5f
+            for (sub in 0 until 2) {
+                var vx = item.vel.x
+                var vy = item.vel.y - 14.5f * subDt
+                var vz = item.vel.z
 
-            // Bounce off walls/props/closed doors cleanly
-            var vx = item.vel.x
-            var vz = item.vel.z
-            var nextX = nx
-            var nextZ = nz
-            val hitX = collidesAt(nx, item.pos.z, 0.14f, item.pos.y - 0.1f, item.pos.y + 0.14f)
-            if (hitX) {
-                nextX = item.pos.x
-                vx = -vx * 0.40f
-            }
-            val hitZ = collidesAt(nextX, nz, 0.14f, item.pos.y - 0.1f, item.pos.y + 0.14f)
-            if (hitZ) {
-                nextZ = item.pos.z
-                vz = -vz * 0.40f
-            }
-            if ((hitX || hitZ) && !item.bounced) {
-                item.bounced = true
-                audioEngine.playDropItem()
-                emitNoise(Vec3(nextX, item.pos.y, nextZ), radius = 8.0f, intensity = 0.68f, label = "Ricochet")
-            }
-            item.vel = Vec3(vx, item.vel.y, vz)
+                var nextX = item.pos.x + vx * subDt
+                var nextY = item.pos.y + vy * subDt
+                var nextZ = item.pos.z + vz * subDt
 
-            // Knock over upright NoiseProps hit mid-flight!
-            for (prop in world.noiseProps) {
-                if (!prop.isKnockedOver &&
-                    abs(ny - (prop.pos.y + prop.height * 0.5f)) < 0.52f &&
-                    Vec3(nextX, prop.pos.y, nextZ).horizontalDistTo(prop.pos) < 0.48f
-                ) {
-                    knockOverProp(prop)
+                // Deflect cleanly off ceilings (1st floor ceiling at ~2.86m, 2nd floor ceiling at ~5.86m)
+                val ceilLimit = when {
+                    item.pos.y < -0.15f -> -0.22f
+                    item.pos.y < 2.86f -> 2.80f
+                    else -> 5.80f
                 }
-            }
+                if (vy > 0f && nextY > ceilLimit) {
+                    nextY = ceilLimit
+                    vy = -vy * 0.35f
+                }
 
-            val floorY = solveFloorY(nextX, nextZ, item.pos.y)
-            val landed = ny <= floorY + 0.09f || item.ageSec > 3.2f
-            if (landed) {
-                val landPos = Vec3(nextX, maxOf(floorY + 0.08f, ny), nextZ)
-                val breaks = item.type.isDecorProp &&
-                    item.type.breakChanceOnThrow > 0f &&
-                    propRng.nextFloat() < item.type.breakChanceOnThrow
-                if (breaks) {
-                    audioEngine.playCeramicShatter()
-                    emitNoise(landPos, radius = 16.5f, intensity = 1.0f, label = "Shattered ${item.type.displayName}")
-                    showToast("CRASH! ${item.type.displayName} shattered — Haseeb heard that!")
-                } else {
-                    world.items.add(
-                        WorldItem(
-                            id = item.id,
-                            type = item.type,
-                            position = landPos,
-                            isCollected = false,
-                            containerId = null,
-                            chargesRemaining = item.chargesRemaining
-                        )
-                    )
-                    if (item.type.isDecorProp) {
-                        audioEngine.playNoiseClatter()
-                        emitNoise(landPos, radius = 14.5f, intensity = 0.96f, label = "Thrown ${item.type.displayName}")
-                        showToast("${item.type.displayName} crashed loudly!")
-                    } else {
-                        audioEngine.playDropItem()
-                        emitNoise(landPos, radius = 13.0f, intensity = 0.92f, label = "Thrown ${item.type.displayName}")
+                // Bounce off walls/props/closed doors cleanly
+                val hitX = collidesAt(nextX, item.pos.z, 0.11f, item.pos.y - 0.06f, item.pos.y + 0.10f)
+                if (hitX) {
+                    nextX = item.pos.x
+                    vx = -vx * 0.42f
+                }
+                val hitZ = collidesAt(nextX, nextZ, 0.11f, item.pos.y - 0.06f, item.pos.y + 0.10f)
+                if (hitZ) {
+                    nextZ = item.pos.z
+                    vz = -vz * 0.42f
+                }
+                if ((hitX || hitZ) && !item.bounced) {
+                    item.bounced = true
+                    audioEngine.playDropItem()
+                    emitNoise(Vec3(nextX, item.pos.y, nextZ), radius = 8.0f, intensity = 0.68f, label = "Ricochet")
+                }
+
+                // Knock over upright NoiseProps hit mid-flight
+                for (prop in world.noiseProps) {
+                    if (!prop.isKnockedOver &&
+                        abs(nextY - (prop.pos.y + prop.height * 0.5f)) < 0.52f &&
+                        Vec3(nextX, prop.pos.y, nextZ).horizontalDistTo(prop.pos) < 0.48f
+                    ) {
+                        knockOverProp(prop)
                     }
                 }
+
+                val supportY = solveProjectileSupportY(nextX, nextZ, item.pos.y)
+                val hitGround = (nextY <= supportY + 0.06f && vy <= 0f) || item.ageSec > 3.2f
+                if (hitGround) {
+                    val timedOut = item.ageSec > 3.2f
+                    if (!timedOut && !item.bounced && !item.type.isDecorProp && abs(vy) > 3.4f && item.ageSec < 2.4f) {
+                        item.bounced = true
+                        nextY = supportY + 0.07f
+                        vx *= 0.52f
+                        vy = (-vy * 0.28f).coerceAtMost(3.2f)
+                        vz *= 0.52f
+                        item.pos = Vec3(nextX, nextY, nextZ)
+                        item.vel = Vec3(vx, vy, vz)
+                        audioEngine.playDropItem()
+                        emitNoise(item.pos, radius = 9.0f, intensity = 0.72f, label = "Thrown ${item.type.displayName}")
+                        continue
+                    }
+
+                    val landPos = Vec3(nextX, supportY + 0.06f, nextZ)
+                    val breaks = item.type.isDecorProp &&
+                        item.type.breakChanceOnThrow > 0f &&
+                        propRng.nextFloat() < item.type.breakChanceOnThrow
+                    if (breaks) {
+                        audioEngine.playCeramicShatter()
+                        emitNoise(landPos, radius = 16.5f, intensity = 1.0f, label = "Shattered ${item.type.displayName}")
+                    } else {
+                        world.items.add(
+                            WorldItem(
+                                id = item.id,
+                                type = item.type,
+                                position = landPos,
+                                isCollected = false,
+                                containerId = null,
+                                chargesRemaining = item.chargesRemaining
+                            )
+                        )
+                        if (item.type.isDecorProp) {
+                            audioEngine.playNoiseClatter()
+                            emitNoise(landPos, radius = 14.5f, intensity = 0.96f, label = "Thrown ${item.type.displayName}")
+                        } else {
+                            audioEngine.playDropItem()
+                            emitNoise(landPos, radius = 13.0f, intensity = 0.92f, label = "Thrown ${item.type.displayName}")
+                        }
+                    }
+                    settled = true
+                    break
+                } else {
+                    item.pos = Vec3(nextX, nextY, nextZ)
+                    item.vel = Vec3(vx, vy, vz)
+                }
+            }
+            if (settled) {
                 iter.remove()
-            } else {
-                item.pos = Vec3(nextX, ny, nextZ)
             }
         }
     }
@@ -1370,11 +1358,6 @@ class HouseEngine(
         }
         if (world.well.isCranked && world.well.crankProgress < 1f) {
             world.well.crankProgress = (world.well.crankProgress + dt / 1.35f).coerceAtMost(1f)
-        }
-        for (item in world.items) {
-            if (!item.isCollected) {
-                item.bobPhase = (item.bobPhase + dt * 3.0f) % (2f * PI.toFloat())
-            }
         }
     }
 
@@ -1753,7 +1736,6 @@ class HouseEngine(
                 aiState = snap.haseebState,
                 stunRemainingSec = snap.haseebStunRemainingSec
             )
-            showToast("Resumed Day $currentDay (${difficulty.label})")
             updateRaycastTarget()
         }
     }
@@ -1769,11 +1751,6 @@ class HouseEngine(
                 sourceLabel = label
             )
         )
-    }
-
-    private fun showToast(msg: String) {
-        toastMessage = msg
-        toastTimer = 3.2f
     }
 }
 

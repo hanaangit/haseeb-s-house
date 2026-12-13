@@ -9,6 +9,7 @@ import com.example.game.model.NoiseEvent
 import com.example.game.model.Vec3
 import com.example.game.model.WaypointNode
 import com.example.game.world.FloorSupport
+import com.example.game.world.HouseLayoutBuilder
 import com.example.game.world.StairRamp
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -970,7 +971,11 @@ class HaseebAiController(
             if (haseebStepAcc >= 0.78f) {
                 haseebStepAcc = 0f
                 val stepDist = dist3dWeighted(posX, posY, posZ, px, py, pz)
-                audioEngine.playHaseebFootstep(stepDist, chasing = state == HaseebAiState.CHASING)
+                audioEngine.playHaseebFootstep(
+                    stepDist,
+                    chasing = state == HaseebAiState.CHASING,
+                    surface = HouseLayoutBuilder.getFootstepSurface(Vec3(posX, posY, posZ))
+                )
             }
         }
 

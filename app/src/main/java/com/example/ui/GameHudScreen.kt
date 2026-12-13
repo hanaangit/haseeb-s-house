@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -13,6 +14,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -26,7 +28,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,9 +35,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DoorFront
 import androidx.compose.material.icons.filled.FlashlightOff
 import androidx.compose.material.icons.filled.FlashlightOn
 import androidx.compose.material.icons.filled.GraphicEq
@@ -45,20 +43,9 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NorthEast
 import androidx.compose.material.icons.filled.PanTool
 import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.RadioButtonUnchecked
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.South
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -95,6 +82,7 @@ import com.example.game.model.PlayerMode
 import com.example.game.model.TargetFps
 import com.example.game.render.HouseGLSurfaceView
 import com.example.game.world.HouseEngine
+import com.example.ui.theme.AgedParchment
 import com.example.ui.theme.AmberGlow
 import com.example.ui.theme.AmberLantern
 import com.example.ui.theme.AshGray
@@ -104,7 +92,12 @@ import com.example.ui.theme.EscapeEmerald
 import com.example.ui.theme.ManorCharcoal
 import com.example.ui.theme.ManorSurface
 import com.example.ui.theme.ManorVoid
+import com.example.ui.theme.OxidizedIronBorder
+import com.example.ui.theme.PatinaGreenDark
+import com.example.ui.theme.RivetBronze
+import com.example.ui.theme.RustedSteelTrack
 import com.example.ui.theme.WarningCrimson
+import com.example.ui.theme.WaxSealCrimson
 import kotlin.math.ceil
 import kotlin.math.hypot
 import kotlin.math.roundToInt
@@ -114,12 +107,12 @@ fun GameHudScreen(
     uiState: HudUiState,
     engine: HouseEngine,
     onRenderFrame: (Float) -> Unit,
+    onFirstFrameRendered: () -> Unit = {},
     onMoveInput: (Float, Float) -> Unit,
     onLookDelta: (Float, Float) -> Unit,
     onInteract: () -> Unit,
     onToggleCrouch: () -> Unit,
     onToggleFlashlight: () -> Unit,
-    onDropItem: () -> Unit,
     onThrowItem: () -> Unit = {},
     onUseTool: () -> Unit = {},
     onToggleChecklist: () -> Unit,
@@ -147,7 +140,7 @@ fun GameHudScreen(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val glView = remember {
-        HouseGLSurfaceView(context, engine, onRenderFrame)
+        HouseGLSurfaceView(context, engine, onRenderFrame, onFirstFrameRendered)
     }
 
     LaunchedEffect(uiState.targetFps, glView) {
@@ -175,14 +168,14 @@ fun GameHudScreen(
             modifier = Modifier.fillMaxSize()
         )
 
-        // 2. Subtle red chase pulse vignette & Knockout Collapse flash
+        // 2. Chase vignette & flashes
         if (uiState.isChasedByHaseeb && uiState.screenState == GameScreenState.PLAYING) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
                         Brush.radialGradient(
-                            colors = listOf(Color.Transparent, WarningCrimson.copy(alpha = 0.11f))
+                            colors = listOf(Color.Transparent, WarningCrimson.copy(alpha = 0.13f))
                         )
                     )
             )
@@ -202,7 +195,7 @@ fun GameHudScreen(
             )
         }
 
-        // 2b. Wake-Up / Spawn Eyelid Blink Overlay
+        // 2b. Wake-Up Eyelid Blink Overlay
         if (uiState.isWakingUp || uiState.wakeEyelidOpen < 0.99f) {
             WakeUpEyelidOverlay(
                 openFraction = uiState.wakeEyelidOpen,
@@ -211,7 +204,7 @@ fun GameHudScreen(
             )
         }
 
-        // 3. Hiding vignette
+        // 3. Hiding keyhole/slat shadow vignette (zero hint badge)
         if (uiState.playerMode == PlayerMode.HIDING && uiState.screenState == GameScreenState.PLAYING) {
             HidingVignetteOverlay()
         }
@@ -268,7 +261,7 @@ fun GameHudScreen(
             )
         }
 
-        // 6. Top HUD Bar
+        // 6. Top Rusted Iron HUD Bar
         if (uiState.screenState == GameScreenState.PLAYING) {
             TopHudBar(
                 uiState = uiState,
@@ -282,39 +275,7 @@ fun GameHudScreen(
             )
         }
 
-        // 7. Contextual Item / Lock Toast Banner (Haseeb status banners intentionally omitted for pure horror tension)
-        if (uiState.screenState == GameScreenState.PLAYING) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .padding(top = 60.dp, start = 24.dp, end = 24.dp)
-            ) {
-                AnimatedVisibility(
-                    visible = uiState.toastMessage != null,
-                    enter = fadeIn(),
-                    exit = fadeOut()
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = ManorCharcoal.copy(alpha = 0.88f),
-                        modifier = Modifier.border(1.dp, AmberLantern.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
-                    ) {
-                        Text(
-                            text = uiState.toastMessage.orEmpty(),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
-                            color = BoneParchment,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
-                        )
-                    }
-                }
-            }
-        }
-
-        // 8. Escape Checklist Popover
+        // 7. Escape Checklist Parchment Popover
         AnimatedVisibility(
             visible = uiState.showEscapeChecklist && uiState.screenState == GameScreenState.PLAYING,
             enter = fadeIn(),
@@ -327,17 +288,16 @@ fun GameHudScreen(
             EscapeChecklistCard(uiState = uiState, onClose = onToggleChecklist)
         }
 
-        // 9. Bottom Controls + Bear Trap Escape Bar
+        // 8. Bottom Controls + Bear Trap Escape Bar
         if (uiState.screenState == GameScreenState.PLAYING) {
             if (uiState.isTrappedInBearTrap) {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = BloodRust.copy(alpha = 0.92f),
+                RustedIronPanel(
+                    borderColor = WarningCrimson,
+                    showRivets = false,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
                         .padding(bottom = 26.dp)
-                        .border(1.5.dp, WarningCrimson, RoundedCornerShape(14.dp))
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -345,36 +305,45 @@ fun GameHudScreen(
                         modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
                     ) {
                         Text(
-                            text = "TRAPPED IN BEAR TRAP — TAP HAND TO PRY FREE!",
+                            text = "BEAR TRAP — PRY JAWS OPEN",
                             style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
                             color = BoneParchment
                         )
-                        LinearProgressIndicator(
-                            progress = { uiState.bearTrapEscapeProgress.coerceIn(0f, 1f) },
-                            color = AmberGlow,
-                            trackColor = ManorVoid,
+                        Box(
                             modifier = Modifier
-                                .width(240.dp)
-                                .height(7.dp)
-                                .clip(RoundedCornerShape(4.dp))
-                        )
+                                .width(230.dp)
+                                .height(8.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(RustedSteelTrack)
+                                .border(1.dp, OxidizedIronBorder, RoundedCornerShape(3.dp))
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .fillMaxWidth(uiState.bearTrapEscapeProgress.coerceIn(0.03f, 1f))
+                                    .background(AmberLantern)
+                            )
+                        }
                     }
                 }
             }
 
             if (uiState.playerMode == PlayerMode.HIDING) {
-                Button(
+                ForgedActionButton(
                     onClick = onInteract,
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = BloodRust, contentColor = BoneParchment),
+                    containerColor = WaxSealCrimson,
+                    borderColor = RivetBronze,
+                    contentColor = BoneParchment,
+                    minHeight = 50.dp,
+                    contentPadding = PaddingValues(horizontal = 24.dp, vertical = 10.dp),
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
                         .padding(bottom = 22.dp)
-                        .height(52.dp)
+                        .width(168.dp)
                         .testTag("get_out_button")
                 ) {
-                    Text("GET OUT", style = MaterialTheme.typography.labelLarge, letterSpacing = 1.2.sp)
+                    Text("GET OUT", style = MaterialTheme.typography.labelLarge, letterSpacing = 1.4.sp)
                 }
             } else {
                 BottomRightControls(
@@ -382,7 +351,6 @@ fun GameHudScreen(
                     onInteract = onInteract,
                     onToggleCrouch = onToggleCrouch,
                     onToggleFlashlight = onToggleFlashlight,
-                    onDropItem = onDropItem,
                     onThrowItem = onThrowItem,
                     onUseTool = onUseTool,
                     modifier = Modifier
@@ -393,33 +361,29 @@ fun GameHudScreen(
             }
         }
 
-        // 10. Caught & Knocked Unconscious Collapse Banner
+        // 9. Caught Collapse Banner
         if (uiState.screenState == GameScreenState.CAUGHT_COLLAPSE) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier.fillMaxSize()
             ) {
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = ManorVoid.copy(alpha = 0.78f),
-                    modifier = Modifier.border(1.5.dp, WarningCrimson, RoundedCornerShape(14.dp))
-                ) {
+                RustedIronPanel(borderColor = WarningCrimson, showRivets = true) {
                     val caughtMsg = when {
-                        uiState.currentDay >= uiState.maxDays -> "DAY 5 OVER — HASEEB GRABS YOU..."
-                        uiState.wasPulledFromHiding -> "HASEEB PULLED YOU OUT & KNOCKED UNCONSCIOUS — DAY ${uiState.currentDay + 1} NEXT"
-                        else -> "HASEEB KNOCKED YOU UNCONSCIOUS — DAY ${uiState.currentDay + 1} NEXT"
+                        uiState.currentDay >= uiState.maxDays -> "DAY 5 OVER..."
+                        uiState.wasPulledFromHiding -> "FOUND IN HIDING — DAY ${uiState.currentDay + 1}"
+                        else -> "KNOCKED UNCONSCIOUS — DAY ${uiState.currentDay + 1}"
                     }
                     Text(
                         text = caughtMsg,
                         style = MaterialTheme.typography.headlineMedium,
                         color = WarningCrimson,
-                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp)
+                        modifier = Modifier.padding(horizontal = 26.dp, vertical = 16.dp)
                     )
                 }
             }
         }
 
-        // 10b. Day 5 Balcony Throw Cutscene Letterbox & Caption
+        // 10. Day 5 Balcony Throw Cutscene Letterbox & Caption
         if (uiState.screenState == GameScreenState.DAY5_BALCONY_CUTSCENE) {
             Box(modifier = Modifier.fillMaxSize()) {
                 Box(
@@ -436,26 +400,25 @@ fun GameHudScreen(
                         .align(Alignment.BottomCenter)
                         .background(Color.Black.copy(alpha = 0.92f))
                 )
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = ManorVoid.copy(alpha = 0.85f),
+                RustedIronPanel(
+                    borderColor = WarningCrimson.copy(alpha = 0.85f),
+                    showRivets = false,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(bottom = 12.dp, start = 24.dp, end = 24.dp)
-                        .border(1.dp, WarningCrimson.copy(alpha = 0.8f), RoundedCornerShape(12.dp))
+                        .padding(bottom = 10.dp, start = 24.dp, end = 24.dp)
                 ) {
                     Text(
                         text = uiState.balconyCutsceneCaption ?: "HASEEB THROWS YOU FROM THE BALCONY!",
                         style = MaterialTheme.typography.titleMedium,
                         color = BoneParchment,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp)
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 7.dp)
                     )
                 }
             }
         }
 
-        // 11. Pause Overlay
+        // 11. Pause / Game Over / Escaped Overlays
         if (uiState.screenState == GameScreenState.PAUSED) {
             PauseOverlay(
                 uiState = uiState,
@@ -466,7 +429,6 @@ fun GameHudScreen(
             )
         }
 
-        // 12. Game Over Overlay
         if (uiState.screenState == GameScreenState.GAME_OVER) {
             GameOverOverlay(
                 uiState = uiState,
@@ -475,7 +437,6 @@ fun GameHudScreen(
             )
         }
 
-        // 13. Escaped Victory Overlay
         if (uiState.screenState == GameScreenState.ESCAPED) {
             EscapedVictoryOverlay(
                 uiState = uiState,
@@ -541,23 +502,6 @@ private fun VirtualJoystickZone(
             }
         }
     ) {
-        if (isSprinting) {
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = BloodRust.copy(alpha = 0.85f),
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(start = 26.dp, bottom = 136.dp)
-            ) {
-                Text(
-                    text = "ADRENALINE SPRINT",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = BoneParchment,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                )
-            }
-        }
-
         if (center == null) {
             Box(
                 contentAlignment = Alignment.Center,
@@ -567,16 +511,16 @@ private fun VirtualJoystickZone(
                     .size(102.dp)
                     .border(
                         1.5.dp,
-                        if (isSprinting) WarningCrimson.copy(alpha = 0.65f) else BoneParchment.copy(alpha = 0.25f),
+                        if (isSprinting) WarningCrimson.copy(alpha = 0.72f) else RivetBronze.copy(alpha = 0.36f),
                         CircleShape
                     )
-                    .background(ManorVoid.copy(alpha = 0.25f), CircleShape)
+                    .background(ManorVoid.copy(alpha = 0.32f), CircleShape)
             ) {
                 Box(
                     modifier = Modifier
                         .size(38.dp)
                         .background(
-                            if (isSprinting) WarningCrimson.copy(alpha = 0.55f) else BoneParchment.copy(alpha = 0.30f),
+                            if (isSprinting) WarningCrimson.copy(alpha = 0.58f) else BoneParchment.copy(alpha = 0.28f),
                             CircleShape
                         )
                 )
@@ -588,8 +532,8 @@ private fun VirtualJoystickZone(
                 modifier = Modifier
                     .offset { IntOffset(c.x.roundToInt() - outerPx, c.y.roundToInt() - outerPx) }
                     .size(104.dp)
-                    .border(2.dp, if (isSprinting) WarningCrimson else AmberLantern.copy(alpha = 0.6f), CircleShape)
-                    .background(ManorCharcoal.copy(alpha = 0.38f), CircleShape)
+                    .border(2.dp, if (isSprinting) WarningCrimson else RivetBronze.copy(alpha = 0.75f), CircleShape)
+                    .background(ManorCharcoal.copy(alpha = 0.44f), CircleShape)
             )
             val knobSizePx = with(density) { 21.dp.toPx() }.roundToInt()
             Box(
@@ -619,27 +563,26 @@ private fun CrosshairOverlay(
     ) {
         Box(
             modifier = Modifier
-                .size(if (canInteract) 12.dp else 7.dp)
+                .size(if (canInteract) 11.dp else 6.dp)
                 .clip(CircleShape)
-                .background(if (canInteract) AmberGlow else BoneParchment.copy(alpha = 0.72f))
-                .border(1.5.dp, ManorVoid.copy(alpha = 0.75f), CircleShape)
+                .background(if (canInteract) AmberGlow else BoneParchment.copy(alpha = 0.74f))
+                .border(1.5.dp, ManorVoid.copy(alpha = 0.80f), CircleShape)
         )
         if (prompt != null) {
             Spacer(modifier = Modifier.height(10.dp))
             Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = ManorVoid.copy(alpha = 0.84f),
-                modifier = Modifier.border(
+                shape = RoundedCornerShape(3.dp),
+                color = ManorCharcoal.copy(alpha = 0.90f),
+                border = BorderStroke(
                     1.dp,
-                    if (canInteract) AmberLantern.copy(alpha = 0.65f) else AshGray.copy(alpha = 0.35f),
-                    RoundedCornerShape(8.dp)
+                    if (canInteract) RivetBronze else OxidizedIronBorder.copy(alpha = 0.65f)
                 )
             ) {
                 Text(
                     text = prompt,
-                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
+                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.5.sp),
                     color = if (canInteract) AmberGlow else BoneParchment,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 4.dp)
                 )
             }
         }
@@ -663,9 +606,9 @@ private fun TopHudBar(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = ManorCharcoal.copy(alpha = 0.78f),
-            modifier = Modifier.border(1.dp, BoneParchment.copy(alpha = 0.14f), RoundedCornerShape(10.dp))
+            shape = RoundedCornerShape(4.dp),
+            color = ManorCharcoal.copy(alpha = 0.86f),
+            border = BorderStroke(1.dp, OxidizedIronBorder)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -674,24 +617,24 @@ private fun TopHudBar(
             ) {
                 if (!uiState.difficulty.haseebPresent) {
                     Text(
-                        text = "PRACTICE • HASEEB AWAY",
+                        text = "PRACTICE",
                         style = MaterialTheme.typography.labelSmall,
                         color = EscapeEmerald,
                         fontWeight = FontWeight.Bold
                     )
                 } else {
                     Text(
-                        text = "DAY ${uiState.currentDay}/${uiState.maxDays} • ${uiState.difficulty.label.uppercase()}",
+                        text = "DAY ${uiState.currentDay}/${uiState.maxDays}",
                         style = MaterialTheme.typography.labelSmall,
                         color = WarningCrimson,
                         fontWeight = FontWeight.Bold
                     )
                 }
-                Text(text = timeText, style = MaterialTheme.typography.labelSmall, color = BoneParchment)
+                Text(text = timeText, style = MaterialTheme.typography.labelSmall, color = AmberGlow)
                 Text(
                     text = "${uiState.currentRoomName} • ${uiState.currentFloorName}",
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 11.sp),
-                    color = AshGray
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                    color = AgedParchment
                 )
             }
         }
@@ -701,13 +644,13 @@ private fun TopHudBar(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = ManorCharcoal.copy(alpha = 0.78f),
-                modifier = Modifier.border(1.dp, BoneParchment.copy(alpha = 0.12f), RoundedCornerShape(10.dp))
+                shape = RoundedCornerShape(4.dp),
+                color = ManorCharcoal.copy(alpha = 0.86f),
+                border = BorderStroke(1.dp, OxidizedIronBorder)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 8.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.GraphicEq,
@@ -720,8 +663,8 @@ private fun TopHudBar(
                         modifier = Modifier
                             .width(36.dp)
                             .height(6.dp)
-                            .clip(RoundedCornerShape(3.dp))
-                            .background(ManorSurface)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(RustedSteelTrack)
                     ) {
                         Box(
                             modifier = Modifier
@@ -735,14 +678,13 @@ private fun TopHudBar(
 
             val anyRouteReady = uiState.frontLocks.allUnlocked || uiState.backyardLocks.allUnlocked
             Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = ManorCharcoal.copy(alpha = 0.82f),
+                shape = RoundedCornerShape(4.dp),
+                color = ManorCharcoal.copy(alpha = 0.88f),
+                border = BorderStroke(
+                    1.dp,
+                    if (anyRouteReady) EscapeEmerald else RivetBronze
+                ),
                 modifier = Modifier
-                    .border(
-                        1.dp,
-                        if (anyRouteReady) EscapeEmerald else AmberLantern.copy(alpha = 0.4f),
-                        RoundedCornerShape(10.dp)
-                    )
                     .clickable(onClick = onToggleChecklist)
                     .testTag("escape_checklist_button")
             ) {
@@ -756,7 +698,7 @@ private fun TopHudBar(
                         tint = if (anyRouteReady) EscapeEmerald else AmberGlow,
                         modifier = Modifier.size(15.dp)
                     )
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(5.dp))
                     Text(
                         text = "F:${uiState.frontLocks.unlockedCount}/4 • G:${uiState.backyardLocks.unlockedCount}/2",
                         style = MaterialTheme.typography.labelSmall,
@@ -767,10 +709,9 @@ private fun TopHudBar(
 
             Surface(
                 shape = CircleShape,
-                color = ManorCharcoal.copy(alpha = 0.82f),
-                modifier = Modifier
-                    .size(48.dp)
-                    .border(1.dp, BoneParchment.copy(alpha = 0.16f), CircleShape)
+                color = ManorCharcoal.copy(alpha = 0.88f),
+                border = BorderStroke(1.2.dp, OxidizedIronBorder),
+                modifier = Modifier.size(48.dp)
             ) {
                 IconButton(onClick = onPause, modifier = Modifier.testTag("pause_button")) {
                     Icon(Icons.Default.Pause, contentDescription = "Pause game", tint = BoneParchment)
@@ -786,7 +727,6 @@ private fun BottomRightControls(
     onInteract: () -> Unit,
     onToggleCrouch: () -> Unit,
     onToggleFlashlight: () -> Unit,
-    onDropItem: () -> Unit,
     onThrowItem: () -> Unit,
     onUseTool: () -> Unit,
     modifier: Modifier = Modifier
@@ -799,41 +739,52 @@ private fun BottomRightControls(
     ) {
         if (held != null) {
             val statusText = when (held) {
-                ItemType.PEPPER_SPRAY -> "${held.displayName} (${uiState.heldItemCharges} left)"
+                ItemType.PEPPER_SPRAY -> "${held.displayName} (${uiState.heldItemCharges})"
                 ItemType.SHOCK_TASER -> if (uiState.taserCooldownSec > 0.05f) {
                     "${held.displayName} (${ceil(uiState.taserCooldownSec).toInt()}s)"
                 } else {
-                    "${held.displayName} (Ready)"
+                    "${held.displayName}"
                 }
                 else -> held.displayName
             }
             Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = ManorCharcoal.copy(alpha = 0.88f),
-                modifier = Modifier.border(1.dp, AmberLantern.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+                shape = RoundedCornerShape(4.dp),
+                color = ManorCharcoal.copy(alpha = 0.90f),
+                border = BorderStroke(1.2.dp, RivetBronze)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 2.dp, bottom = 2.dp)
+                    modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 4.dp, bottom = 4.dp)
                 ) {
-                    Icon(Icons.Default.Inventory2, contentDescription = null, tint = AmberGlow, modifier = Modifier.size(17.dp))
+                    Icon(Icons.Default.Inventory2, contentDescription = null, tint = AmberGlow, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(
                         text = statusText,
-                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
+                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 13.5.sp),
                         color = BoneParchment
                     )
-                    IconButton(
+                    Spacer(Modifier.width(8.dp))
+                    Surface(
                         onClick = onThrowItem,
-                        modifier = Modifier.size(48.dp).testTag("throw_button")
+                        shape = RoundedCornerShape(3.dp),
+                        color = WaxSealCrimson,
+                        border = BorderStroke(1.dp, RivetBronze),
+                        modifier = Modifier
+                            .height(42.dp)
+                            .testTag("throw_button")
                     ) {
-                        Icon(Icons.Default.NorthEast, contentDescription = "Throw held item", tint = AmberGlow, modifier = Modifier.size(18.dp))
-                    }
-                    IconButton(
-                        onClick = onDropItem,
-                        modifier = Modifier.size(48.dp).testTag("drop_item_button")
-                    ) {
-                        Icon(Icons.Default.South, contentDescription = "Drop item", tint = WarningCrimson, modifier = Modifier.size(18.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp)
+                        ) {
+                            Icon(Icons.Default.NorthEast, contentDescription = "Throw held item", tint = AmberGlow, modifier = Modifier.size(16.dp))
+                            Text(
+                                text = "THROW",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp, fontWeight = FontWeight.Bold),
+                                color = BoneParchment
+                            )
+                        }
                     }
                 }
             }
@@ -847,20 +798,15 @@ private fun BottomRightControls(
                 val ready = held != ItemType.SHOCK_TASER || uiState.taserCooldownSec <= 0.05f
                 Surface(
                     shape = CircleShape,
-                    color = if (ready) EscapeEmerald.copy(alpha = 0.85f) else ManorCharcoal.copy(alpha = 0.8f),
-                    modifier = Modifier
-                        .size(50.dp)
-                        .border(
-                            1.5.dp,
-                            if (ready) BoneParchment else AshGray.copy(alpha = 0.45f),
-                            CircleShape
-                        )
+                    color = if (ready) PatinaGreenDark else ManorCharcoal.copy(alpha = 0.84f),
+                    border = BorderStroke(1.5.dp, if (ready) EscapeEmerald else OxidizedIronBorder),
+                    modifier = Modifier.size(50.dp)
                 ) {
                     IconButton(onClick = onUseTool, modifier = Modifier.fillMaxSize().testTag("use_tool_button")) {
                         Icon(
                             imageVector = Icons.Default.Bolt,
                             contentDescription = "Use ${held.displayName}",
-                            tint = if (ready) ManorVoid else AshGray
+                            tint = if (ready) AmberGlow else AshGray
                         )
                     }
                 }
@@ -869,10 +815,9 @@ private fun BottomRightControls(
             if (uiState.darkMode) {
                 Surface(
                     shape = CircleShape,
-                    color = if (uiState.isFlashlightOn) AmberLantern.copy(alpha = 0.25f) else ManorCharcoal.copy(alpha = 0.8f),
-                    modifier = Modifier
-                        .size(50.dp)
-                        .border(1.5.dp, if (uiState.isFlashlightOn) AmberGlow else BoneParchment.copy(alpha = 0.22f), CircleShape)
+                    color = if (uiState.isFlashlightOn) ManorSurface else ManorCharcoal.copy(alpha = 0.84f),
+                    border = BorderStroke(1.5.dp, if (uiState.isFlashlightOn) AmberGlow else OxidizedIronBorder),
+                    modifier = Modifier.size(50.dp)
                 ) {
                     IconButton(onClick = onToggleFlashlight, modifier = Modifier.testTag("flashlight_button")) {
                         Icon(
@@ -887,10 +832,9 @@ private fun BottomRightControls(
             val crouching = uiState.playerMode == PlayerMode.CROUCHING
             Surface(
                 shape = CircleShape,
-                color = if (crouching) BloodRust.copy(alpha = 0.72f) else ManorCharcoal.copy(alpha = 0.8f),
-                modifier = Modifier
-                    .size(50.dp)
-                    .border(1.5.dp, if (crouching) BoneParchment else BoneParchment.copy(alpha = 0.22f), CircleShape)
+                color = if (crouching) WaxSealCrimson else ManorCharcoal.copy(alpha = 0.84f),
+                border = BorderStroke(1.5.dp, if (crouching) RivetBronze else OxidizedIronBorder),
+                modifier = Modifier.size(50.dp)
             ) {
                 IconButton(onClick = onToggleCrouch, modifier = Modifier.testTag("crouch_button")) {
                     Icon(
@@ -903,16 +847,15 @@ private fun BottomRightControls(
 
             Surface(
                 shape = CircleShape,
-                color = if (uiState.canInteract) AmberLantern else ManorSurface.copy(alpha = 0.84f),
-                modifier = Modifier
-                    .size(66.dp)
-                    .border(2.dp, if (uiState.canInteract) BoneParchment else BoneParchment.copy(alpha = 0.25f), CircleShape)
+                color = if (uiState.canInteract) BloodRust else ManorSurface.copy(alpha = 0.88f),
+                border = BorderStroke(2.dp, if (uiState.canInteract) AmberGlow else OxidizedIronBorder),
+                modifier = Modifier.size(66.dp)
             ) {
                 IconButton(onClick = onInteract, modifier = Modifier.fillMaxSize().testTag("interact_button")) {
                     Icon(
                         imageVector = Icons.Default.PanTool,
                         contentDescription = "Interact",
-                        tint = if (uiState.canInteract) ManorVoid else BoneParchment.copy(alpha = 0.75f),
+                        tint = if (uiState.canInteract) AmberGlow else BoneParchment.copy(alpha = 0.80f),
                         modifier = Modifier.size(26.dp)
                     )
                 }
@@ -956,7 +899,7 @@ private fun WakeUpEyelidOverlay(
         val captionAlpha = ((1f - openFraction) * 1.4f).coerceIn(0f, 1f)
         if (captionAlpha > 0.08f) {
             Text(
-                text = if (isPractice) "PRACTICE — EXPLORE FREELY" else "DAY $day",
+                text = if (isPractice) "PRACTICE" else "DAY $day",
                 style = MaterialTheme.typography.displayMedium.copy(
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 4.sp
@@ -970,326 +913,22 @@ private fun WakeUpEyelidOverlay(
 
 @Composable
 private fun HidingVignetteOverlay() {
-    Box(modifier = Modifier.fillMaxSize()) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            drawRect(
-                brush = Brush.radialGradient(
-                    colors = listOf(Color.Transparent, ManorVoid.copy(alpha = 0.92f)),
-                    radius = size.maxDimension * 0.55f
-                )
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        drawRect(
+            brush = Brush.radialGradient(
+                colors = listOf(Color.Transparent, ManorVoid.copy(alpha = 0.92f)),
+                radius = size.maxDimension * 0.55f
             )
-            drawRect(
-                color = ManorVoid.copy(alpha = 0.86f),
-                topLeft = Offset.Zero,
-                size = androidx.compose.ui.geometry.Size(size.width, size.height * 0.14f)
-            )
-            drawRect(
-                color = ManorVoid.copy(alpha = 0.86f),
-                topLeft = Offset(0f, size.height * 0.86f),
-                size = androidx.compose.ui.geometry.Size(size.width, size.height * 0.14f)
-            )
-        }
-        Surface(
-            shape = RoundedCornerShape(50),
-            color = ManorCharcoal.copy(alpha = 0.82f),
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(top = 58.dp)
-                .border(1.dp, EscapeEmerald.copy(alpha = 0.6f), RoundedCornerShape(50))
-        ) {
-            Text(
-                text = "HIDDEN — STAY QUIET",
-                style = MaterialTheme.typography.labelSmall,
-                color = EscapeEmerald,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp)
-            )
-        }
-    }
-}
-
-@Composable
-private fun EscapeChecklistCard(
-    uiState: HudUiState,
-    onClose: () -> Unit
-) {
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = ManorCharcoal.copy(alpha = 0.95f),
-        modifier = Modifier
-            .width(282.dp)
-            .border(1.dp, AmberLantern.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
-    ) {
-        Column(
-            modifier = Modifier
-                .padding(14.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(7.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text("FRONT DOOR SEALS (${uiState.frontLocks.unlockedCount}/4)", style = MaterialTheme.typography.titleMedium.copy(fontSize = 13.sp), color = AmberGlow)
-                IconButton(onClick = onClose, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Default.Close, contentDescription = "Close", tint = AshGray, modifier = Modifier.size(18.dp))
-                }
-            }
-            ChecklistRow("Brass Padlock (Padlock Key)", uiState.frontLocks.padlockUnlocked)
-            ChecklistRow("Wooden Plank (Crowbar)", uiState.frontLocks.plankRemoved)
-            ChecklistRow("Security Wire (Cutting Pliers)", uiState.frontLocks.alarmWireCut)
-            ChecklistRow("Power Lock (Basement Fuse)", uiState.frontLocks.powerRestored)
-
-            Spacer(modifier = Modifier.height(4.dp))
-            Text("BACKYARD GATE (${uiState.backyardLocks.unlockedCount}/2)", style = MaterialTheme.typography.titleMedium.copy(fontSize = 13.sp), color = EscapeEmerald)
-            ChecklistRow("Steel Bolt Latch (Heavy Wrench)", uiState.backyardLocks.wrenchUnbolted)
-            ChecklistRow("Gate Padlock (Gate Key)", uiState.backyardLocks.gateKeyUnlocked)
-        }
-    }
-}
-
-@Composable
-private fun ChecklistRow(label: String, done: Boolean) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Icon(
-            imageVector = if (done) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
-            contentDescription = null,
-            tint = if (done) EscapeEmerald else AshGray,
-            modifier = Modifier.size(17.dp)
         )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
-            color = if (done) EscapeEmerald else BoneParchment
+        drawRect(
+            color = ManorVoid.copy(alpha = 0.88f),
+            topLeft = Offset.Zero,
+            size = androidx.compose.ui.geometry.Size(size.width, size.height * 0.14f)
         )
-    }
-}
-
-@Composable
-private fun PauseOverlay(
-    uiState: HudUiState,
-    onResume: () -> Unit,
-    onRestart: () -> Unit,
-    onOpenSettings: () -> Unit,
-    onExitToTitle: () -> Unit
-) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ManorVoid.copy(alpha = 0.84f))
-            .padding(20.dp)
-    ) {
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = ManorCharcoal,
-            modifier = Modifier
-                .widthIn(max = 460.dp)
-                .fillMaxWidth()
-                .border(1.dp, AmberLantern.copy(alpha = 0.4f), RoundedCornerShape(18.dp))
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.padding(20.dp)
-            ) {
-                Text("PAUSED", style = MaterialTheme.typography.displaySmall, color = BoneParchment)
-                Text(
-                    text = "Day ${uiState.currentDay}/${uiState.maxDays} • ${uiState.currentRoomName} • ${uiState.frontLocks.unlockedCount}/4 Seals",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = AshGray
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Button(
-                        onClick = onResume,
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = BloodRust),
-                        modifier = Modifier.weight(1f).height(48.dp).testTag("resume_button")
-                    ) {
-                        Icon(Icons.Default.PlayArrow, contentDescription = null)
-                        Spacer(Modifier.width(4.dp))
-                        Text("RESUME", color = BoneParchment)
-                    }
-                    OutlinedButton(
-                        onClick = onOpenSettings,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f).height(48.dp)
-                    ) {
-                        Icon(Icons.Default.Settings, contentDescription = null, tint = AmberGlow)
-                        Spacer(Modifier.width(4.dp))
-                        Text("SETTINGS", color = BoneParchment)
-                    }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = onRestart,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f).height(48.dp)
-                    ) {
-                        Icon(Icons.Default.Refresh, contentDescription = null, tint = AmberGlow)
-                        Spacer(Modifier.width(4.dp))
-                        Text("RESTART", color = BoneParchment)
-                    }
-                    OutlinedButton(
-                        onClick = onExitToTitle,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f).height(48.dp)
-                    ) {
-                        Text("MAIN MENU", color = AshGray)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun GameOverOverlay(
-    uiState: HudUiState,
-    onTryAgain: () -> Unit,
-    onExitToTitle: () -> Unit
-) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ManorVoid.copy(alpha = 0.90f))
-            .padding(20.dp)
-    ) {
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = ManorCharcoal,
-            modifier = Modifier
-                .widthIn(max = 460.dp)
-                .fillMaxWidth()
-                .border(1.5.dp, WarningCrimson.copy(alpha = 0.75f), RoundedCornerShape(20.dp))
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.padding(24.dp)
-            ) {
-                Text("GAME OVER", style = MaterialTheme.typography.displaySmall, color = WarningCrimson)
-                Text(
-                    text = "Haseeb caught you on Day ${uiState.maxDays} and threw you off the balcony!",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = AshGray,
-                    textAlign = TextAlign.Center
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Button(
-                        onClick = onTryAgain,
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = BloodRust),
-                        modifier = Modifier.weight(1f).height(48.dp)
-                    ) {
-                        Text("TRY AGAIN", color = BoneParchment, fontWeight = FontWeight.Bold)
-                    }
-                    OutlinedButton(
-                        onClick = onExitToTitle,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f).height(48.dp)
-                    ) {
-                        Text("MAIN MENU", color = BoneParchment)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun EscapedVictoryOverlay(
-    uiState: HudUiState,
-    onPlayAgain: () -> Unit,
-    onExitToTitle: () -> Unit
-) {
-    val mins = uiState.elapsedSeconds / 60
-    val secs = uiState.elapsedSeconds % 60
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ManorVoid.copy(alpha = 0.88f))
-            .padding(20.dp)
-    ) {
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = ManorCharcoal,
-            modifier = Modifier
-                .widthIn(max = 480.dp)
-                .fillMaxWidth()
-                .border(1.5.dp, EscapeEmerald.copy(alpha = 0.65f), RoundedCornerShape(20.dp))
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.padding(22.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Default.DoorFront, contentDescription = null, tint = EscapeEmerald, modifier = Modifier.size(34.dp))
-                    Text("YOU ESCAPED!", style = MaterialTheme.typography.displaySmall, color = EscapeEmerald)
-                }
-                Text(
-                    text = "You outsmarted Haseeb, escaped via the ${uiState.escapeRouteLabel}, and fled into the night.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = AshGray,
-                    textAlign = TextAlign.Center
-                )
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = ManorSurface,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(12.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly
-                    ) {
-                        StatBadge("TIME", "%02d:%02d".format(mins, secs))
-                        StatBadge("DAY", "Day ${uiState.currentDay}")
-                        StatBadge("DOORS", "${uiState.doorsOpenedCount}")
-                        StatBadge("DRAWERS", "${uiState.drawersSearchedCount}")
-                    }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Button(
-                        onClick = onPlayAgain,
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = EscapeEmerald, contentColor = ManorVoid),
-                        modifier = Modifier.weight(1f).height(48.dp).testTag("play_again_button")
-                    ) {
-                        Text("PLAY AGAIN", fontWeight = FontWeight.Bold)
-                    }
-                    OutlinedButton(
-                        onClick = onExitToTitle,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f).height(48.dp)
-                    ) {
-                        Text("MAIN MENU", color = BoneParchment)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun StatBadge(label: String, value: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = AshGray)
-        Text(value, style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp), color = BoneParchment)
+        drawRect(
+            color = ManorVoid.copy(alpha = 0.88f),
+            topLeft = Offset(0f, size.height * 0.86f),
+            size = androidx.compose.ui.geometry.Size(size.width, size.height * 0.14f)
+        )
     }
 }

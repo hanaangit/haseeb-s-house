@@ -2,19 +2,37 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-val ManorVoid = Color(0xFF0B090A)
-val ManorCharcoal = Color(0xFF151112)
-val ManorSurface = Color(0xFF1F191A)
-val ManorSurfaceElevated = Color(0xFF2B2324)
+// Core Rusted Iron & Manor Shadow Palette
+val ManorVoid = Color(0xFF0E0B0A)
+val ManorCharcoal = Color(0xFF1A1412)
+val ManorSurface = Color(0xFF261D19)
+val ManorSurfaceElevated = Color(0xFF352822)
 
-val BloodRust = Color(0xFFA42428)
-val BloodRustBright = Color(0xFFD6383D)
-val AmberLantern = Color(0xFFE09F3E)
-val AmberGlow = Color(0xFFF3C677)
+// Oxidized Iron & Bronze Hardware Accents
+val OxidizedIronBorder = Color(0xFF63402E)
+val OxidizedIronHighlight = Color(0xFF835942)
+val RivetBronze = Color(0xFFA97B4C)
+val RustedSteelTrack = Color(0xFF15100E)
 
-val BoneParchment = Color(0xFFF0E6DC)
-val AshGray = Color(0xFFABA19B)
-val MutedSlate = Color(0xFF6E6561)
+// Worn Vellum & Scorched Parchment Tokens
+val AgedParchmentLight = Color(0xFFE7D6B8)
+val AgedParchment = Color(0xFFD2BA93)
+val ScorchedVellum = Color(0xFFAD9168)
+val ParchmentBurnEdge = Color(0xFF5D4228)
+val InkCharcoal = Color(0xFF1E150F)
+val InkSepia = Color(0xFF4C3524)
 
-val EscapeEmerald = Color(0xFF4BA86A)
-val WarningCrimson = Color(0xFFE5484D)
+// Blood Wax Seal & Lantern Glow
+val BloodRust = Color(0xFF8E2124)
+val BloodRustBright = Color(0xFFB83034)
+val WaxSealCrimson = Color(0xFF7B191C)
+val AmberLantern = Color(0xFFD9953B)
+val AmberGlow = Color(0xFFF2C478)
+
+val BoneParchment = Color(0xFFEDE0CE)
+val AshGray = Color(0xFFB4A596)
+val MutedSlate = Color(0xFF73655A)
+
+val EscapeEmerald = Color(0xFF479F65)
+val PatinaGreenDark = Color(0xFF21492F)
+val WarningCrimson = Color(0xFFE2494D)

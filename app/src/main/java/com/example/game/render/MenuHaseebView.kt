@@ -16,7 +16,14 @@ import kotlin.math.sin
  * Live 3D OpenGL ES main-menu stage rendering Haseeb standing menacingly
  * in the dark manor hallway right in the center of the Title screen (Granny-style).
  */
-class MenuHaseebGLSurfaceView(context: Context) : GLSurfaceView(context) {
+import android.os.Handler
+import android.os.Looper
+import java.util.concurrent.atomic.AtomicBoolean
+
+class MenuHaseebGLSurfaceView(
+    context: Context,
+    onFirstFrameRendered: () -> Unit = {}
+) : GLSurfaceView(context) {
 
     private val renderer: MenuHaseebRenderer
 
@@ -24,7 +31,7 @@ class MenuHaseebGLSurfaceView(context: Context) : GLSurfaceView(context) {
         setEGLContextClientVersion(2)
         setEGLConfigChooser(8, 8, 8, 8, 16, 0)
         preserveEGLContextOnPause = true
-        renderer = MenuHaseebRenderer(context)
+        renderer = MenuHaseebRenderer(context, onFirstFrameRendered)
         setRenderer(renderer)
         renderMode = RENDERMODE_CONTINUOUSLY
     }
@@ -35,8 +42,12 @@ class MenuHaseebGLSurfaceView(context: Context) : GLSurfaceView(context) {
 }
 
 private class MenuHaseebRenderer(
-    private val context: Context
+    private val context: Context,
+    private val onFirstFrameRendered: () -> Unit
 ) : GLSurfaceView.Renderer {
+
+    private val firstFrameReported = AtomicBoolean(false)
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     @Volatile
     var twitchBoost: Float = 0f
@@ -206,6 +217,10 @@ private class MenuHaseebRenderer(
         Matrix.translateM(subMatrix, 0, 0.10f, 0.78f, 0f)
         Matrix.rotateM(subMatrix, 0, 2f, 0f, 0f, 1f)
         drawVbo(haseebRightLegVbo.first, haseebRightLegVbo.second, subMatrix)
+
+        if (firstFrameReported.compareAndSet(false, true)) {
+            mainHandler.post { onFirstFrameRendered() }
+        }
     }
 
     private fun uploadBackdropHallway() {

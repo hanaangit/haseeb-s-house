@@ -74,10 +74,11 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.example.R
 import com.example.ui.theme.AmberGlow
-import com.example.ui.theme.AmberLantern
-import com.example.ui.theme.BloodRust
 import com.example.ui.theme.BoneParchment
 import com.example.ui.theme.ManorCharcoal
+import com.example.ui.theme.OxidizedIronBorder
+import com.example.ui.theme.RivetBronze
+import com.example.ui.theme.WaxSealCrimson
 import kotlinx.coroutines.delay
 import kotlin.math.ceil
 
@@ -238,16 +239,16 @@ fun IntroVideoScreen(
         ) {
             val remainingSec = ceil((1f - holdProgress) * 5f).toInt().coerceIn(1, 5)
             Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = ManorCharcoal.copy(alpha = 0.88f),
+                shape = RoundedCornerShape(4.dp),
+                color = ManorCharcoal.copy(alpha = 0.90f),
                 modifier = Modifier
                     .scale(holdScale)
-                    .height(52.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .height(50.dp)
+                    .clip(RoundedCornerShape(4.dp))
                     .border(
                         width = if (isHoldingSkip) 1.8.dp else 1.2.dp,
-                        color = if (isHoldingSkip) AmberGlow else AmberLantern.copy(alpha = 0.65f),
-                        shape = RoundedCornerShape(14.dp)
+                        color = if (isHoldingSkip) RivetBronze else OxidizedIronBorder,
+                        shape = RoundedCornerShape(4.dp)
                     )
                     .pointerInput(Unit) {
                         awaitEachGesture {
@@ -269,7 +270,7 @@ fun IntroVideoScreen(
                     if (holdProgress > 0.005f) {
                         Canvas(modifier = Modifier.matchParentSize()) {
                             drawRect(
-                                color = BloodRust.copy(alpha = 0.80f),
+                                color = WaxSealCrimson.copy(alpha = 0.85f),
                                 size = androidx.compose.ui.geometry.Size(
                                     width = size.width * holdProgress.coerceIn(0f, 1f),
                                     height = size.height

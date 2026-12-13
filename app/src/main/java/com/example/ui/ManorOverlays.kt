@@ -1,0 +1,560 @@
+package com.example.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DoorFront
+import androidx.compose.material.icons.filled.FlashlightOn
+import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.NightShelter
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.game.model.HudUiState
+import com.example.game.model.TargetFps
+import com.example.ui.theme.AgedParchment
+import com.example.ui.theme.AmberGlow
+import com.example.ui.theme.AmberLantern
+import com.example.ui.theme.AshGray
+import com.example.ui.theme.BloodRust
+import com.example.ui.theme.BoneParchment
+import com.example.ui.theme.EscapeEmerald
+import com.example.ui.theme.InkCharcoal
+import com.example.ui.theme.InkSepia
+import com.example.ui.theme.ManorCharcoal
+import com.example.ui.theme.ManorSurface
+import com.example.ui.theme.ManorVoid
+import com.example.ui.theme.OxidizedIronBorder
+import com.example.ui.theme.ParchmentBurnEdge
+import com.example.ui.theme.RivetBronze
+import com.example.ui.theme.RustedSteelTrack
+import com.example.ui.theme.WaxSealCrimson
+import kotlin.math.PI
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+@Composable
+fun LoadingManorScreen(
+    progress: Float,
+    phaseLabel: String
+) {
+    val infinite = rememberInfiniteTransition(label = "manor_loader")
+    val keySwing by infinite.animateFloat(
+        initialValue = -16f,
+        targetValue = 16f,
+        animationSpec = infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "key_swing"
+    )
+    val haloScale by infinite.animateFloat(
+        initialValue = 0.94f,
+        targetValue = 1.10f,
+        animationSpec = infiniteRepeatable(tween(1300, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "halo_scale"
+    )
+    val particlePhase by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(5200, easing = LinearEasing), RepeatMode.Restart),
+        label = "particles"
+    )
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ManorVoid)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) {}
+    ) {
+        // Rusted iron radial forge backdrop with drifting cinders
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            drawRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color(0xFF2D1B15),
+                        Color(0xFF18100E),
+                        ManorVoid
+                    ),
+                    radius = size.maxDimension * 0.68f
+                )
+            )
+            val emberCount = 24
+            for (i in 0 until emberCount) {
+                val baseX = ((i * 73) % 100) / 100f
+                val drift = sin((particlePhase * 2f * PI + i).toDouble()).toFloat() * 0.025f
+                val yFrac = 1f - ((particlePhase + i * 0.13f) % 1f)
+                val xPx = (baseX + drift) * size.width
+                val yPx = yFrac * size.height
+                val alpha = (sin(yFrac * PI).toFloat() * 0.50f).coerceIn(0.04f, 0.50f)
+                val radius = 2.0f + (i % 4) * 1.3f
+                drawCircle(
+                    color = if (i % 3 == 0) BloodRust.copy(alpha = alpha) else AmberGlow.copy(alpha = alpha),
+                    radius = radius,
+                    center = Offset(xPx, yPx)
+                )
+            }
+        }
+
+        RustedIronPanel(
+            borderColor = OxidizedIronBorder,
+            showRivets = true,
+            modifier = Modifier
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(horizontal = 28.dp, vertical = 18.dp)
+                .widthIn(max = 520.dp)
+                .fillMaxWidth()
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 28.dp, vertical = 22.dp)
+            ) {
+                // Swinging brass skeleton key medallion
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.size(72.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(68.dp)
+                            .scale(haloScale)
+                            .clip(CircleShape)
+                            .background(WaxSealCrimson.copy(alpha = 0.25f))
+                            .border(1.5.dp, RivetBronze.copy(alpha = 0.72f), CircleShape)
+                    )
+                    Icon(
+                        imageVector = Icons.Default.Key,
+                        contentDescription = "Unlocking manor",
+                        tint = AmberGlow,
+                        modifier = Modifier
+                            .size(34.dp)
+                            .rotate(keySwing)
+                    )
+                }
+
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = "HASEEB'S HOUSE",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = BoneParchment,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        text = phaseLabel,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                        color = AgedParchment,
+                        textAlign = TextAlign.Center
+                    )
+                }
+
+                // Heavy riveted iron progress bar (zero tip cards)
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    val clamped = progress.coerceIn(0f, 1f)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(12.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(RustedSteelTrack)
+                            .border(1.2.dp, OxidizedIronBorder, RoundedCornerShape(3.dp))
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(clamped.coerceAtLeast(0.03f))
+                                .background(
+                                    Brush.horizontalGradient(
+                                        colors = listOf(WaxSealCrimson, BloodRust, AmberLantern)
+                                    )
+                                )
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        Text(
+                            text = "${(clamped * 100).roundToInt()}%",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = AmberGlow,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SettingsDialog(
+    uiState: HudUiState,
+    onDismiss: () -> Unit,
+    onTargetFpsChange: (TargetFps) -> Unit,
+    onSensitivityChange: (Float) -> Unit,
+    onSfxVolumeChange: (Float) -> Unit,
+    onMusicVolumeChange: (Float) -> Unit
+) {
+    BackHandler { onDismiss() }
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ManorVoid.copy(alpha = 0.80f))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss
+            )
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(20.dp)
+    ) {
+        RustedIronPanel(
+            borderColor = RivetBronze,
+            showRivets = true,
+            modifier = Modifier
+                .widthIn(max = 520.dp)
+                .fillMaxWidth()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) {}
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 22.dp, vertical = 18.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "GAME SETTINGS",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = BoneParchment
+                    )
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Default.Close, contentDescription = "Close settings", tint = AmberGlow)
+                    }
+                }
+
+                // Target Refresh Rate (60 / 90 / 120 FPS)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Speed, contentDescription = null, tint = AmberGlow, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Frame Rate Cap", style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp), color = BoneParchment)
+                        }
+                        Text(
+                            text = "Screen Max: ${uiState.maxDisplayHz} Hz",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (uiState.maxDisplayHz >= 90) EscapeEmerald else AshGray
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        TargetFps.entries.forEach { fps ->
+                            val selected = uiState.targetFps == fps
+                            val supported = uiState.maxDisplayHz >= fps.hz - 5
+                            Surface(
+                                shape = RoundedCornerShape(3.dp),
+                                color = if (selected) WaxSealCrimson else ManorVoid.copy(alpha = 0.72f),
+                                border = BorderStroke(
+                                    1.2.dp,
+                                    if (selected) RivetBronze else OxidizedIronBorder.copy(alpha = if (supported) 0.75f else 0.35f)
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .clip(RoundedCornerShape(3.dp))
+                                    .clickable { onTargetFpsChange(fps) }
+                                    .testTag("fps_${fps.hz}")
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
+                                    modifier = Modifier.fillMaxSize()
+                                ) {
+                                    Text(
+                                        text = "${fps.hz} FPS",
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontSize = 11.sp,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                        ),
+                                        color = if (selected) BoneParchment else if (supported) AshGray else AshGray.copy(alpha = 0.45f)
+                                    )
+                                    if (!supported) {
+                                        Text(
+                                            text = "Not Native",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
+                                            color = AshGray.copy(alpha = 0.45f)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Column {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Look Sensitivity", style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp), color = BoneParchment)
+                        Text("${(uiState.lookSensitivity * 100).roundToInt()}%", style = MaterialTheme.typography.labelSmall, color = AmberGlow)
+                    }
+                    Slider(
+                        value = uiState.lookSensitivity,
+                        onValueChange = onSensitivityChange,
+                        valueRange = 0.4f..2.2f,
+                        colors = SliderDefaults.colors(
+                            thumbColor = AmberGlow,
+                            activeTrackColor = WaxSealCrimson,
+                            inactiveTrackColor = ManorSurface
+                        )
+                    )
+                }
+
+                Column {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("SFX Volume", style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp), color = BoneParchment)
+                        Text("${(uiState.sfxVolume * 100).roundToInt()}%", style = MaterialTheme.typography.labelSmall, color = AmberGlow)
+                    }
+                    Slider(
+                        value = uiState.sfxVolume,
+                        onValueChange = onSfxVolumeChange,
+                        valueRange = 0f..1f,
+                        colors = SliderDefaults.colors(
+                            thumbColor = AmberGlow,
+                            activeTrackColor = WaxSealCrimson,
+                            inactiveTrackColor = ManorSurface
+                        )
+                    )
+                }
+
+                Column {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, tint = AgedParchment, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text("Music & Chase Audio", style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp), color = BoneParchment)
+                        }
+                        Text("${(uiState.musicVolume * 100).roundToInt()}%", style = MaterialTheme.typography.labelSmall, color = AmberGlow)
+                    }
+                    Slider(
+                        value = uiState.musicVolume,
+                        onValueChange = onMusicVolumeChange,
+                        valueRange = 0f..1f,
+                        colors = SliderDefaults.colors(
+                            thumbColor = AmberGlow,
+                            activeTrackColor = WaxSealCrimson,
+                            inactiveTrackColor = ManorSurface
+                        )
+                    )
+                }
+
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    ForgedActionButton(
+                        onClick = onDismiss,
+                        containerColor = WaxSealCrimson,
+                        borderColor = RivetBronze,
+                        minHeight = 48.dp,
+                        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 8.dp),
+                        modifier = Modifier.widthIn(min = 130.dp)
+                    ) {
+                        Text("SAVE & CLOSE", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun HowToEscapeDialog(onDismiss: () -> Unit) {
+    BackHandler { onDismiss() }
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ManorVoid.copy(alpha = 0.80f))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss
+            )
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(20.dp)
+    ) {
+        WornParchmentPanel(
+            showCornerTacks = true,
+            modifier = Modifier
+                .widthIn(max = 560.dp)
+                .fillMaxWidth()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) {}
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 24.dp, vertical = 18.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "SURVIVOR'S LEDGER",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = InkCharcoal
+                    )
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Default.Close, contentDescription = "Close guide", tint = WaxSealCrimson)
+                    }
+                }
+
+                ParchmentDivider()
+
+                GuideRow(
+                    Icons.Default.Key,
+                    "Two Escape Routes",
+                    "Front Door: Padlock Key, Crowbar, Basement Fuse & Cutting Pliers. Backyard Gate: Heavy Wrench & Gate Key."
+                )
+                GuideRow(
+                    Icons.Default.DoorFront,
+                    "Throw & Defend",
+                    "Throw held items (Throw / F) to draw Haseeb elsewhere or shatter decor. Use Pepper Spray or Shock Taser (Use / Space) to stun him."
+                )
+                GuideRow(
+                    Icons.Default.NightShelter,
+                    "Traps & Hiding",
+                    "Bear traps snap shut on contact. Do not slip under beds or inside wardrobes while Haseeb has line of sight."
+                )
+                GuideRow(
+                    Icons.Default.FlashlightOn,
+                    "Controls",
+                    "Touch: Left Move / Right Look. Keyboard: WASD, E Interact, F Throw, Space Use Tool, C Crouch, T Torch."
+                )
+
+                Spacer(modifier = Modifier.height(2.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    ForgedActionButton(
+                        onClick = onDismiss,
+                        containerColor = WaxSealCrimson,
+                        borderColor = ParchmentBurnEdge,
+                        contentColor = BoneParchment,
+                        minHeight = 48.dp,
+                        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 8.dp),
+                        modifier = Modifier.widthIn(min = 128.dp)
+                    ) {
+                        Text("UNDERSTOOD", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GuideRow(icon: ImageVector, title: String, desc: String) {
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+        Icon(icon, contentDescription = null, tint = WaxSealCrimson, modifier = Modifier.padding(top = 2.dp).size(20.dp))
+        Column {
+            Text(title, style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.5.sp), color = InkCharcoal)
+            Text(desc, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 17.sp), color = InkSepia)
+        }
+    }
+}

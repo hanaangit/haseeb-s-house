@@ -21,11 +21,19 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
+import android.os.Handler
+import android.os.Looper
+import java.util.concurrent.atomic.AtomicBoolean
+
 class HouseRenderer(
     private val context: Context,
     private val engine: HouseEngine,
-    private val onTickFrame: (Float) -> Unit
+    private val onTickFrame: (Float) -> Unit,
+    private val onFirstFrameRendered: () -> Unit = {}
 ) : GLSurfaceView.Renderer {
+
+    private val firstFrameReported = AtomicBoolean(false)
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     private data class StaticBatchVbo(
         val materialId: Int,
@@ -257,8 +265,16 @@ class HouseRenderer(
                     boundTexId = doorTex
                 }
                 System.arraycopy(modelMatrix, 0, subMatrix, 0, 16)
-                Matrix.translateM(subMatrix, 0, 0f, 0f, -door.thickness * 0.5f)
-                Matrix.scaleM(subMatrix, 0, door.width, door.height, door.thickness)
+                val revealX = if (door.lockType == DoorLockType.SAFE_DOOR) 0.005f else 0.021f
+                val revealBottom = if (door.lockType == DoorLockType.SAFE_DOOR) 0.004f else 0.008f
+                val revealTop = if (door.lockType == DoorLockType.SAFE_DOOR) 0.008f else 0.018f
+                Matrix.translateM(subMatrix, 0, revealX, revealBottom, -door.thickness * 0.5f)
+                Matrix.scaleM(
+                    subMatrix, 0,
+                    (door.width - revealX * 2f).coerceAtLeast(0.1f),
+                    (door.height - revealBottom - revealTop).coerceAtLeast(0.1f),
+                    door.thickness
+                )
                 if (isIronDoor) {
                     GLES20.glUniform3f(shader.uTintLoc, 0.96f, 0.97f, 1.0f)
                 } else {
@@ -604,9 +620,7 @@ class HouseRenderer(
                 }
                 val (vbo, vCount) = itemVbos[item.type] ?: continue
                 Matrix.setIdentityM(modelMatrix, 0)
-                val bobY = sin(item.bobPhase) * 0.03f
-                Matrix.translateM(modelMatrix, 0, item.position.x, item.position.y + bobY, item.position.z)
-                Matrix.rotateM(modelMatrix, 0, item.bobPhase * 32f, 0f, 1f, 0f)
+                Matrix.translateM(modelMatrix, 0, item.position.x, item.position.y, item.position.z)
                 GLES20.glUniform3f(shader.uTintLoc, 1f, 1f, 1f)
                 drawVbo(vbo, vCount, modelMatrix)
             }
@@ -629,25 +643,30 @@ class HouseRenderer(
 
         // 7. Render Held Item Viewmodel
         if (heldItem != null && !hideViewmodel) {
-            val (vbo, vCount) = itemVbos[heldItem] ?: return
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, houseAtlasTextureId)
-            GLES20.glClear(GLES20.GL_DEPTH_BUFFER_BIT)
-            Matrix.setIdentityM(viewMatrix, 0)
-            Matrix.multiplyMM(vpMatrix, 0, projMatrix, 0, viewMatrix, 0)
+            itemVbos[heldItem]?.let { (vbo, vCount) ->
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, houseAtlasTextureId)
+                GLES20.glClear(GLES20.GL_DEPTH_BUFFER_BIT)
+                Matrix.setIdentityM(viewMatrix, 0)
+                Matrix.multiplyMM(vpMatrix, 0, projMatrix, 0, viewMatrix, 0)
 
-            GLES20.glUniform3f(shader.uCameraPosLoc, 0f, 0f, 0f)
-            GLES20.glUniform3f(shader.uFlashDirLoc, 0f, 0f, -1f)
-            GLES20.glUniform1f(shader.uFlashOnLoc, 1f)
+                GLES20.glUniform3f(shader.uCameraPosLoc, 0f, 0f, 0f)
+                GLES20.glUniform3f(shader.uFlashDirLoc, 0f, 0f, -1f)
+                GLES20.glUniform1f(shader.uFlashOnLoc, 1f)
 
-            Matrix.setIdentityM(modelMatrix, 0)
-            val swayX = cos(engine.walkBobPhase * 0.5f) * 0.014f
-            val swayY = sin(engine.walkBobPhase) * 0.012f
-            Matrix.translateM(modelMatrix, 0, 0.25f + swayX, -0.22f + swayY, -0.52f)
-            Matrix.rotateM(modelMatrix, 0, -28f, 0f, 1f, 0f)
-            Matrix.rotateM(modelMatrix, 0, 18f, 1f, 0f, 0f)
-            Matrix.scaleM(modelMatrix, 0, 0.72f, 0.72f, 0.72f)
-            GLES20.glUniform3f(shader.uTintLoc, 1.1f, 1.1f, 1.1f)
-            drawVbo(vbo, vCount, modelMatrix)
+                Matrix.setIdentityM(modelMatrix, 0)
+                val swayX = cos(engine.walkBobPhase * 0.5f) * 0.014f
+                val swayY = sin(engine.walkBobPhase) * 0.012f
+                Matrix.translateM(modelMatrix, 0, 0.25f + swayX, -0.22f + swayY, -0.52f)
+                Matrix.rotateM(modelMatrix, 0, -28f, 0f, 1f, 0f)
+                Matrix.rotateM(modelMatrix, 0, 18f, 1f, 0f, 0f)
+                Matrix.scaleM(modelMatrix, 0, 0.72f, 0.72f, 0.72f)
+                GLES20.glUniform3f(shader.uTintLoc, 1.1f, 1.1f, 1.1f)
+                drawVbo(vbo, vCount, modelMatrix)
+            }
+        }
+
+        if (firstFrameReported.compareAndSet(false, true)) {
+            mainHandler.post { onFirstFrameRendered() }
         }
     }
 

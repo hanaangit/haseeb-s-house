@@ -5,7 +5,9 @@ import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
 import android.media.MediaPlayer
+import android.media.SoundPool
 import com.example.R
+import com.example.game.world.FootstepSurface
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -55,6 +57,46 @@ class GameAudioEngine(private val context: Context) {
 
     @Volatile
     private var lastHaseebStepMs = 0L
+
+    private var soundPool: SoundPool? = null
+    private var woodStepIds: IntArray = intArrayOf()
+    private var stoneStepIds: IntArray = intArrayOf()
+    private var gravelStepIds: IntArray = intArrayOf()
+    private val lastSurfaceVariantIdx = IntArray(FootstepSurface.entries.size) { -1 }
+
+    init {
+        initFootstepSoundPool()
+    }
+
+    private fun initFootstepSoundPool() {
+        runCatching {
+            val attrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_GAME)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+            val pool = SoundPool.Builder()
+                .setMaxStreams(8)
+                .setAudioAttributes(attrs)
+                .build()
+            woodStepIds = intArrayOf(
+                pool.load(context, R.raw.sfx_step_wood_1, 1),
+                pool.load(context, R.raw.sfx_step_wood_2, 1),
+                pool.load(context, R.raw.sfx_step_wood_3, 1),
+                pool.load(context, R.raw.sfx_step_wood_4, 1)
+            )
+            stoneStepIds = intArrayOf(
+                pool.load(context, R.raw.sfx_step_stone_1, 1),
+                pool.load(context, R.raw.sfx_step_stone_2, 1),
+                pool.load(context, R.raw.sfx_step_stone_3, 1)
+            )
+            gravelStepIds = intArrayOf(
+                pool.load(context, R.raw.sfx_step_gravel_1, 1),
+                pool.load(context, R.raw.sfx_step_gravel_2, 1),
+                pool.load(context, R.raw.sfx_step_gravel_3, 1)
+            )
+            soundPool = pool
+        }
+    }
 
     @Volatile
     var sfxVolume: Float = 0.95f
@@ -227,6 +269,12 @@ class GameAudioEngine(private val context: Context) {
             fallbackChaseTrack?.release()
         }
         fallbackChaseTrack = null
+
+        runCatching { soundPool?.release() }
+        soundPool = null
+        woodStepIds = intArrayOf()
+        stoneStepIds = intArrayOf()
+        gravelStepIds = intArrayOf()
     }
 
     private fun computeTargetMenuGain(): Float {
@@ -314,36 +362,64 @@ class GameAudioEngine(private val context: Context) {
         playToneBurst(durationMs = 44, startFreq = 920f, endFreq = 580f, noiseMix = 0.25f, volume = 0.50f * sfxVolume)
     }
 
-    fun playFootstep(crouching: Boolean, sprinting: Boolean = false) {
+    fun playFootstep(
+        crouching: Boolean,
+        sprinting: Boolean = false,
+        surface: FootstepSurface = FootstepSurface.WOOD
+    ) {
         if (crouching || sfxVolume <= 0.01f) return
         val now = android.os.SystemClock.uptimeMillis()
-        if (now - lastPlayerStepMs < 190L) return
+        val minIntervalMs = if (sprinting) 150L else 190L
+        if (now - lastPlayerStepMs < minIntervalMs) return
         lastPlayerStepMs = now
-        val vol = (if (sprinting) 0.42f else 0.28f) * sfxVolume
-        playToneBurst(
-            durationMs = if (sprinting) 55 else 48,
-            startFreq = if (sprinting) 155f else 128f,
-            endFreq = 58f,
-            noiseMix = 0.68f,
-            volume = vol
-        )
+        val vol = ((if (sprinting) 0.72f else 0.50f) * sfxVolume).coerceIn(0f, 1f)
+        val baseRate = if (sprinting) 1.07f else 1.00f
+        val rate = (baseRate + Random.nextFloat() * 0.08f - 0.04f).coerceIn(0.88f, 1.18f)
+        playSurfaceStepSample(surface, volume = vol, rate = rate)
     }
 
-    fun playHaseebFootstep(distance: Float, chasing: Boolean = false) {
+    fun playHaseebFootstep(
+        distance: Float,
+        chasing: Boolean = false,
+        surface: FootstepSurface = FootstepSurface.WOOD
+    ) {
         if (sfxVolume <= 0.01f || distance > 18.0f) return
         val now = android.os.SystemClock.uptimeMillis()
-        if (now - lastHaseebStepMs < 220L) return
+        val minIntervalMs = if (chasing) 165L else 220L
+        if (now - lastHaseebStepMs < minIntervalMs) return
         lastHaseebStepMs = now
         val att = (1f - (distance / 18.0f)).coerceIn(0f, 1f)
-        val gain = att * att * (if (chasing) 0.88f else 0.56f) * sfxVolume
+        val gain = (att * att * (if (chasing) 0.98f else 0.68f) * sfxVolume).coerceIn(0f, 1f)
         if (gain <= 0.02f) return
-        playToneBurst(
-            durationMs = if (chasing) 85 else 95,
-            startFreq = if (chasing) 112f else 88f,
-            endFreq = 36f,
-            noiseMix = 0.48f,
-            volume = gain
-        )
+        val baseRate = if (chasing) 0.96f else 0.87f
+        val rate = (baseRate + Random.nextFloat() * 0.06f - 0.03f).coerceIn(0.80f, 1.06f)
+        playSurfaceStepSample(surface, volume = gain, rate = rate)
+    }
+
+    private fun playSurfaceStepSample(surface: FootstepSurface, volume: Float, rate: Float) {
+        val pool = soundPool ?: return
+        val bank = when (surface) {
+            FootstepSurface.WOOD -> woodStepIds
+            FootstepSurface.STONE -> stoneStepIds
+            FootstepSurface.GRAVEL -> gravelStepIds
+        }
+        if (bank.isEmpty()) return
+        val surfaceSlot = surface.ordinal
+        val prevIdx = lastSurfaceVariantIdx[surfaceSlot]
+        val pickIdx = if (bank.size <= 1) {
+            0
+        } else {
+            var idx = Random.nextInt(bank.size)
+            if (idx == prevIdx) idx = (idx + 1) % bank.size
+            idx
+        }
+        lastSurfaceVariantIdx[surfaceSlot] = pickIdx
+        val soundId = bank[pickIdx]
+        if (soundId != 0) {
+            runCatching {
+                pool.play(soundId, volume, volume, 1, 0, rate)
+            }
+        }
     }
 
     fun playThrowWhoosh() {

@@ -379,6 +379,8 @@ class MultiMaterialMeshBuilder {
         TextureAtlasBuilder.MAT_PAINTING_MONA,
         TextureAtlasBuilder.MAT_PAINTING_PEARL,
         TextureAtlasBuilder.MAT_PAINTING_SCREAM,
+        TextureAtlasBuilder.MAT_PAINTING_STARRY,
+        TextureAtlasBuilder.MAT_PAINTING_NIGHT_WATCH,
         TextureAtlasBuilder.MAT_DOOR_WOOD,
         TextureAtlasBuilder.MAT_DOOR_GATE,
         TextureAtlasBuilder.MAT_NIGHT_SKY,

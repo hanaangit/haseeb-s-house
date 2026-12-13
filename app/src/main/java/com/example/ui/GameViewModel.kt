@@ -54,21 +54,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private var autoSaveAccumulator = 0f
     private var introStartsNewGame = false
 
-    private val loadingTips = listOf(
-        "Haseeb hears thrown items, dropped tools, slammed doors, and knocked-over props.",
-        "Search drawers AND hinged cabinets across rooms to uncover keys, fuses & tools.",
-        "Two escape routes: break all 4 Front Exit seals OR unlock the Backyard Gate (Wrench + Gate Key).",
-        "Found Pepper Spray or the Shock Taser? Tap USE (or Space) to stun Haseeb and escape!",
-        "Tap THROW (or F) to hurl your held item down another hallway to lure Haseeb away.",
-        "Stepped in a Bear Trap? Tap the Hand button rapidly to pry the jaws open faster!",
-        "Never let Haseeb watch you crawl under a bed or wardrobe — he will peer in and pull you out!"
-    )
-
     private val loadingPhases = listOf(
-        "Inspecting the backyard fence & shed...",
-        "Arming bear traps & stocking drawers...",
-        "Hiding keys, fuse, wrench & defense tools...",
-        "Waking up inside Haseeb's House..."
+        "Unbolting rusted manor shutters...",
+        "Inspecting corridors and stairwells...",
+        "Sealing the front doors and gate...",
+        "Waking inside Haseeb's House..."
     )
 
     init {
@@ -146,6 +136,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun onGameplayGlFirstFrameRendered() {
+        _uiState.update { it.copy(isGlFirstFrameReady = true) }
+    }
+
     fun startNewGame() {
         audioEngine.playUiClick()
         saveStore.clear()
@@ -156,11 +150,6 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
         val selectedDifficulty = _uiState.value.difficulty
         val selectedDarkMode = _uiState.value.darkMode
-        val tip = if (!selectedDifficulty.haseebPresent) {
-            "Practice Mode: Haseeb is NOT home — learn the manor, backyard & Wishing Well safely!"
-        } else {
-            loadingTips.random()
-        }
         _uiState.update {
             it.copy(
                 screenState = GameScreenState.LOADING,
@@ -168,7 +157,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 savedRunSummary = null,
                 loadingProgress = 0.08f,
                 loadingPhaseLabel = loadingPhases[0],
-                loadingTip = tip,
+                loadingTip = "",
+                mountGameplayViewport = false,
+                isGlFirstFrameReady = false,
                 showSettingsDialog = false,
                 showHowToPlayDialog = false,
                 showEscapeChecklist = false,
@@ -177,12 +168,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         viewModelScope.launch {
-            for (step in 1..4) {
-                delay(240)
+            for (step in 1..3) {
+                delay(280)
                 val phase = loadingPhases[(step - 1).coerceIn(0, loadingPhases.lastIndex)]
                 _uiState.update {
                     it.copy(
-                        loadingProgress = step * 0.21f,
+                        loadingProgress = step * 0.22f,
                         loadingPhaseLabel = phase
                     )
                 }
@@ -190,13 +181,25 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             withContext(Dispatchers.Default) {
                 engine.newGame(difficulty = selectedDifficulty, darkMode = selectedDarkMode)
             }
+            // Mount the 3D viewport BEHIND the loading screen so textures & VBOs compile and render Frame 1 cleanly
+            _uiState.update {
+                it.copy(
+                    mountGameplayViewport = true,
+                    loadingProgress = 0.84f,
+                    loadingPhaseLabel = loadingPhases.last()
+                )
+            }
+            val startWaitMs = System.currentTimeMillis()
+            while (!_uiState.value.isGlFirstFrameReady && (System.currentTimeMillis() - startWaitMs) < 2800L) {
+                delay(40)
+            }
             _uiState.update {
                 it.copy(
                     loadingProgress = 1.0f,
-                    loadingPhaseLabel = "Manor gates unbarred!"
+                    loadingPhaseLabel = "Manor gates unbarred"
                 )
             }
-            delay(240)
+            delay(260)
             audioEngine.setGameplayRandomNoisesActive(true)
             _uiState.update { it.copy(screenState = GameScreenState.PLAYING) }
             syncHudNow()
@@ -216,9 +219,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update {
             it.copy(
                 screenState = GameScreenState.LOADING,
-                loadingProgress = 0.25f,
-                loadingPhaseLabel = "Restoring Day ${snap.currentDay} manor state...",
-                loadingTip = loadingTips.random(),
+                loadingProgress = 0.18f,
+                loadingPhaseLabel = "Restoring Day ${snap.currentDay}...",
+                loadingTip = "",
+                mountGameplayViewport = false,
+                isGlFirstFrameReady = false,
                 showSettingsDialog = false,
                 showHowToPlayDialog = false,
                 showEscapeChecklist = false,
@@ -227,16 +232,28 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         viewModelScope.launch {
+            delay(260)
             withContext(Dispatchers.Default) {
                 engine.restoreFromRunSnapshot(snap)
             }
             _uiState.update {
                 it.copy(
-                    loadingProgress = 1.0f,
-                    loadingPhaseLabel = "Back inside Haseeb's House!"
+                    mountGameplayViewport = true,
+                    loadingProgress = 0.82f,
+                    loadingPhaseLabel = loadingPhases.last()
                 )
             }
-            delay(200)
+            val startWaitMs = System.currentTimeMillis()
+            while (!_uiState.value.isGlFirstFrameReady && (System.currentTimeMillis() - startWaitMs) < 2800L) {
+                delay(40)
+            }
+            _uiState.update {
+                it.copy(
+                    loadingProgress = 1.0f,
+                    loadingPhaseLabel = "Day ${snap.currentDay} ready"
+                )
+            }
+            delay(240)
             audioEngine.resumeGameplayAudio(inGame = true, isHunting = engine.isChasedByHaseeb)
             _uiState.update { it.copy(screenState = GameScreenState.PLAYING) }
             syncHudNow()
@@ -276,7 +293,13 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         audioEngine.setHuntMusicActive(false)
         audioEngine.setGameplayRandomNoisesActive(false)
         audioEngine.startMenuMusic(inGame = false)
-        _uiState.update { it.copy(screenState = GameScreenState.TITLE) }
+        _uiState.update {
+            it.copy(
+                screenState = GameScreenState.TITLE,
+                mountGameplayViewport = false,
+                isGlFirstFrameReady = false
+            )
+        }
     }
 
     fun onAppBackgrounded() {
@@ -385,12 +408,6 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         syncHudNow()
     }
 
-    fun onDropClicked() {
-        if (_uiState.value.screenState != GameScreenState.PLAYING) return
-        engine.dropHeldItem()
-        syncHudNow()
-    }
-
     fun onThrowClicked() {
         if (_uiState.value.screenState != GameScreenState.PLAYING) return
         engine.throwHeldItem()
@@ -468,7 +485,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 currentFloorName = floor,
                 interactPrompt = if (engine.isTrappedInBearTrap) "PRY BEAR TRAP OPEN!" else target?.prompt,
                 canInteract = engine.isTrappedInBearTrap || (target?.actionable == true),
-                toastMessage = engine.toastMessage,
+                toastMessage = null,
                 frontLocks = engine.frontLocks,
                 backyardLocks = engine.backyardLocks,
                 doorsOpenedCount = engine.doorsOpenedCount,

@@ -15,7 +15,8 @@ import kotlin.math.roundToInt
 class HouseGLSurfaceView(
     context: Context,
     engine: HouseEngine,
-    onTickFrame: (Float) -> Unit
+    onTickFrame: (Float) -> Unit,
+    onFirstFrameRendered: () -> Unit = {}
 ) : GLSurfaceView(context) {
 
     private var desiredFps: TargetFps = TargetFps.FPS_60
@@ -24,7 +25,7 @@ class HouseGLSurfaceView(
         setEGLContextClientVersion(2)
         setEGLConfigChooser(8, 8, 8, 8, 16, 0)
         preserveEGLContextOnPause = true
-        setRenderer(HouseRenderer(context, engine, onTickFrame))
+        setRenderer(HouseRenderer(context, engine, onTickFrame, onFirstFrameRendered))
         renderMode = RENDERMODE_CONTINUOUSLY
     }
 

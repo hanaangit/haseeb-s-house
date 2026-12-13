@@ -1,5 +1,6 @@
 package com.example
 
+import android.content.pm.ActivityInfo
 import android.os.Bundle
 import android.view.InputDevice
 import android.view.KeyEvent
@@ -9,8 +10,14 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -32,6 +39,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
@@ -71,38 +79,46 @@ class MainActivity : ComponentActivity() {
                             onFinishedOrSkipped = viewModel::onIntroCompletedOrSkipped
                         )
                     }
-                    GameScreenState.LOADING -> {
-                        LoadingManorScreen(
-                            progress = uiState.loadingProgress,
-                            phaseLabel = uiState.loadingPhaseLabel,
-                            tip = uiState.loadingTip
-                        )
-                    }
                     else -> {
-                        GameHudScreen(
-                            uiState = uiState,
-                            engine = viewModel.engine,
-                            onRenderFrame = viewModel::onRenderFrame,
-                            onMoveInput = viewModel::setMoveInput,
-                            onLookDelta = viewModel::addLookDelta,
-                            onInteract = viewModel::onInteractClicked,
-                            onToggleCrouch = viewModel::onCrouchClicked,
-                            onToggleFlashlight = viewModel::onFlashlightClicked,
-                            onDropItem = viewModel::onDropClicked,
-                            onThrowItem = viewModel::onThrowClicked,
-                            onUseTool = viewModel::onUseToolClicked,
-                            onToggleChecklist = viewModel::toggleChecklist,
-                            onPause = viewModel::pauseGame,
-                            onResume = viewModel::resumeGame,
-                            onRestart = viewModel::startNewGame,
-                            onExitToTitle = viewModel::returnToTitle,
-                            onOpenSettings = { viewModel.setSettingsOpen(true) },
-                            onCloseSettings = { viewModel.setSettingsOpen(false) },
-                            onTargetFpsChange = viewModel::setTargetFps,
-                            onSensitivityChange = viewModel::updateSensitivity,
-                            onSfxVolumeChange = viewModel::updateSfxVolume,
-                            onMusicVolumeChange = viewModel::updateMusicVolume
-                        )
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            val showGameplaySurface = uiState.screenState != GameScreenState.LOADING || uiState.mountGameplayViewport
+                            if (showGameplaySurface) {
+                                GameHudScreen(
+                                    uiState = uiState,
+                                    engine = viewModel.engine,
+                                    onRenderFrame = viewModel::onRenderFrame,
+                                    onFirstFrameRendered = viewModel::onGameplayGlFirstFrameRendered,
+                                    onMoveInput = viewModel::setMoveInput,
+                                    onLookDelta = viewModel::addLookDelta,
+                                    onInteract = viewModel::onInteractClicked,
+                                    onToggleCrouch = viewModel::onCrouchClicked,
+                                    onToggleFlashlight = viewModel::onFlashlightClicked,
+                                    onThrowItem = viewModel::onThrowClicked,
+                                    onUseTool = viewModel::onUseToolClicked,
+                                    onToggleChecklist = viewModel::toggleChecklist,
+                                    onPause = viewModel::pauseGame,
+                                    onResume = viewModel::resumeGame,
+                                    onRestart = viewModel::startNewGame,
+                                    onExitToTitle = viewModel::returnToTitle,
+                                    onOpenSettings = { viewModel.setSettingsOpen(true) },
+                                    onCloseSettings = { viewModel.setSettingsOpen(false) },
+                                    onTargetFpsChange = viewModel::setTargetFps,
+                                    onSensitivityChange = viewModel::updateSensitivity,
+                                    onSfxVolumeChange = viewModel::updateSfxVolume,
+                                    onMusicVolumeChange = viewModel::updateMusicVolume
+                                )
+                            }
+
+                            AnimatedVisibility(
+                                visible = uiState.screenState == GameScreenState.LOADING,
+                                exit = fadeOut(tween(420))
+                            ) {
+                                LoadingManorScreen(
+                                    progress = uiState.loadingProgress,
+                                    phaseLabel = uiState.loadingPhaseLabel
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -117,6 +133,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         viewModel.onAppForegrounded()
     }
 
@@ -143,12 +160,9 @@ class MainActivity : ComponentActivity() {
                         viewModel.onInteractClicked()
                         return true
                     }
-                    KeyEvent.KEYCODE_F, KeyEvent.KEYCODE_BUTTON_B -> if (screen == GameScreenState.PLAYING) {
+                    KeyEvent.KEYCODE_F, KeyEvent.KEYCODE_Q, KeyEvent.KEYCODE_G,
+                    KeyEvent.KEYCODE_BUTTON_B, KeyEvent.KEYCODE_BUTTON_Y -> if (screen == GameScreenState.PLAYING) {
                         viewModel.onThrowClicked()
-                        return true
-                    }
-                    KeyEvent.KEYCODE_Q, KeyEvent.KEYCODE_G, KeyEvent.KEYCODE_BUTTON_Y -> if (screen == GameScreenState.PLAYING) {
-                        viewModel.onDropClicked()
                         return true
                     }
                     KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_BUTTON_X, KeyEvent.KEYCODE_BUTTON_R1 -> if (screen == GameScreenState.PLAYING) {

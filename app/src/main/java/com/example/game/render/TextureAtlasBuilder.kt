@@ -52,6 +52,8 @@ object TextureAtlasBuilder {
     const val MAT_BARK_PINE = 26
     const val MAT_NIGHT_SKY = 27
     const val MAT_MOON_DISC = 28
+    const val MAT_PAINTING_STARRY = 29
+    const val MAT_PAINTING_NIGHT_WATCH = 30
 
     /**
      * Uploads dedicated high-resolution GL textures for HouseRenderer static geometry,
@@ -99,6 +101,8 @@ object TextureAtlasBuilder {
         map[MAT_PAINTING_MONA] = uploadDrawableTexture(context, R.drawable.painting_mona_lisa, repeat = false)
         map[MAT_PAINTING_PEARL] = uploadDrawableTexture(context, R.drawable.painting_pearl_earring, repeat = false)
         map[MAT_PAINTING_SCREAM] = uploadDrawableTexture(context, R.drawable.painting_the_scream, repeat = false)
+        map[MAT_PAINTING_STARRY] = uploadDrawableTexture(context, R.drawable.painting_starry_night, repeat = false)
+        map[MAT_PAINTING_NIGHT_WATCH] = uploadDrawableTexture(context, R.drawable.painting_night_watch, repeat = false)
 
         return map
     }

@@ -978,8 +978,6 @@ class HouseEngineTest {
         posField.isAccessible = true
         val pitchField = engine.javaClass.getDeclaredField("pitchDeg")
         pitchField.isAccessible = true
-        val toastField = engine.javaClass.getDeclaredField("toastMessage")
-        toastField.isAccessible = true
 
         posField.set(engine, Vec3(0f, 0f, -2.5f))
         pitchField.setFloat(engine, -25f)
@@ -995,10 +993,9 @@ class HouseEngineTest {
                 engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
             }
             val countAfter = engine.world.items.size
-            val toast = toastField.get(engine) as? String ?: ""
+            assertTrue("Thrown item should have settled or shattered cleanly", engine.thrownItems.isEmpty())
             if (countAfter == countBefore) {
                 shatteredCount++
-                assertTrue("Expected shatter toast message, got '$toast'", toast.contains("shattered", ignoreCase = true))
             } else if (countAfter == countBefore + 1) {
                 intactCount++
             }
@@ -1015,8 +1012,143 @@ class HouseEngineTest {
             engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
         }
         assertEquals("Standard tool WRENCH must never shatter on throw", beforeWrench + 1, engine.world.items.size)
+        assertEquals(null, engine.toastMessage)
 
         audio.release()
     }
-}
 
+    @Test
+    fun starryNightAndNightWatchPlacedWithoutEmptyFrames() {
+        val world = HouseLayoutBuilder.build(seed = 99L)
+        val batches = world.staticBatches
+        assertTrue(
+            "Starry Night painting batch must exist in Study",
+            (batches[com.example.game.render.TextureAtlasBuilder.MAT_PAINTING_STARRY]?.size ?: 0) > 0
+        )
+        assertTrue(
+            "The Night Watch painting batch must exist in Master Bedroom",
+            (batches[com.example.game.render.TextureAtlasBuilder.MAT_PAINTING_NIGHT_WATCH]?.size ?: 0) > 0
+        )
+        assertEquals(
+            "Generic empty/placeholder TILE_PAINTING batches must all be removed",
+            0,
+            batches[com.example.game.render.TextureAtlasBuilder.TILE_PAINTING]?.size ?: 0
+        )
+    }
+
+    @Test
+    fun thrownItemsFromStandingEyeLevelLandOnFloorAndNeverStickInAir() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val audio = GameAudioEngine(context)
+        val haseeb = HaseebAiController(audio)
+        val engine = HouseEngine(audio, haseeb)
+        engine.newGame(difficulty = DifficultyLevel.PRACTICE, darkMode = false, seed = 101L)
+        repeat(45) {
+            engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
+        }
+
+        val heldField = engine.javaClass.getDeclaredField("heldItem")
+        heldField.isAccessible = true
+        val heldChargesField = engine.javaClass.getDeclaredField("heldItemCharges")
+        heldChargesField.isAccessible = true
+        val posField = engine.javaClass.getDeclaredField("playerPos")
+        posField.isAccessible = true
+        val yawField = engine.javaClass.getDeclaredField("yawDeg")
+        yawField.isAccessible = true
+        val pitchField = engine.javaClass.getDeclaredField("pitchDeg")
+        pitchField.isAccessible = true
+
+        // 1. Throw horizontally from 1st floor foyer (eye at y ~ 1.65m)
+        posField.set(engine, Vec3(0f, 0f, -1.5f))
+        yawField.setFloat(engine, 180f)
+        pitchField.setFloat(engine, 0f)
+        heldField.set(engine, ItemType.WRENCH)
+        heldChargesField.setInt(engine, 1)
+        assertTrue(engine.throwHeldItem())
+        repeat(60) {
+            engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
+        }
+        assertTrue("Thrown item should settle after flight", engine.thrownItems.isEmpty())
+        val landed1f = engine.world.items.last()
+        assertTrue(
+            "1F thrown item must drop to floor/furniture (< 0.95m), got y=${landed1f.position.y}",
+            landed1f.position.y in 0.0f..0.95f
+        )
+
+        // 2. Throw horizontally from 2nd floor Master Bedroom (eye at y ~ 4.65m)
+        posField.set(engine, Vec3(-6.0f, 3.0f, 3.5f))
+        yawField.setFloat(engine, 0f)
+        pitchField.setFloat(engine, 0f)
+        heldField.set(engine, ItemType.PADLOCK_KEY)
+        heldChargesField.setInt(engine, 1)
+        assertTrue(engine.throwHeldItem())
+        repeat(60) {
+            engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
+        }
+        assertTrue("2F thrown item should settle after flight", engine.thrownItems.isEmpty())
+        val landed2f = engine.world.items.last()
+        assertTrue(
+            "2F thrown item must drop to 2F floor/furniture (3.0m..4.15m), got y=${landed2f.position.y}",
+            landed2f.position.y in 3.0f..4.15f
+        )
+        audio.release()
+    }
+
+    @Test
+    fun hidingCameraRemainsStrictlyHorizontalAndNoHintToastsAppear() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val audio = GameAudioEngine(context)
+        val haseeb = HaseebAiController(audio)
+        val engine = HouseEngine(audio, haseeb)
+        engine.newGame(difficulty = DifficultyLevel.NORMAL, darkMode = false, seed = 55L)
+        repeat(45) {
+            engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
+        }
+
+        val hideSpot = engine.world.hideSpots.first()
+        val enterHidingMethod = engine.javaClass.getDeclaredMethod(
+            "enterHiding",
+            com.example.game.model.HideSpotEntity::class.java
+        )
+        enterHidingMethod.isAccessible = true
+        enterHidingMethod.invoke(engine, hideSpot)
+
+        assertEquals(com.example.game.model.PlayerMode.HIDING, engine.playerMode)
+        val startYaw = engine.yawDeg
+        engine.addLookDelta(dx = 45f, dy = 140f, sensitivity = 1.0f)
+        assertEquals("Pitch must remain strictly horizontal (0f) while hiding", 0f, engine.pitchDeg, 0.001f)
+        assertTrue("Horizontal yaw should still turn while hiding", engine.yawDeg != startYaw)
+
+        engine.addLookDelta(dx = -20f, dy = -180f, sensitivity = 1.0f)
+        assertEquals("Pitch must remain strictly 0f on upward drag while hiding", 0f, engine.pitchDeg, 0.001f)
+        assertEquals(null, engine.toastMessage)
+
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val vm = GameViewModel(app)
+        assertEquals("", vm.uiState.value.loadingTip)
+        assertEquals(null, vm.uiState.value.toastMessage)
+        assertEquals(null, vm.uiState.value.haseebAlertBanner)
+        vm.audioEngine.release()
+        audio.release()
+    }
+
+    @Test
+    fun footstepSurfaceMappingAndSoundPoolPlaybackWork() {
+        assertEquals(com.example.game.world.FootstepSurface.WOOD, HouseLayoutBuilder.getFootstepSurface(Vec3(0f, 0f, 5f)))
+        assertEquals(com.example.game.world.FootstepSurface.WOOD, HouseLayoutBuilder.getFootstepSurface(Vec3(-7.4f, 3f, 5.2f)))
+        assertEquals(com.example.game.world.FootstepSurface.STONE, HouseLayoutBuilder.getFootstepSurface(Vec3(-7f, 0f, -4f)))
+        assertEquals(com.example.game.world.FootstepSurface.STONE, HouseLayoutBuilder.getFootstepSurface(Vec3(6f, 0f, 5f)))
+        assertEquals(com.example.game.world.FootstepSurface.STONE, HouseLayoutBuilder.getFootstepSurface(Vec3(0f, -3f, -2f)))
+        assertEquals(com.example.game.world.FootstepSurface.STONE, HouseLayoutBuilder.getFootstepSurface(Vec3(0f, 0f, 11f)))
+        assertEquals(com.example.game.world.FootstepSurface.STONE, HouseLayoutBuilder.getFootstepSurface(Vec3(0f, 3f, 11f)))
+        assertEquals(com.example.game.world.FootstepSurface.GRAVEL, HouseLayoutBuilder.getFootstepSurface(Vec3(1f, 0f, -14f)))
+
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val audio = GameAudioEngine(context)
+        for (surface in com.example.game.world.FootstepSurface.entries) {
+            audio.playFootstep(crouching = false, sprinting = false, surface = surface)
+            audio.playHaseebFootstep(distance = 4.5f, chasing = true, surface = surface)
+        }
+        audio.release()
+    }
+}

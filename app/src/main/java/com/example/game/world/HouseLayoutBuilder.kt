@@ -17,6 +17,12 @@ import com.example.game.render.MultiMaterialMeshBuilder
 import com.example.game.render.TextureAtlasBuilder
 import kotlin.random.Random
 
+enum class FootstepSurface {
+    WOOD,
+    STONE,
+    GRAVEL
+}
+
 data class StairRamp(
     val minX: Float,
     val maxX: Float,
@@ -211,9 +217,10 @@ object HouseLayoutBuilder {
             if (topY > doorTopY + 0.02f) {
                 emitSeg(doorMinX, doorTopY, doorMaxX, topY)
             }
-            addBox(doorMinX - 0.05f, bottomY, z1 - 0.03f, doorMinX + 0.03f, doorTopY, z2 + 0.03f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
-            addBox(doorMaxX - 0.03f, bottomY, z1 - 0.03f, doorMaxX + 0.05f, doorTopY, z2 + 0.03f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
-            addBox(doorMinX - 0.05f, doorTopY, z1 - 0.03f, doorMaxX + 0.05f, doorTopY + 0.07f, z2 + 0.03f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
+            // Non-overlapping recessed casing jambs & lintel header with zero coplanar z-fighting against walls, floor, or door leaves
+            addBox(doorMinX - 0.075f, bottomY + 0.002f, z1 - 0.032f, doorMinX + 0.016f, doorTopY - 0.002f, z2 + 0.032f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
+            addBox(doorMaxX - 0.016f, bottomY + 0.002f, z1 - 0.032f, doorMaxX + 0.075f, doorTopY - 0.002f, z2 + 0.032f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
+            addBox(doorMinX - 0.085f, doorTopY, z1 - 0.036f, doorMaxX + 0.085f, doorTopY + 0.075f, z2 + 0.036f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
         }
 
         fun addWallZ(
@@ -253,9 +260,10 @@ object HouseLayoutBuilder {
             if (topY > doorTopY + 0.02f) {
                 emitSeg(doorTopY, doorMinZ, topY, doorMaxZ)
             }
-            addBox(x1 - 0.03f, bottomY, doorMinZ - 0.05f, x2 + 0.03f, doorTopY, doorMinZ + 0.03f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
-            addBox(x1 - 0.03f, bottomY, doorMaxZ - 0.03f, x2 + 0.03f, doorTopY, doorMaxZ + 0.05f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
-            addBox(x1 - 0.03f, doorTopY, doorMinZ - 0.05f, x2 + 0.03f, doorTopY + 0.07f, doorMaxZ + 0.05f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
+            // Non-overlapping recessed casing jambs & lintel header with zero coplanar z-fighting against walls, floor, or door leaves
+            addBox(x1 - 0.032f, bottomY + 0.002f, doorMinZ - 0.075f, x2 + 0.032f, doorTopY - 0.002f, doorMinZ + 0.016f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
+            addBox(x1 - 0.032f, bottomY + 0.002f, doorMaxZ - 0.016f, x2 + 0.032f, doorTopY - 0.002f, doorMaxZ + 0.075f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
+            addBox(x1 - 0.036f, doorTopY, doorMinZ - 0.085f, x2 + 0.036f, doorTopY + 0.075f, doorMaxZ + 0.085f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
         }
 
         /**
@@ -1010,7 +1018,8 @@ object HouseLayoutBuilder {
             addBox(10.29f, dy - 0.02f, -8.32f, 10.32f, dy + 0.02f, -8.18f, TextureAtlasBuilder.TILE_METAL, TINT_BRASS, collide = false)
         }
         addPottedPlant(10.8f, 0.0f, -6.9f, scale = 0.95f)
-        addFramedPainting(8.35f, 1.68f, -8.87f, artWidth = 1.20f, artHeight = 0.88f, facing = "SOUTH", paintingMatId = TextureAtlasBuilder.TILE_PAINTING)
+        // THE STARRY NIGHT (738x387 -> 1.62m x 0.85m) mounted in Study facing South!
+        addFramedPainting(8.35f, 1.68f, -8.87f, artWidth = 1.62f, artHeight = 0.85f, facing = "SOUTH", paintingMatId = TextureAtlasBuilder.MAT_PAINTING_STARRY)
 
         // Iron Safe Cabinet (hollow steel housing + corner molding)
         addBox(10.1f, 0.0f, -1.8f, 11.35f, 1.4f, -1.68f, TextureAtlasBuilder.TILE_METAL)
@@ -1045,7 +1054,6 @@ object HouseLayoutBuilder {
         addSofa(cx = 3.25f, floorY = 3.0f, cz = 8.45f, length = 1.45f, depth = 0.68f, facing = "NORTH", tint = TINT_SOFA_VELVET_PLUM)
         // GIRL WITH A PEARL EARRING (463x663 -> 0.82m x 1.18m) in ornate frame on Upper Hallway South Wall!
         addFramedPainting(-2.25f, 4.65f, 9.37f, artWidth = 0.82f, artHeight = 1.18f, facing = "NORTH", paintingMatId = TextureAtlasBuilder.MAT_PAINTING_PEARL)
-        addFramedPainting(2.25f, 4.65f, 9.37f, artWidth = 0.86f, artHeight = 1.12f, facing = "NORTH", paintingMatId = TextureAtlasBuilder.TILE_PAINTING)
 
         // --- MASTER BEDROOM (Spawn Room) — Layered Realistic Carved Four-Poster Canopy/Finial Bed ---
         addBox(-10.0f, 3.012f, 2.5f, -5.6f, 3.028f, 7.6f, TextureAtlasBuilder.TILE_RUG_RED, collide = false)
@@ -1094,7 +1102,8 @@ object HouseLayoutBuilder {
         addBox(-5.85f, 3.0f, -0.82f, -4.82f, 5.05f, 0.75f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD)
         addBox(-5.88f, 5.02f, -0.85f, -4.79f, 5.14f, 0.78f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
         addBox(-5.86f, 3.16f, 0.74f, -4.81f, 4.92f, 0.77f, TextureAtlasBuilder.MAT_OAK_FURNITURE, TINT_WARM_WOOD, collide = false)
-        addFramedPainting(-7.6f, 4.65f, 9.37f, artWidth = 1.15f, artHeight = 0.85f, facing = "NORTH", paintingMatId = TextureAtlasBuilder.TILE_PAINTING)
+        // THE NIGHT WATCH (496x403 -> 1.18m x 0.96m) mounted in Master Bedroom facing North!
+        addFramedPainting(-7.6f, 4.65f, 9.37f, artWidth = 1.18f, artHeight = 0.96f, facing = "NORTH", paintingMatId = TextureAtlasBuilder.MAT_PAINTING_NIGHT_WATCH)
 
         // --- GUEST BEDROOM — Layered Carved Oak/Emerald Bed ---
         addBox(5.8f, 3.012f, 2.4f, 9.8f, 3.028f, 7.2f, TextureAtlasBuilder.TILE_RUG_RED, collide = false)
@@ -1656,5 +1665,16 @@ object HouseLayoutBuilder {
             else -> "North Hallway"
         }
         return room to "Ground Floor"
+    }
+
+    fun getFootstepSurface(pos: Vec3): FootstepSurface {
+        if (pos.y < -1.1f) return FootstepSurface.STONE
+        if (pos.z > 9.6f) return FootstepSurface.STONE
+        if (pos.z < -9.05f && pos.y < 2.3f) return FootstepSurface.GRAVEL
+        if (pos.y < 2.3f) {
+            if (pos.x < -3.2f && pos.z < 1.2f) return FootstepSurface.STONE // Washroom slate
+            if (pos.x > 3.2f && pos.z >= 1.2f) return FootstepSurface.STONE // Kitchen tile
+        }
+        return FootstepSurface.WOOD
     }
 }
