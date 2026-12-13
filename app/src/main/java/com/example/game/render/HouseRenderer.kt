@@ -60,6 +60,7 @@ class HouseRenderer(
     private var bearTrapOpenVbo = 0 to 0
     private var bearTrapClosedVbo = 0 to 0
     private var wellBucketVbo = 0 to 0
+    private var wellWindlassVbo = 0 to 0
     private var breakerBodyVbo = 0 to 0
     private var breakerSwitchVbo = 0 to 0
     private var statusBulbVbo = 0 to 0
@@ -69,13 +70,17 @@ class HouseRenderer(
 
     private val itemVbos = HashMap<ItemType, Pair<Int, Int>>()
 
-    // Haseeb articulated part VBOs
+    // Haseeb articulated part VBOs (upper arms + forearms + thighs + shins)
     private var haseebHeadVbo = 0 to 0
     private var haseebTorsoVbo = 0 to 0
-    private var haseebLeftArmVbo = 0 to 0
-    private var haseebRightArmVbo = 0 to 0
-    private var haseebLeftLegVbo = 0 to 0
-    private var haseebRightLegVbo = 0 to 0
+    private var haseebLeftUpperArmVbo = 0 to 0
+    private var haseebLeftForearmVbo = 0 to 0
+    private var haseebRightUpperArmVbo = 0 to 0
+    private var haseebRightForearmVbo = 0 to 0
+    private var haseebLeftThighVbo = 0 to 0
+    private var haseebLeftShinVbo = 0 to 0
+    private var haseebRightThighVbo = 0 to 0
+    private var haseebRightShinVbo = 0 to 0
 
     // Pre-allocated scratch matrices to eliminate per-frame GC churn
     private val projMatrix = FloatArray(16)
@@ -83,6 +88,7 @@ class HouseRenderer(
     private val vpMatrix = FloatArray(16)
     private val modelMatrix = FloatArray(16)
     private val subMatrix = FloatArray(16)
+    private val jointMatrix = FloatArray(16)
     private val mvpMatrix = FloatArray(16)
 
     private var lastTimeNs = System.nanoTime()
@@ -95,7 +101,7 @@ class HouseRenderer(
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         releaseGlResources()
 
-        GLES20.glClearColor(0.035f, 0.03f, 0.04f, 1.0f)
+        GLES20.glClearColor(0.022f, 0.026f, 0.044f, 1.0f)
         GLES20.glEnable(GLES20.GL_DEPTH_TEST)
         GLES20.glEnable(GLES20.GL_CULL_FACE)
         GLES20.glCullFace(GLES20.GL_BACK)
@@ -190,9 +196,9 @@ class HouseRenderer(
         }
 
         if (isDarkMode) {
-            GLES20.glClearColor(0.035f, 0.03f, 0.04f, 1.0f)
+            GLES20.glClearColor(0.022f, 0.026f, 0.044f, 1.0f)
         } else {
-            GLES20.glClearColor(0.15f, 0.16f, 0.19f, 1.0f)
+            GLES20.glClearColor(0.065f, 0.080f, 0.125f, 1.0f)
         }
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
         GLES20.glUseProgram(shader.programId)
@@ -345,17 +351,44 @@ class HouseRenderer(
                 drawCenteredBox(cx, sideCenterY, cz - d * 0.5f + wallT * 0.5f, w - wallT * 2f, sideH, wallT, cr, cg, cb)
                 drawCenteredBox(cx, sideCenterY, cz + d * 0.5f - wallT * 0.5f, w - wallT * 2f, sideH, wallT, cr, cg, cb)
 
-                // Proud beveled faceplate along slideDir so closed/open drawers read as solid cabinet fronts
+                // Proud beveled faceplate + recessed dark groove molding along slideDir
                 val frontThick = 0.032f
+                val trimR = cr * 0.58f
+                val trimG = cg * 0.52f
+                val trimB = cb * 0.46f
                 when {
-                    drawer.slideDir.x > 0.5f ->
-                        drawCenteredBox(cx + w * 0.5f - 0.006f, cy, cz, frontThick, h + 0.018f, d + 0.022f, minOf(1f, cr * 1.06f), minOf(1f, cg * 1.05f), minOf(1f, cb * 1.04f))
-                    drawer.slideDir.x < -0.5f ->
-                        drawCenteredBox(cx - w * 0.5f + 0.006f, cy, cz, frontThick, h + 0.018f, d + 0.022f, minOf(1f, cr * 1.06f), minOf(1f, cg * 1.05f), minOf(1f, cb * 1.04f))
-                    drawer.slideDir.z > 0.5f ->
-                        drawCenteredBox(cx, cy, cz + d * 0.5f - 0.006f, w + 0.022f, h + 0.018f, frontThick, minOf(1f, cr * 1.06f), minOf(1f, cg * 1.05f), minOf(1f, cb * 1.04f))
-                    else ->
-                        drawCenteredBox(cx, cy, cz - d * 0.5f + 0.006f, w + 0.022f, h + 0.018f, frontThick, minOf(1f, cr * 1.06f), minOf(1f, cg * 1.05f), minOf(1f, cb * 1.04f))
+                    drawer.slideDir.x > 0.5f -> {
+                        val fx = cx + w * 0.5f - 0.006f
+                        drawCenteredBox(fx, cy, cz, frontThick, h + 0.018f, d + 0.022f, minOf(1f, cr * 1.06f), minOf(1f, cg * 1.05f), minOf(1f, cb * 1.04f))
+                        drawCenteredBox(fx + 0.014f, cy + h * 0.36f, cz, 0.008f, 0.014f, d - 0.06f, trimR, trimG, trimB)
+                        drawCenteredBox(fx + 0.014f, cy - h * 0.36f, cz, 0.008f, 0.014f, d - 0.06f, trimR, trimG, trimB)
+                        drawCenteredBox(fx + 0.014f, cy, cz + d * 0.40f, 0.008f, h * 0.74f, 0.014f, trimR, trimG, trimB)
+                        drawCenteredBox(fx + 0.014f, cy, cz - d * 0.40f, 0.008f, h * 0.74f, 0.014f, trimR, trimG, trimB)
+                    }
+                    drawer.slideDir.x < -0.5f -> {
+                        val fx = cx - w * 0.5f + 0.006f
+                        drawCenteredBox(fx, cy, cz, frontThick, h + 0.018f, d + 0.022f, minOf(1f, cr * 1.06f), minOf(1f, cg * 1.05f), minOf(1f, cb * 1.04f))
+                        drawCenteredBox(fx - 0.014f, cy + h * 0.36f, cz, 0.008f, 0.014f, d - 0.06f, trimR, trimG, trimB)
+                        drawCenteredBox(fx - 0.014f, cy - h * 0.36f, cz, 0.008f, 0.014f, d - 0.06f, trimR, trimG, trimB)
+                        drawCenteredBox(fx - 0.014f, cy, cz + d * 0.40f, 0.008f, h * 0.74f, 0.014f, trimR, trimG, trimB)
+                        drawCenteredBox(fx - 0.014f, cy, cz - d * 0.40f, 0.008f, h * 0.74f, 0.014f, trimR, trimG, trimB)
+                    }
+                    drawer.slideDir.z > 0.5f -> {
+                        val fz = cz + d * 0.5f - 0.006f
+                        drawCenteredBox(cx, cy, fz, w + 0.022f, h + 0.018f, frontThick, minOf(1f, cr * 1.06f), minOf(1f, cg * 1.05f), minOf(1f, cb * 1.04f))
+                        drawCenteredBox(cx, cy + h * 0.36f, fz + 0.014f, w - 0.06f, 0.014f, 0.008f, trimR, trimG, trimB)
+                        drawCenteredBox(cx, cy - h * 0.36f, fz + 0.014f, w - 0.06f, 0.014f, 0.008f, trimR, trimG, trimB)
+                        drawCenteredBox(cx + w * 0.40f, cy, fz + 0.014f, 0.014f, h * 0.74f, 0.008f, trimR, trimG, trimB)
+                        drawCenteredBox(cx - w * 0.40f, cy, fz + 0.014f, 0.014f, h * 0.74f, 0.008f, trimR, trimG, trimB)
+                    }
+                    else -> {
+                        val fz = cz - d * 0.5f + 0.006f
+                        drawCenteredBox(cx, cy, fz, w + 0.022f, h + 0.018f, frontThick, minOf(1f, cr * 1.06f), minOf(1f, cg * 1.05f), minOf(1f, cb * 1.04f))
+                        drawCenteredBox(cx, cy + h * 0.36f, fz - 0.014f, w - 0.06f, 0.014f, 0.008f, trimR, trimG, trimB)
+                        drawCenteredBox(cx, cy - h * 0.36f, fz - 0.014f, w - 0.06f, 0.014f, 0.008f, trimR, trimG, trimB)
+                        drawCenteredBox(cx + w * 0.40f, cy, fz - 0.014f, 0.014f, h * 0.74f, 0.008f, trimR, trimG, trimB)
+                        drawCenteredBox(cx - w * 0.40f, cy, fz - 0.014f, 0.014f, h * 0.74f, 0.008f, trimR, trimG, trimB)
+                    }
                 }
 
                 // Brass escutcheon plate + turned brass pull knob
@@ -508,11 +541,21 @@ class HouseRenderer(
                 drawVbo(padlockVbo.first, padlockVbo.second, modelMatrix)
             }
 
-            // Backyard Wishing Well raised bucket when cranked
-            if (engine.world.well.isCranked) {
-                val bucketPos = engine.world.wellBucketAnchor
+            // Backyard Wishing Well rotating windlass + bucket rising smoothly out of the shaft
+            run {
+                val crankP = engine.world.well.crankProgress.coerceIn(0f, 1f)
                 Matrix.setIdentityM(modelMatrix, 0)
-                Matrix.translateM(modelMatrix, 0, bucketPos.x, bucketPos.y, bucketPos.z)
+                Matrix.translateM(modelMatrix, 0, 5.5f, 1.98f, -14.5f)
+                Matrix.rotateM(modelMatrix, 0, crankP * 720f, 1f, 0f, 0f)
+                GLES20.glUniform3f(shader.uTintLoc, 0.88f, 0.82f, 0.74f)
+                drawVbo(wellWindlassVbo.first, wellWindlassVbo.second, modelMatrix)
+
+                val bucketPos = engine.world.wellBucketAnchor
+                val bx = 5.5f
+                val by = 0.45f + crankP * (bucketPos.y - 0.45f)
+                val bz = -14.50f + crankP * (bucketPos.z + 14.50f)
+                Matrix.setIdentityM(modelMatrix, 0)
+                Matrix.translateM(modelMatrix, 0, bx, by, bz)
                 GLES20.glUniform3f(shader.uTintLoc, 0.88f, 0.78f, 0.66f)
                 drawVbo(wellBucketVbo.first, wellBucketVbo.second, modelMatrix)
             }
@@ -640,83 +683,140 @@ class HouseRenderer(
             snap.aiState != HaseebAiState.KNOCKING_OUT_PLAYER &&
             snap.aiState != HaseebAiState.BALCONY_THROW &&
             snap.aiState != HaseebAiState.STUNNED
+        val peer = snap.crouchPeerBlend.coerceIn(0f, 1f)
+        val push = snap.doorPushBlend.coerceIn(0f, 1f)
+        val lunge = snap.lungeBlend.coerceIn(0f, 1f)
+
         val legSwing = if (isMoving) sin(snap.walkCycle) * 34f else 0f
         val armSwing = if (isMoving) sin(snap.walkCycle) * 28f else 0f
-        val bodyBob = if (isMoving) abs(sin(snap.walkCycle)) * 0.036f else 0f
-        val creepyHunch = if (snap.aiState == HaseebAiState.STUNNED) 26f else snap.bodyLeanDeg
+        val leftKneeBend = if (isMoving) maxOf(0f, -cos(snap.walkCycle)) * 26f else 0f
+        val rightKneeBend = if (isMoving) maxOf(0f, cos(snap.walkCycle)) * 26f else 0f
+        val bodyBob = (if (isMoving) abs(sin(snap.walkCycle)) * 0.036f else 0f) - peer * 0.24f
+
+        val creepyHunch = (if (snap.aiState == HaseebAiState.STUNNED) 26f else snap.bodyLeanDeg) + lunge * 14f + peer * 10f
         val strikeTwist = if (snap.aiState == HaseebAiState.KNOCKING_OUT_PLAYER) snap.knockoutSwingDeg * 0.28f else 0f
 
         Matrix.setIdentityM(modelMatrix, 0)
         Matrix.translateM(modelMatrix, 0, snap.position.x, snap.position.y + bodyBob, snap.position.z)
         Matrix.rotateM(modelMatrix, 0, snap.yawDeg + strikeTwist, 0f, 1f, 0f)
 
+        // Torso
         System.arraycopy(modelMatrix, 0, subMatrix, 0, 16)
         Matrix.translateM(subMatrix, 0, 0f, 0.78f, 0f)
         Matrix.rotateM(subMatrix, 0, creepyHunch, 1f, 0f, 0f)
         drawVbo(haseebTorsoVbo.first, haseebTorsoVbo.second, subMatrix)
 
+        // Head (with erratic horror head-twitch roll + yaw during idle/search)
         val headOffsetZ = 0.05f + creepyHunch * 0.008f
         System.arraycopy(modelMatrix, 0, subMatrix, 0, 16)
         Matrix.translateM(subMatrix, 0, 0f, 1.44f, headOffsetZ)
-        Matrix.rotateM(subMatrix, 0, snap.headShakeDeg, 0f, 1f, 0f)
+        Matrix.rotateM(subMatrix, 0, snap.headShakeDeg + snap.headTwitchDeg, 0f, 1f, 0f)
         when (snap.aiState) {
-            HaseebAiState.WAITING_AT_HIDE -> Matrix.rotateM(subMatrix, 0, 16f, 1f, 0f, 0f)
+            HaseebAiState.WAITING_AT_HIDE -> Matrix.rotateM(subMatrix, 0, 16f + peer * 8f, 1f, 0f, 0f)
             HaseebAiState.STUNNED -> Matrix.rotateM(subMatrix, 0, 28f, 1f, 0f, 0f)
-            else -> Matrix.rotateM(subMatrix, 0, 4f, 0f, 0f, 1f)
+            else -> Matrix.rotateM(subMatrix, 0, 4f + snap.headTwitchDeg * 0.55f, 0f, 0f, 1f)
         }
         drawVbo(haseebHeadVbo.first, haseebHeadVbo.second, subMatrix)
 
+        // Articulated Left Arm (Upper Arm + Elbow Joint + Forearm)
         System.arraycopy(modelMatrix, 0, subMatrix, 0, 16)
         Matrix.translateM(subMatrix, 0, -0.25f, 1.38f, headOffsetZ)
+        var lElbow = -14f
         when (snap.aiState) {
-            HaseebAiState.BALCONY_THROW -> Matrix.rotateM(subMatrix, 0, snap.armThrowDeg, 1f, 0f, 0f)
+            HaseebAiState.BALCONY_THROW -> {
+                Matrix.rotateM(subMatrix, 0, snap.armThrowDeg, 1f, 0f, 0f)
+                lElbow = -24f
+            }
             HaseebAiState.STUNNED -> {
                 Matrix.rotateM(subMatrix, 0, 18f, 1f, 0f, 0f)
                 Matrix.rotateM(subMatrix, 0, -16f, 0f, 0f, 1f)
+                lElbow = -28f
             }
             HaseebAiState.WAITING_AT_HIDE -> {
-                Matrix.rotateM(subMatrix, 0, -48f, 1f, 0f, 0f)
+                Matrix.rotateM(subMatrix, 0, -48f - peer * 14f, 1f, 0f, 0f)
                 Matrix.rotateM(subMatrix, 0, -14f, 0f, 1f, 0f)
+                lElbow = -32f
             }
             HaseebAiState.KNOCKING_OUT_PLAYER -> {
                 Matrix.rotateM(subMatrix, 0, -68f, 1f, 0f, 0f)
                 Matrix.rotateM(subMatrix, 0, -24f, 0f, 1f, 0f)
+                lElbow = -36f
             }
-            HaseebAiState.CHASING -> Matrix.rotateM(subMatrix, 0, -76f, 1f, 0f, 0f)
-            else -> Matrix.rotateM(subMatrix, 0, armSwing, 1f, 0f, 0f)
+            HaseebAiState.CHASING -> {
+                Matrix.rotateM(subMatrix, 0, -62f - lunge * 24f + armSwing * 0.28f, 1f, 0f, 0f)
+                lElbow = -26f
+            }
+            else -> {
+                Matrix.rotateM(subMatrix, 0, armSwing - lunge * 20f, 1f, 0f, 0f)
+                lElbow = -16f - maxOf(0f, -armSwing) * 0.45f
+            }
         }
-        drawVbo(haseebLeftArmVbo.first, haseebLeftArmVbo.second, subMatrix)
+        drawVbo(haseebLeftUpperArmVbo.first, haseebLeftUpperArmVbo.second, subMatrix)
+        System.arraycopy(subMatrix, 0, jointMatrix, 0, 16)
+        Matrix.translateM(jointMatrix, 0, 0f, -0.29f, 0f)
+        Matrix.rotateM(jointMatrix, 0, lElbow, 1f, 0f, 0f)
+        drawVbo(haseebLeftForearmVbo.first, haseebLeftForearmVbo.second, jointMatrix)
 
+        // Articulated Right Arm (Upper Arm + Elbow Joint + Forearm, plus door-push extension)
         System.arraycopy(modelMatrix, 0, subMatrix, 0, 16)
         Matrix.translateM(subMatrix, 0, 0.25f, 1.38f, headOffsetZ)
+        var rElbow = -14f
         when (snap.aiState) {
-            HaseebAiState.BALCONY_THROW -> Matrix.rotateM(subMatrix, 0, snap.armThrowDeg, 1f, 0f, 0f)
+            HaseebAiState.BALCONY_THROW -> {
+                Matrix.rotateM(subMatrix, 0, snap.armThrowDeg, 1f, 0f, 0f)
+                rElbow = -24f
+            }
             HaseebAiState.STUNNED -> {
                 Matrix.rotateM(subMatrix, 0, 16f, 1f, 0f, 0f)
                 Matrix.rotateM(subMatrix, 0, 18f, 0f, 0f, 1f)
+                rElbow = -28f
             }
             HaseebAiState.WAITING_AT_HIDE -> {
-                Matrix.rotateM(subMatrix, 0, -66f, 1f, 0f, 0f)
+                Matrix.rotateM(subMatrix, 0, -66f - peer * 14f, 1f, 0f, 0f)
                 Matrix.rotateM(subMatrix, 0, 18f, 0f, 1f, 0f)
+                rElbow = -28f
             }
             HaseebAiState.KNOCKING_OUT_PLAYER -> {
                 Matrix.rotateM(subMatrix, 0, -96f, 1f, 0f, 0f)
                 Matrix.rotateM(subMatrix, 0, snap.knockoutSwingDeg, 0f, 1f, 0f)
+                rElbow = -20f
             }
-            HaseebAiState.CHASING -> Matrix.rotateM(subMatrix, 0, -76f - armSwing * 0.35f, 1f, 0f, 0f)
-            else -> Matrix.rotateM(subMatrix, 0, -armSwing, 1f, 0f, 0f)
+            HaseebAiState.CHASING -> {
+                val pushPitch = push * -22f
+                Matrix.rotateM(subMatrix, 0, -64f - lunge * 24f + pushPitch - armSwing * 0.35f, 1f, 0f, 0f)
+                rElbow = -24f + push * 14f
+            }
+            else -> {
+                val pushPitch = push * -68f
+                Matrix.rotateM(subMatrix, 0, (-armSwing) * (1f - push) + pushPitch, 1f, 0f, 0f)
+                rElbow = -16f - maxOf(0f, armSwing) * 0.45f - push * 8f
+            }
         }
-        drawVbo(haseebRightArmVbo.first, haseebRightArmVbo.second, subMatrix)
+        drawVbo(haseebRightUpperArmVbo.first, haseebRightUpperArmVbo.second, subMatrix)
+        System.arraycopy(subMatrix, 0, jointMatrix, 0, 16)
+        Matrix.translateM(jointMatrix, 0, 0f, -0.29f, 0f)
+        Matrix.rotateM(jointMatrix, 0, rElbow, 1f, 0f, 0f)
+        drawVbo(haseebRightForearmVbo.first, haseebRightForearmVbo.second, jointMatrix)
 
+        // Articulated Left Leg (Thigh + Knee Joint + Shin/Foot)
         System.arraycopy(modelMatrix, 0, subMatrix, 0, 16)
         Matrix.translateM(subMatrix, 0, -0.10f, 0.78f, 0f)
-        Matrix.rotateM(subMatrix, 0, legSwing, 1f, 0f, 0f)
-        drawVbo(haseebLeftLegVbo.first, haseebLeftLegVbo.second, subMatrix)
+        Matrix.rotateM(subMatrix, 0, legSwing - peer * 34f, 1f, 0f, 0f)
+        drawVbo(haseebLeftThighVbo.first, haseebLeftThighVbo.second, subMatrix)
+        System.arraycopy(subMatrix, 0, jointMatrix, 0, 16)
+        Matrix.translateM(jointMatrix, 0, 0f, -0.40f, 0f)
+        Matrix.rotateM(jointMatrix, 0, leftKneeBend + peer * 54f, 1f, 0f, 0f)
+        drawVbo(haseebLeftShinVbo.first, haseebLeftShinVbo.second, jointMatrix)
 
+        // Articulated Right Leg (Thigh + Knee Joint + Shin/Foot)
         System.arraycopy(modelMatrix, 0, subMatrix, 0, 16)
         Matrix.translateM(subMatrix, 0, 0.10f, 0.78f, 0f)
-        Matrix.rotateM(subMatrix, 0, -legSwing, 1f, 0f, 0f)
-        drawVbo(haseebRightLegVbo.first, haseebRightLegVbo.second, subMatrix)
+        Matrix.rotateM(subMatrix, 0, -legSwing - peer * 34f, 1f, 0f, 0f)
+        drawVbo(haseebRightThighVbo.first, haseebRightThighVbo.second, subMatrix)
+        System.arraycopy(subMatrix, 0, jointMatrix, 0, 16)
+        Matrix.translateM(jointMatrix, 0, 0f, -0.40f, 0f)
+        Matrix.rotateM(jointMatrix, 0, rightKneeBend + peer * 54f, 1f, 0f, 0f)
+        drawVbo(haseebRightShinVbo.first, haseebRightShinVbo.second, jointMatrix)
     }
 
     private fun drawVbo(vboId: Int, vertexCount: Int, model: FloatArray) {
@@ -929,9 +1029,18 @@ class HouseRenderer(
         // Wishing Well Bucket + Rope
         val bucket = LowPolyMeshBuilder().apply {
             addTaperedCylinder(0f, -0.22f, 0f, 0.15f, 0.20f, 0.26f, 10, 0.56f, 0.40f, 0.28f, TextureAtlasBuilder.TILE_MAHOGANY)
-            addCylinder(0f, 0.04f, 0f, 0.015f, 1.25f, 6, 0.72f, 0.64f, 0.46f, TextureAtlasBuilder.TILE_OAK_FLOOR)
+            addCylinder(0f, 0.04f, 0f, 0.015f, 1.45f, 6, 0.72f, 0.64f, 0.46f, TextureAtlasBuilder.TILE_OAK_FLOOR)
         }
         wellBucketVbo = createVbo(bucket.toFloatArray()) to bucket.vertexCount
+
+        // Wishing Well Wooden Windlass Axle + Iron Crank Handle (centered at axle origin)
+        val windlass = LowPolyMeshBuilder().apply {
+            addBox(-0.68f, -0.075f, -0.075f, 0.68f, 0.075f, 0.075f, 0.64f, 0.45f, 0.28f, TextureAtlasBuilder.TILE_MAHOGANY)
+            addBox(0.68f, -0.028f, -0.028f, 0.88f, 0.028f, 0.028f, 0.48f, 0.52f, 0.58f, TextureAtlasBuilder.TILE_METAL)
+            addBox(0.84f, -0.03f, -0.03f, 0.90f, 0.30f, 0.03f, 0.48f, 0.52f, 0.58f, TextureAtlasBuilder.TILE_METAL)
+            addBox(0.84f, 0.24f, -0.03f, 1.04f, 0.30f, 0.03f, 0.68f, 0.48f, 0.26f, TextureAtlasBuilder.TILE_OAK_FLOOR)
+        }
+        wellWindlassVbo = createVbo(windlass.toFloatArray()) to windlass.vertexCount
     }
 
     private fun uploadItemMeshes() {
@@ -991,6 +1100,51 @@ class HouseRenderer(
                     b.addCylinder(0.018f, 0.148f, -0.185f, 0.008f, 0.05f, 6, 0.84f, 0.88f, 0.92f, TextureAtlasBuilder.TILE_METAL)
                     b.addRoundedDome(0f, 0.15f, -0.185f, 0.018f, 0.014f, 0.014f, 2, 8, 0.45f, 0.95f, 1.0f, TextureAtlasBuilder.TILE_LAMP_GLOW)
                 }
+                ItemType.TABLE_LAMP -> {
+                    b.addTaperedCylinder(0f, 0.0f, 0f, 0.105f, 0.072f, 0.042f, 12, 0.86f, 0.70f, 0.28f, TextureAtlasBuilder.TILE_METAL)
+                    b.addTaperedCylinder(0f, 0.042f, 0f, 0.026f, 0.018f, 0.165f, 10, 0.86f, 0.70f, 0.28f, TextureAtlasBuilder.TILE_METAL)
+                    b.addTaperedCylinder(0f, 0.195f, 0f, 0.155f, 0.088f, 0.175f, 12, r, g, bl, TextureAtlasBuilder.TILE_LAMP_GLOW)
+                }
+                ItemType.CERAMIC_VASE -> {
+                    b.addTaperedCylinder(0f, 0.0f, 0f, 0.068f, 0.118f, 0.135f, 12, r, g, bl, TextureAtlasBuilder.TILE_WHITE_SOLID)
+                    b.addTaperedCylinder(0f, 0.135f, 0f, 0.118f, 0.048f, 0.115f, 12, r * 0.95f, g * 0.95f, bl * 0.95f, TextureAtlasBuilder.TILE_WHITE_SOLID)
+                    b.addTaperedCylinder(0f, 0.25f, 0f, 0.048f, 0.070f, 0.072f, 12, 0.94f, 0.90f, 0.84f, TextureAtlasBuilder.TILE_WHITE_SOLID)
+                }
+                ItemType.METAL_KETTLE -> {
+                    b.addTaperedCylinder(0f, 0.0f, 0f, 0.105f, 0.076f, 0.155f, 12, r, g, bl, TextureAtlasBuilder.TILE_METAL)
+                    b.addRoundedDome(0f, 0.155f, 0f, 0.076f, 0.044f, 0.076f, 3, 10, r * 1.05f, g * 1.05f, bl * 1.05f, TextureAtlasBuilder.TILE_METAL)
+                    b.addCylinder(0f, 0.20f, 0f, 0.018f, 0.024f, 8, 0.18f, 0.18f, 0.20f, TextureAtlasBuilder.TILE_METAL)
+                    b.addTaperedCylinder(0.086f, 0.095f, 0f, 0.020f, 0.012f, 0.072f, 6, r, g, bl, TextureAtlasBuilder.TILE_METAL)
+                }
+                ItemType.VINTAGE_RADIO -> {
+                    b.addBox(-0.125f, 0f, -0.068f, 0.125f, 0.175f, 0.068f, r, g, bl, TextureAtlasBuilder.TILE_MAHOGANY)
+                    b.addCylinder(-0.052f, 0.088f, 0.070f, 0.042f, 0.012f, 10, 0.90f, 0.82f, 0.56f, TextureAtlasBuilder.TILE_LAMP_GLOW)
+                    b.addCylinder(0.062f, 0.065f, 0.070f, 0.019f, 0.014f, 8, 0.84f, 0.72f, 0.30f, TextureAtlasBuilder.TILE_METAL)
+                    b.addCylinder(0.088f, 0.175f, -0.038f, 0.006f, 0.145f, 6, 0.78f, 0.80f, 0.84f, TextureAtlasBuilder.TILE_METAL)
+                }
+                ItemType.HARDCOVER_BOOK -> {
+                    b.addBox(-0.105f, 0f, -0.078f, 0.105f, 0.044f, 0.078f, r, g, bl, TextureAtlasBuilder.TILE_FABRIC_SOFA)
+                    b.addBox(-0.098f, 0.008f, -0.070f, 0.102f, 0.036f, 0.070f, 0.92f, 0.88f, 0.78f, TextureAtlasBuilder.TILE_WHITE_SOLID)
+                    b.addBox(-0.108f, 0.002f, -0.079f, -0.096f, 0.042f, 0.079f, 0.88f, 0.72f, 0.28f, TextureAtlasBuilder.TILE_METAL)
+                }
+                ItemType.BRASS_CANDLESTICK -> {
+                    b.addTaperedCylinder(0f, 0.0f, 0f, 0.072f, 0.022f, 0.036f, 10, r, g, bl, TextureAtlasBuilder.TILE_METAL)
+                    b.addTaperedCylinder(0f, 0.036f, 0f, 0.018f, 0.030f, 0.145f, 10, r, g, bl, TextureAtlasBuilder.TILE_METAL)
+                    b.addCylinder(0f, 0.18f, 0f, 0.017f, 0.095f, 8, 0.95f, 0.92f, 0.82f, TextureAtlasBuilder.TILE_WHITE_SOLID)
+                    b.addRoundedDome(0f, 0.282f, 0f, 0.011f, 0.022f, 0.011f, 2, 6, 1.0f, 0.78f, 0.28f, TextureAtlasBuilder.TILE_LAMP_GLOW)
+                }
+                ItemType.ALARM_CLOCK -> {
+                    b.addCylinder(0f, 0.088f, 0f, 0.072f, 0.038f, 12, 0.24f, 0.26f, 0.30f, TextureAtlasBuilder.TILE_METAL)
+                    b.addCylinder(0f, 0.088f, 0.012f, 0.056f, 0.022f, 12, 0.94f, 0.92f, 0.84f, TextureAtlasBuilder.TILE_WHITE_SOLID)
+                    b.addRoundedDome(-0.048f, 0.165f, 0f, 0.026f, 0.022f, 0.026f, 2, 8, 0.88f, 0.72f, 0.28f, TextureAtlasBuilder.TILE_METAL)
+                    b.addRoundedDome(0.048f, 0.165f, 0f, 0.026f, 0.022f, 0.026f, 2, 8, 0.88f, 0.72f, 0.28f, TextureAtlasBuilder.TILE_METAL)
+                    b.addCylinder(-0.042f, 0.0f, 0f, 0.009f, 0.026f, 6, 0.82f, 0.72f, 0.30f, TextureAtlasBuilder.TILE_METAL)
+                    b.addCylinder(0.042f, 0.0f, 0f, 0.009f, 0.026f, 6, 0.82f, 0.72f, 0.30f, TextureAtlasBuilder.TILE_METAL)
+                }
+                ItemType.PORCELAIN_MUG -> {
+                    b.addTaperedCylinder(0f, 0.0f, 0f, 0.048f, 0.056f, 0.115f, 12, r, g, bl, TextureAtlasBuilder.TILE_WHITE_SOLID)
+                    b.addBox(0.052f, 0.026f, -0.010f, 0.082f, 0.092f, 0.010f, r * 0.92f, g * 0.92f, bl * 0.92f, TextureAtlasBuilder.TILE_WHITE_SOLID)
+                }
             }
             itemVbos[type] = createVbo(b.toFloatArray()) to b.vertexCount
         }
@@ -1000,10 +1154,14 @@ class HouseRenderer(
         val parts = HaseebCharacterMesh.buildAllParts()
         haseebHeadVbo = createVbo(parts.head) to (parts.head.size / 11)
         haseebTorsoVbo = createVbo(parts.torso) to (parts.torso.size / 11)
-        haseebLeftArmVbo = createVbo(parts.leftArm) to (parts.leftArm.size / 11)
-        haseebRightArmVbo = createVbo(parts.rightArm) to (parts.rightArm.size / 11)
-        haseebLeftLegVbo = createVbo(parts.leftLeg) to (parts.leftLeg.size / 11)
-        haseebRightLegVbo = createVbo(parts.rightLeg) to (parts.rightLeg.size / 11)
+        haseebLeftUpperArmVbo = createVbo(parts.leftUpperArm) to (parts.leftUpperArm.size / 11)
+        haseebLeftForearmVbo = createVbo(parts.leftForearm) to (parts.leftForearm.size / 11)
+        haseebRightUpperArmVbo = createVbo(parts.rightUpperArm) to (parts.rightUpperArm.size / 11)
+        haseebRightForearmVbo = createVbo(parts.rightForearm) to (parts.rightForearm.size / 11)
+        haseebLeftThighVbo = createVbo(parts.leftThigh) to (parts.leftThigh.size / 11)
+        haseebLeftShinVbo = createVbo(parts.leftShin) to (parts.leftShin.size / 11)
+        haseebRightThighVbo = createVbo(parts.rightThigh) to (parts.rightThigh.size / 11)
+        haseebRightShinVbo = createVbo(parts.rightShin) to (parts.rightShin.size / 11)
     }
 
     private fun createVbo(data: FloatArray): Int {

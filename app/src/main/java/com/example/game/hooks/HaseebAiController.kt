@@ -180,6 +180,14 @@ class HaseebAiController(
     private var stunRemainingSec = 0f
     private var haseebStepAcc = 0f
 
+    // Expressive animation states
+    private var twitchTimer = 1.6f
+    private var headTwitchDeg = 0f
+    private var doorPushTimer = 0f
+    private var lungeTimer = 0f
+    private var crouchPeerBlend = 0f
+    private var prevAnimState = HaseebAiState.PATROL
+
     private val rng = Random(System.currentTimeMillis())
 
     override fun configureWorld(
@@ -286,6 +294,13 @@ class HaseebAiController(
         stunRemainingSec = 0f
         haseebStepAcc = 0f
 
+        twitchTimer = 1.6f
+        headTwitchDeg = 0f
+        doorPushTimer = 0f
+        lungeTimer = 0f
+        crouchPeerBlend = 0f
+        prevAnimState = HaseebAiState.PATROL
+
         recentGoalCount = 0
         recentGoalWriteIdx = 0
         clearPenalties()
@@ -380,6 +395,12 @@ class HaseebAiController(
         this.stunRemainingSec = if (this.state == HaseebAiState.STUNNED) stunRemainingSec.coerceAtLeast(0.5f) else 0f
         this.caughtTriggered = false
         this.isFirstDayPatrolLoop = false
+        this.twitchTimer = 1.6f
+        this.headTwitchDeg = 0f
+        this.doorPushTimer = 0f
+        this.lungeTimer = 0f
+        this.crouchPeerBlend = 0f
+        this.prevAnimState = this.state
         resetProgressWindow()
         if (this.state == HaseebAiState.PATROL) {
             pickRandomPatrolPath()
@@ -490,6 +511,12 @@ class HaseebAiController(
         if (doorCloseCooldown > 0f) {
             doorCloseCooldown = (doorCloseCooldown - dt).coerceAtLeast(0f)
         }
+        if (doorPushTimer > 0f) {
+            doorPushTimer = (doorPushTimer - dt).coerceAtLeast(0f)
+        }
+        if (lungeTimer > 0f) {
+            lungeTimer = (lungeTimer - dt).coerceAtLeast(0f)
+        }
 
         // Track player velocity cleanly without allocations
         if (hasLastPlayerPos && dt > 1e-4f) {
@@ -569,6 +596,8 @@ class HaseebAiController(
 
         if (state == HaseebAiState.WAITING_AT_HIDE) {
             stateTimer += dt
+            crouchPeerBlend = (crouchPeerBlend + dt * 4.5f).coerceAtMost(1f)
+            prevAnimState = HaseebAiState.WAITING_AT_HIDE
             val hx = if (hasHideSpotPos) hideTargetX else playerPos.x
             val hz = if (hasHideSpotPos) hideTargetZ else playerPos.z
             val dx = hx - posX
@@ -596,7 +625,8 @@ class HaseebAiController(
                 aiState = HaseebAiState.WAITING_AT_HIDE,
                 distanceToPlayer = dist3dWeighted(posX, posY, posZ, playerPos.x, playerPos.y, playerPos.z),
                 hasLineOfSight = true,
-                alertLabel = "HASEEB PEERS AT YOUR HIDING SPOT..."
+                alertLabel = "HASEEB PEERS AT YOUR HIDING SPOT...",
+                crouchPeerBlend = crouchPeerBlend
             )
             return
         }
@@ -944,6 +974,24 @@ class HaseebAiController(
             }
         }
 
+        if (state == HaseebAiState.CHASING && prevAnimState != HaseebAiState.CHASING) {
+            lungeTimer = 0.55f
+        }
+        prevAnimState = state
+
+        crouchPeerBlend = (crouchPeerBlend - dt * 4.0f).coerceAtLeast(0f)
+
+        val inTwitchState = (state == HaseebAiState.PATROL && patrolPauseTimer > 0f) ||
+            state == HaseebAiState.DISAPPOINTED_SEARCH
+        if (inTwitchState) {
+            twitchTimer -= dt
+            if (twitchTimer <= 0f) {
+                headTwitchDeg = if (rng.nextBoolean()) 16f else -16f
+                twitchTimer = 0.45f + rng.nextFloat() * 0.90f
+            }
+        }
+        headTwitchDeg *= maxOf(0f, 1f - dt * 10f)
+
         updateSnapshot(px, py, pz, canSeePlayer)
     }
 
@@ -965,12 +1013,13 @@ class HaseebAiController(
         if (dist3d > maxVisionRange) return false
         val pitchDeg = atan2(abs(dy).toDouble(), maxOf(0.08f, horizDist).toDouble()).toFloat() * RAD_TO_DEG
         if (pitchDeg > 65f) return false
-        return hasClear3dRay(eyeX, eyeY, eyeZ, tx, ty, tz)
+        return hasClear3dRay(eyeX, eyeY, eyeZ, tx, ty, tz, unlockedDoorsBlock = true)
     }
 
     private fun hasClear3dRay(
         x0: Float, y0: Float, z0: Float,
-        x1: Float, y1: Float, z1: Float
+        x1: Float, y1: Float, z1: Float,
+        unlockedDoorsBlock: Boolean = true
     ): Boolean {
         if (losBlockingBoxes.isEmpty()) {
             return lineOfSightFn(Vec3(x0, y0, z0), Vec3(x1, y1, z1))
@@ -992,6 +1041,8 @@ class HaseebAiController(
         }
         for (i in doors.indices) {
             val d = doors[i]
+            val isLocked = d.lockType != DoorLockType.NONE && !d.isUnlocked
+            if (!unlockedDoorsBlock && !isLocked) continue
             if (rayIntersectsOrientedDoor(d, x0, y0, z0, dirX, dirY, dirZ, dist, d.currentYawDeg)) {
                 return false
             }
@@ -1194,8 +1245,8 @@ class HaseebAiController(
             }
         }
 
-        // Check eye/chest sightline (blocks walls & floor slabs)
-        if (!hasClear3dRay(x0, y0 + 1.15f, z0, x1, y1 + 1.15f, z1)) return false
+        // Check eye/chest sightline (walls & floor slabs; unlocked/swinging doors handled for AI routing)
+        if (!hasClear3dRay(x0, y0 + 1.15f, z0, x1, y1 + 1.15f, z1, unlockedDoorsBlock = false)) return false
 
         if (distXZ < 0.12f) return true
         val dirX = dx / distXZ
@@ -1221,9 +1272,7 @@ class HaseebAiController(
                 }
                 for (di in doors.indices) {
                     val door = doors[di]
-                    val lockedAndClosed = door.lockType != DoorLockType.NONE && !door.isUnlocked
-                    val swungOpen = abs(door.currentYawDeg - door.closedYawDeg) >= 24f
-                    if (lockedAndClosed || swungOpen) {
+                    if (door.lockType != DoorLockType.NONE && !door.isUnlocked) {
                         if (rayIntersectsOrientedDoor(door, ox, oy, oz, dir3X, dir3Y, dir3Z, trimDist, door.currentYawDeg)) {
                             return false
                         }
@@ -1232,6 +1281,13 @@ class HaseebAiController(
             }
         }
         return true
+    }
+
+    private fun isDoorBlockingForAi(door: DoorEntity): Boolean {
+        if (door.lockType != DoorLockType.NONE && !door.isUnlocked) return true
+        // Ignore door leaf sweeps while an unlocked door is actively swinging open so Haseeb walks smoothly through doorways
+        if (door.isOpen && abs(door.currentYawDeg - door.openYawDeg) > 14f) return false
+        return !door.isOpen && abs(door.currentYawDeg - door.closedYawDeg) < 24f
     }
 
     // =========================================================================
@@ -1338,9 +1394,7 @@ class HaseebAiController(
 
             for (i in doors.indices) {
                 val door = doors[i]
-                val lockedAndClosed = door.lockType != DoorLockType.NONE && !door.isUnlocked
-                val swungOpen = abs(door.currentYawDeg - door.closedYawDeg) >= 24f
-                if (!lockedAndClosed && !swungOpen) continue
+                if (!isDoorBlockingForAi(door)) continue
                 if (bodyTop <= door.hingePos.y + 0.05f || bodyBottom >= door.hingePos.y + door.height - 0.05f) continue
 
                 val rad = door.currentYawDeg * DEG_TO_RAD
@@ -1433,9 +1487,7 @@ class HaseebAiController(
         }
         for (i in doors.indices) {
             val door = doors[i]
-            val lockedAndClosed = door.lockType != DoorLockType.NONE && !door.isUnlocked
-            val swungOpen = abs(door.currentYawDeg - door.closedYawDeg) >= 24f
-            if (!lockedAndClosed && !swungOpen) continue
+            if (!isDoorBlockingForAi(door)) continue
             if (topY <= door.hingePos.y + 0.05f || bottomY >= door.hingePos.y + door.height - 0.05f) continue
 
             val rad = door.currentYawDeg * DEG_TO_RAD
@@ -1538,8 +1590,8 @@ class HaseebAiController(
                 penalizeDirectedEdge(prevWaypointId, activeWpId, EDGE_PENALTY_DURATION)
             }
             val finalGoal = if (goalWaypointId >= 0) goalWaypointId else smoothPath[smoothPathLen - 1]
-            if (finalGoal != activeWpId) {
-                val startId = findNearestReachableWaypoint(posX, posY, posZ)
+            val startId = findNearestReachableWaypoint(posX, posY, posZ)
+            if (startId != finalGoal) {
                 computePath(startId, finalGoal)
                 if (smoothPathLen > pathIndex && smoothPath[pathIndex] != activeWpId) {
                     return
@@ -1608,6 +1660,23 @@ class HaseebAiController(
         val dNow = dist3dWeighted(posX, posY, posZ, tx, ty, tz)
         val progressTowardTarget = dOld - dNow
 
+        for (i in doors.indices) {
+            val door = doors[i]
+            if (door.lockType != DoorLockType.NONE && !door.isUnlocked) continue
+            if (abs(posY - door.hingePos.y) >= 1.2f) continue
+            val targetYaw = if (door.isOpen) door.openYawDeg else door.closedYawDeg
+            if (abs(targetYaw - door.currentYawDeg) <= 10f) continue
+            val cRad = door.closedYawDeg * DEG_TO_RAD
+            val midX = door.hingePos.x + door.width * 0.5f * cos(cRad)
+            val midZ = door.hingePos.z - door.width * 0.5f * sin(cRad)
+            val dx = posX - midX
+            val dz = posZ - midZ
+            if (dx * dx + dz * dz < 1.65f * 1.65f) {
+                resetProgressWindow()
+                return false
+            }
+        }
+
         if (progressTowardTarget < PROGRESS_MIN_DISPLACEMENT) {
             resetProgressWindow()
             return true
@@ -1622,7 +1691,7 @@ class HaseebAiController(
     private fun openNearbyUnlockedDoors() {
         for (i in doors.indices) {
             val door = doors[i]
-            if (door.lockType != DoorLockType.NONE || door.isOpen) continue
+            if ((door.lockType != DoorLockType.NONE && !door.isUnlocked) || door.isOpen) continue
             if (abs(posY - door.hingePos.y) >= 1.4f) continue
             val rad = door.closedYawDeg * DEG_TO_RAD
             val midX = door.hingePos.x + door.width * 0.5f * cos(rad)
@@ -1633,6 +1702,7 @@ class HaseebAiController(
             val mdz = posZ - midZ
             if (hdx * hdx + hdz * hdz < 2.25f * 2.25f || mdx * mdx + mdz * mdz < 2.15f * 2.15f) {
                 door.isOpen = true
+                doorPushTimer = 0.55f
                 audioEngine.playDoorCreak(true)
             }
         }
@@ -1751,7 +1821,7 @@ class HaseebAiController(
                 bestWalkScore = score
                 bestWalkId = i
             } else if (bestWalkId < 0 && abs(dy) <= 2.2f && score < bestRayScore &&
-                hasClear3dRay(px, py + 1.15f, pz, wx, wy + 1.15f, wz)
+                hasClear3dRay(px, py + 1.15f, pz, wx, wy + 1.15f, wz, unlockedDoorsBlock = false)
             ) {
                 bestRayScore = score
                 bestRayId = i
@@ -2135,7 +2205,11 @@ class HaseebAiController(
             distanceToPlayer = dist,
             hasLineOfSight = hasLos,
             stunRemainingSec = stunRemainingSec,
-            alertLabel = banner
+            alertLabel = banner,
+            headTwitchDeg = headTwitchDeg,
+            doorPushBlend = (doorPushTimer / 0.55f).coerceIn(0f, 1f),
+            lungeBlend = (lungeTimer / 0.55f).coerceIn(0f, 1f),
+            crouchPeerBlend = crouchPeerBlend
         )
     }
 }

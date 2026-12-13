@@ -365,6 +365,9 @@ class MultiMaterialMeshBuilder {
         TextureAtlasBuilder.TILE_METAL -> 0.85f
         TextureAtlasBuilder.TILE_GRANITE -> 1.00f
         TextureAtlasBuilder.TILE_FOLIAGE -> 1.90f
+        TextureAtlasBuilder.MAT_BED_LINEN -> 0.95f
+        TextureAtlasBuilder.MAT_ROOF_SHINGLE -> 1.15f
+        TextureAtlasBuilder.MAT_BARK_PINE -> 1.10f
         else -> 1.0f
     }
 
@@ -375,8 +378,11 @@ class MultiMaterialMeshBuilder {
         TextureAtlasBuilder.MAT_PAINTING_ADAM,
         TextureAtlasBuilder.MAT_PAINTING_MONA,
         TextureAtlasBuilder.MAT_PAINTING_PEARL,
+        TextureAtlasBuilder.MAT_PAINTING_SCREAM,
         TextureAtlasBuilder.MAT_DOOR_WOOD,
-        TextureAtlasBuilder.MAT_DOOR_GATE -> true
+        TextureAtlasBuilder.MAT_DOOR_GATE,
+        TextureAtlasBuilder.MAT_NIGHT_SKY,
+        TextureAtlasBuilder.MAT_MOON_DISC -> true
         else -> false
     }
 
@@ -512,5 +518,82 @@ class MultiMaterialMeshBuilder {
         materialId: Int
     ) {
         bucket(materialId).addRoundedDome(cx, bottomY, cz, rx, ry, rz, rings, segments, r, g, b, materialId)
+    }
+
+    /**
+     * Builds an A-frame shingled pitched gable roof centered at (cx, eaveY, cz)
+     * with ridge running along Z (left/right slopes along -X/+X) and enclosed timber gable ends.
+     */
+    fun addPitchedGableRoof(
+        cx: Float,
+        eaveY: Float,
+        cz: Float,
+        halfW: Float,
+        halfD: Float,
+        ridgeHeight: Float,
+        roofMatId: Int,
+        gableMatId: Int,
+        roofTint: Triple<Float, Float, Float> = Triple(0.88f, 0.84f, 0.82f),
+        gableTint: Triple<Float, Float, Float> = Triple(0.76f, 0.62f, 0.50f)
+    ) {
+        val ridgeY = eaveY + ridgeHeight
+        val minX = cx - halfW
+        val maxX = cx + halfW
+        val minZ = cz - halfD
+        val maxZ = cz + halfD
+        val slopeLen = sqrt(halfW * halfW + ridgeHeight * ridgeHeight).coerceAtLeast(0.1f)
+        val nxSlope = ridgeHeight / slopeLen
+        val nySlope = halfW / slopeLen
+        val uSpan = (halfD * 2f) / defaultTileScaleMeters(roofMatId)
+        val vSpan = slopeLen / defaultTileScaleMeters(roofMatId)
+
+        val rb = bucket(roofMatId)
+        val (rr, rg, rbl) = roofTint
+        // West (-X) outward slope & underside
+        rb.addQuad(
+            minX, eaveY, minZ, 0f, vSpan,
+            minX, eaveY, maxZ, uSpan, vSpan,
+            cx, ridgeY, maxZ, uSpan, 0f,
+            cx, ridgeY, minZ, 0f, 0f,
+            -nxSlope, nySlope, 0f, rr, rg, rbl
+        )
+        rb.addQuad(
+            cx, ridgeY, minZ, 0f, 0f,
+            cx, ridgeY, maxZ, uSpan, 0f,
+            minX, eaveY, maxZ, uSpan, vSpan,
+            minX, eaveY, minZ, 0f, vSpan,
+            nxSlope, -nySlope, 0f, rr * 0.72f, rg * 0.72f, rbl * 0.72f
+        )
+        // East (+X) outward slope & underside
+        rb.addQuad(
+            maxX, eaveY, maxZ, 0f, vSpan,
+            maxX, eaveY, minZ, uSpan, vSpan,
+            cx, ridgeY, minZ, uSpan, 0f,
+            cx, ridgeY, maxZ, 0f, 0f,
+            nxSlope, nySlope, 0f, rr * 0.94f, rg * 0.94f, rbl * 0.94f
+        )
+        rb.addQuad(
+            cx, ridgeY, maxZ, 0f, 0f,
+            cx, ridgeY, minZ, uSpan, 0f,
+            maxX, eaveY, minZ, uSpan, vSpan,
+            maxX, eaveY, maxZ, 0f, vSpan,
+            -nxSlope, -nySlope, 0f, rr * 0.72f, rg * 0.72f, rbl * 0.72f
+        )
+
+        // Gable triangular ends (North -Z & South +Z)
+        val gb = bucket(gableMatId)
+        val (gr, gg, gbl) = gableTint
+        gb.addTri(
+            maxX - 0.03f, eaveY, minZ + 0.03f, 1f, 1f,
+            minX + 0.03f, eaveY, minZ + 0.03f, 0f, 1f,
+            cx, ridgeY - 0.02f, minZ + 0.03f, 0.5f, 0f,
+            0f, 0f, -1f, gr, gg, gbl
+        )
+        gb.addTri(
+            minX + 0.03f, eaveY, maxZ - 0.03f, 0f, 1f,
+            maxX - 0.03f, eaveY, maxZ - 0.03f, 1f, 1f,
+            cx, ridgeY - 0.02f, maxZ - 0.03f, 0.5f, 0f,
+            0f, 0f, 1f, gr, gg, gbl
+        )
     }
 }

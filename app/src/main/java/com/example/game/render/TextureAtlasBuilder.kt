@@ -46,13 +46,19 @@ object TextureAtlasBuilder {
     const val MAT_PAINTING_ADAM = 20
     const val MAT_PAINTING_MONA = 21
     const val MAT_PAINTING_PEARL = 22
+    const val MAT_PAINTING_SCREAM = 23
+    const val MAT_BED_LINEN = 24
+    const val MAT_ROOF_SHINGLE = 25
+    const val MAT_BARK_PINE = 26
+    const val MAT_NIGHT_SKY = 27
+    const val MAT_MOON_DISC = 28
 
     /**
      * Uploads dedicated high-resolution GL textures for HouseRenderer static geometry,
      * doors, props, items, and wall-mounted paintings.
      */
     fun uploadMaterialTextures(context: Context): Map<Int, Int> {
-        val map = HashMap<Int, Int>(24)
+        val map = HashMap<Int, Int>(32)
 
         fun gen(matId: Int, size: Int, repeat: Boolean, builder: (IntArray, Int) -> Unit) {
             val px = IntArray(size * size)
@@ -83,10 +89,16 @@ object TextureAtlasBuilder {
         gen(MAT_OAK_FURNITURE, 512, repeat = true) { px, s -> renderWoodGrain(px, s, darkWalnut = false) }
         gen(MAT_DOOR_WOOD, 512, repeat = false) { px, s -> renderCarvedManorDoor(px, s) }
         gen(MAT_DOOR_GATE, 512, repeat = false) { px, s -> renderIronGateDoor(px, s) }
+        gen(MAT_BED_LINEN, 256, repeat = true) { px, s -> renderQuiltedBedLinen(px, s) }
+        gen(MAT_ROOF_SHINGLE, 256, repeat = true) { px, s -> renderRoofShingles(px, s) }
+        gen(MAT_BARK_PINE, 256, repeat = true) { px, s -> renderPineBark(px, s) }
+        gen(MAT_NIGHT_SKY, 512, repeat = false) { px, s -> renderHauntedNightSky(px, s) }
+        gen(MAT_MOON_DISC, 256, repeat = false) { px, s -> renderPaleMoonDisc(px, s) }
 
         map[MAT_PAINTING_ADAM] = uploadDrawableTexture(context, R.drawable.painting_creation_adam, repeat = false)
         map[MAT_PAINTING_MONA] = uploadDrawableTexture(context, R.drawable.painting_mona_lisa, repeat = false)
         map[MAT_PAINTING_PEARL] = uploadDrawableTexture(context, R.drawable.painting_pearl_earring, repeat = false)
+        map[MAT_PAINTING_SCREAM] = uploadDrawableTexture(context, R.drawable.painting_the_scream, repeat = false)
 
         return map
     }
@@ -272,18 +284,27 @@ object TextureAtlasBuilder {
         val seed = if (darkWalnut) 401 else 509
         for (y in 0 until s) {
             val v = y * invS
+            val vEdge = minOf((v * 4f) % 1f, 1f - ((v * 4f) % 1f))
             for (x in 0 until s) {
                 val u = x * invS
+                val uPlank = (u * 4f) % 1f
+                val uEdge = minOf(uPlank, 1f - uPlank)
                 val warp = fbmTile(u, v, 4, 3, seed) * 2.5f
                 val rings = 0.5f + 0.5f * sin((u * 14f + warp * 3.8f) * PI.toFloat())
-                val micro = tileNoise(u * 6f, v, 32, seed + 17) * 0.10f
-                val base = if (darkWalnut) {
-                    0.26f + rings * 0.12f + micro
+                val pore = tileNoise(u * 8f, v * 2.5f, 48, seed + 17) * 0.12f
+                var base = if (darkWalnut) {
+                    0.26f + rings * 0.13f + pore
                 } else {
-                    0.46f + rings * 0.16f + micro
+                    0.46f + rings * 0.16f + pore
+                }
+                // Crisp routed carpentry grooves & miter bevel highlights
+                if (uEdge < 0.022f || vEdge < 0.016f) {
+                    base *= 0.62f
+                } else if (uEdge < 0.044f) {
+                    base *= 1.09f
                 }
                 px[y * s + x] = if (darkWalnut) {
-                    rgb(base * 1.08f, base * 0.66f, base * 0.44f)
+                    rgb(base * 1.10f, base * 0.66f, base * 0.44f)
                 } else {
                     rgb(base * 1.08f, base * 0.80f, base * 0.52f)
                 }
@@ -740,6 +761,104 @@ object TextureAtlasBuilder {
                     tone += 0.12f // rivet highlight
                 }
                 px[y * s + x] = rgb(tone * 0.94f, tone * 0.96f, tone * 1.02f)
+            }
+        }
+    }
+
+    private fun renderQuiltedBedLinen(px: IntArray, s: Int) {
+        val invS = 1f / s
+        for (y in 0 until s) {
+            val v = y * invS
+            for (x in 0 until s) {
+                val u = x * invS
+                val thread = (((x + y) and 1) * 0.016f) + tileNoise(u * 10f, v * 10f, 32, 2609) * 0.05f
+                val d1 = abs(((u + v) * 6f) % 1f - 0.5f)
+                val d2 = abs(((u - v + 4f) * 6f) % 1f - 0.5f)
+                val stitch = if (d1 > 0.44f || d2 > 0.44f) -0.09f else 0.03f
+                val puff = (0.5f - d1) * (0.5f - d2) * 0.20f
+                val fold = fbmTile(u, v, 4, 2, 2633) * 0.07f
+                val tone = (0.82f + thread + stitch + puff - fold).coerceIn(0.45f, 0.98f)
+                px[y * s + x] = rgb(tone, tone * 0.97f, tone * 0.92f)
+            }
+        }
+    }
+
+    private fun renderRoofShingles(px: IntArray, s: Int) {
+        val invS = 1f / s
+        val rows = 8
+        for (y in 0 until s) {
+            val v = y * invS
+            val rowF = v * rows
+            val row = floor(rowF).toInt()
+            val fy = rowF - row
+            for (x in 0 until s) {
+                val u = x * invS
+                val uShift = (u + (row and 1) * 0.125f) % 1f
+                val colF = uShift * 6f
+                val col = floor(colF).toInt()
+                val fx = colF - col
+                val edgeX = minOf(fx, 1f - fx)
+
+                val shVar = (hash2(col, row, 2711) - 0.5f) * 0.10f
+                val grain = tileNoise(u * 4f, v * 12f, 32, 2729) * 0.07f
+                val moss = (fbmTile(u, v, 6, 2, 2749) - 0.56f).coerceAtLeast(0f) * 0.18f
+                var tone = 0.22f + shVar + grain + (1f - fy) * 0.06f
+                if (fy > 0.87f) tone *= 0.45f // shadow overlap drip edge
+                if (edgeX < 0.04f) tone *= 0.58f
+                px[y * s + x] = rgb(tone * 0.92f, tone * 0.86f + moss * 0.45f, tone * 0.82f)
+            }
+        }
+    }
+
+    private fun renderPineBark(px: IntArray, s: Int) {
+        val invS = 1f / s
+        for (y in 0 until s) {
+            val v = y * invS
+            for (x in 0 until s) {
+                val u = x * invS
+                val warp = fbmTile(u, v, 6, 2, 2801) * 0.18f
+                val furrow = 0.5f + 0.5f * sin((u * 14f + warp * 6f) * PI.toFloat())
+                val plate = tileNoise(u * 4f, v * 2f, 24, 2819) * 0.10f
+                val tone = 0.14f + furrow * 0.12f + plate
+                px[y * s + x] = rgb(tone * 1.15f, tone * 0.84f, tone * 0.66f)
+            }
+        }
+    }
+
+    private fun renderHauntedNightSky(px: IntArray, s: Int) {
+        val invS = 1f / s
+        for (y in 0 until s) {
+            val v = y * invS // 0 = sky zenith, 1 = misty horizon
+            for (x in 0 until s) {
+                val u = x * invS
+                val horizon = v.coerceIn(0f, 1f)
+                val cloud = fbmTile(u * 2f, v * 1.5f, 4, 3, 2903) * 0.09f
+                val mistGlow = (horizon * horizon) * 0.16f + cloud * horizon
+                val starSeed = hash2((u * 180f).toInt(), (v * 180f).toInt(), 2917)
+                val star = if (horizon < 0.65f && starSeed > 0.996f) 0.42f * (1f - horizon) else 0f
+                val r = (0.030f + mistGlow * 0.68f + star).coerceIn(0f, 1f)
+                val g = (0.044f + mistGlow * 0.86f + star).coerceIn(0f, 1f)
+                val b = (0.088f + mistGlow * 1.15f + star * 1.1f).coerceIn(0f, 1f)
+                px[y * s + x] = rgb(r, g, b)
+            }
+        }
+    }
+
+    private fun renderPaleMoonDisc(px: IntArray, s: Int) {
+        val invS = 1f / s
+        for (y in 0 until s) {
+            val v = y * invS - 0.5f
+            for (x in 0 until s) {
+                val u = x * invS - 0.5f
+                val d = sqrt(u * u + v * v) * 2f // 0 center, 1 edge
+                val crater = fbmTile(u + 0.5f, v + 0.5f, 5, 3, 3001) * 0.18f
+                val disc = if (d < 0.82f) {
+                    val limb = (1f - (d / 0.82f) * 0.25f)
+                    (0.95f - crater) * limb
+                } else {
+                    (1f - ((d - 0.82f) / 0.22f).coerceIn(0f, 1f)) * 0.35f
+                }
+                px[y * s + x] = rgb(disc * 0.94f, disc * 0.97f, (disc * 1.05f).coerceAtMost(1f))
             }
         }
     }

@@ -30,7 +30,15 @@ object HaseebCharacterMesh {
         val leftArm: FloatArray,
         val rightArm: FloatArray,
         val leftLeg: FloatArray,
-        val rightLeg: FloatArray
+        val rightLeg: FloatArray,
+        val leftUpperArm: FloatArray,
+        val leftForearm: FloatArray,
+        val rightUpperArm: FloatArray,
+        val rightForearm: FloatArray,
+        val leftThigh: FloatArray,
+        val leftShin: FloatArray,
+        val rightThigh: FloatArray,
+        val rightShin: FloatArray
     )
 
     private data class Ring(
@@ -243,13 +251,105 @@ object HaseebCharacterMesh {
             )
         }.toFloatArray()
 
+        fun buildUpperArm(): FloatArray = LowPolyMeshBuilder().apply {
+            addOrganicRings(
+                rings = listOf(
+                    Ring(y = -0.29f, rx = 0.056f, rz = 0.058f),
+                    Ring(y = -0.15f, rx = 0.064f, rz = 0.065f),
+                    Ring(y = -0.02f, rx = 0.070f, rz = 0.070f),
+                    Ring(y = 0.04f, rx = 0.072f, rz = 0.070f)
+                ),
+                segments = 10,
+                uvFront = UV_SLEEVE,
+                uvBack = UV_HOODIE_DARK,
+                uvSide = UV_SLEEVE
+            )
+        }.toFloatArray()
+
+        fun buildForearm(): FloatArray = LowPolyMeshBuilder().apply {
+            addOrganicRings(
+                rings = listOf(
+                    Ring(y = -0.24f, rx = 0.040f, rz = 0.040f),
+                    Ring(y = -0.11f, rx = 0.049f, rz = 0.050f),
+                    Ring(y = 0.02f, rx = 0.056f, rz = 0.056f)
+                ),
+                segments = 10,
+                uvFront = UV_SLEEVE,
+                uvBack = UV_HOODIE_DARK,
+                uvSide = UV_SLEEVE
+            )
+            addOrganicRings(
+                rings = listOf(
+                    Ring(y = -0.40f, rx = 0.020f, rz = 0.038f, zOffset = 0.020f),
+                    Ring(y = -0.32f, rx = 0.032f, rz = 0.052f, zOffset = 0.010f),
+                    Ring(y = -0.24f, rx = 0.038f, rz = 0.042f, zOffset = 0.0f)
+                ),
+                segments = 8,
+                uvFront = UV_SKIN,
+                uvBack = UV_SKIN,
+                uvSide = UV_SKIN
+            )
+        }.toFloatArray()
+
+        fun buildThigh(): FloatArray = LowPolyMeshBuilder().apply {
+            addOrganicRings(
+                rings = listOf(
+                    Ring(y = -0.41f, rx = 0.076f, rz = 0.080f),
+                    Ring(y = -0.22f, rx = 0.091f, rz = 0.095f),
+                    Ring(y = 0.02f, rx = 0.102f, rz = 0.104f)
+                ),
+                segments = 10,
+                uvFront = UV_PANTS_FRONT,
+                uvBack = UV_PANTS_DARK,
+                uvSide = UV_PANTS_FRONT
+            )
+        }.toFloatArray()
+
+        fun buildShin(): FloatArray = LowPolyMeshBuilder().apply {
+            addOrganicRings(
+                rings = listOf(
+                    Ring(y = -0.33f, rx = 0.054f, rz = 0.058f),
+                    Ring(y = -0.16f, rx = 0.068f, rz = 0.072f),
+                    Ring(y = 0.02f, rx = 0.076f, rz = 0.078f)
+                ),
+                segments = 10,
+                uvFront = UV_PANTS_FRONT,
+                uvBack = UV_PANTS_DARK,
+                uvSide = UV_PANTS_FRONT
+            )
+            addOrganicRings(
+                rings = listOf(
+                    Ring(y = -0.40f, rx = 0.056f, rz = 0.106f, zOffset = 0.045f),
+                    Ring(y = -0.33f, rx = 0.052f, rz = 0.068f, zOffset = 0.015f)
+                ),
+                segments = 8,
+                uvFront = UV_PANTS_DARK,
+                uvBack = UV_PANTS_DARK,
+                uvSide = UV_PANTS_DARK,
+                tintR = 0.85f, tintG = 0.85f, tintB = 0.85f
+            )
+        }.toFloatArray()
+
+        val lArm = buildArm()
+        val rArm = buildArm()
+        val lLeg = buildLeg()
+        val rLeg = buildLeg()
+
         return CharacterPartVerts(
             head = head,
             torso = torso,
-            leftArm = buildArm(),
-            rightArm = buildArm(),
-            leftLeg = buildLeg(),
-            rightLeg = buildLeg()
+            leftArm = lArm,
+            rightArm = rArm,
+            leftLeg = lLeg,
+            rightLeg = rLeg,
+            leftUpperArm = buildUpperArm(),
+            leftForearm = buildForearm(),
+            rightUpperArm = buildUpperArm(),
+            rightForearm = buildForearm(),
+            leftThigh = buildThigh(),
+            leftShin = buildShin(),
+            rightThigh = buildThigh(),
+            rightShin = buildShin()
         )
     }
 }

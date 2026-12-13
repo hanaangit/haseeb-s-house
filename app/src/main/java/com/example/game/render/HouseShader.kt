@@ -100,7 +100,7 @@ class HouseShader {
                 vec3 l = toLight / max(d, 0.001);
                 float diff = max(dot(n, l), 0.16);
                 vec3 h = normalize(l + viewDir);
-                float spec = pow(max(dot(n, h), 0.0), 14.0) * 0.16;
+                float spec = pow(max(dot(n, h), 0.0), 18.0) * 0.22;
                 float att = 1.0 - (d / radius);
                 att = att * att;
                 return lightColor * (diff + spec) * att;
@@ -124,6 +124,14 @@ class HouseShader {
                     + vec3(0.24) * max(dot(n, normalize(vec3(0.35, 0.88, 0.32))), 0.0);
                 vec3 darkAmbient = vec3(0.24, 0.22, 0.20);
                 vec3 lighting = mix(brightAmbient, darkAmbient, uDarkMode);
+
+                // Subtle cool pale moonlight rim outside the manor for balcony & backyard pines
+                float isOutdoor = clamp(
+                    step(9.55, vWorldPos.z) + step(vWorldPos.z, -9.02) + step(11.55, abs(vWorldPos.x)),
+                    0.0, 1.0
+                );
+                float moonDiff = max(dot(n, normalize(vec3(0.18, 0.65, 0.74))), 0.12);
+                lighting += vec3(0.24, 0.30, 0.44) * moonDiff * isOutdoor;
 
                 float lightScale = mix(0.45, 1.05, uDarkMode);
                 // Foyer chandelier
@@ -170,12 +178,19 @@ class HouseShader {
                     lighting += vec3(nearGlow);
                 }
 
+                // Preserve luminous moon & starlit night sky backdrop from fog washout
+                float isSkyBackdrop = clamp(
+                    step(29.8, abs(vWorldPos.z)) + step(28.8, abs(vWorldPos.x)),
+                    0.0, 1.0
+                );
+                lighting = mix(lighting, vec3(0.95, 0.98, 1.08), isSkyBackdrop);
+
                 vec3 litColor = baseColor * lighting;
 
-                float fogDensity = mix(0.008, 0.038, uDarkMode);
-                vec3 fogColor = mix(vec3(0.15, 0.16, 0.19), vec3(0.035, 0.03, 0.04), uDarkMode);
+                float fogDensity = mix(0.006, 0.026, uDarkMode);
+                vec3 fogColor = mix(vec3(0.065, 0.080, 0.125), vec3(0.022, 0.026, 0.044), uDarkMode);
                 float fogFactor = exp(-camDist * fogDensity);
-                vec3 finalColor = mix(fogColor, litColor, clamp(fogFactor, 0.0, 1.0));
+                vec3 finalColor = mix(fogColor, litColor, max(clamp(fogFactor, 0.0, 1.0), isSkyBackdrop * 0.92));
 
                 gl_FragColor = vec4(finalColor, 1.0);
             }

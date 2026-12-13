@@ -400,6 +400,15 @@ class GameAudioEngine(private val context: Context) {
         playToneBurst(durationMs = 280, startFreq = 640f, endFreq = 165f, noiseMix = 0.78f, volume = 0.80f * sfxVolume)
     }
 
+    fun playCeramicShatter() {
+        if (sfxVolume <= 0.01f) return
+        playToneBurst(durationMs = 260, startFreq = 2400f, endFreq = 620f, noiseMix = 0.85f, volume = 0.88f * sfxVolume)
+        scope.launch {
+            delay(55L)
+            playToneBurst(durationMs = 140, startFreq = 3200f, endFreq = 1100f, noiseMix = 0.72f, volume = 0.68f * sfxVolume)
+        }
+    }
+
     fun playBearTrapSnap() {
         if (sfxVolume <= 0.01f) return
         playToneBurst(durationMs = 150, startFreq = 1150f, endFreq = 135f, noiseMix = 0.82f, volume = 0.92f * sfxVolume)

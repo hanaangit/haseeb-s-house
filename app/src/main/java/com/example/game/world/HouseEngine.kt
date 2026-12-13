@@ -203,6 +203,8 @@ class HouseEngine(
     private var stepDistanceAcc = 0f
     private var noiseSeq = 0L
     private var isEscaped = false
+    private var propRng = kotlin.random.Random(System.currentTimeMillis())
+    private val bumpCooldowns = HashMap<String, Float>()
 
     val haseebSnapshot: HaseebSnapshot
         get() = haseebController.snapshot
@@ -240,6 +242,8 @@ class HouseEngine(
             taserCooldownSec = 0f
             stunFlashAlpha = 0f
             thrownItems.clear()
+            bumpCooldowns.clear()
+            propRng = kotlin.random.Random(seed)
             frontLocks = FrontExitLocks()
             backyardLocks = BackyardGateLocks()
             escapeRouteLabel = "Front Exit Door"
@@ -905,7 +909,7 @@ class HouseEngine(
                         }
                     }
                 }
-                checkPropBumps()
+                checkPropBumps(dt)
             }
 
             stepThrownItems(dt)
@@ -1254,18 +1258,33 @@ class HouseEngine(
             val landed = ny <= floorY + 0.09f || item.ageSec > 3.2f
             if (landed) {
                 val landPos = Vec3(nextX, maxOf(floorY + 0.08f, ny), nextZ)
-                world.items.add(
-                    WorldItem(
-                        id = item.id,
-                        type = item.type,
-                        position = landPos,
-                        isCollected = false,
-                        containerId = null,
-                        chargesRemaining = item.chargesRemaining
+                val breaks = item.type.isDecorProp &&
+                    item.type.breakChanceOnThrow > 0f &&
+                    propRng.nextFloat() < item.type.breakChanceOnThrow
+                if (breaks) {
+                    audioEngine.playCeramicShatter()
+                    emitNoise(landPos, radius = 16.5f, intensity = 1.0f, label = "Shattered ${item.type.displayName}")
+                    showToast("CRASH! ${item.type.displayName} shattered — Haseeb heard that!")
+                } else {
+                    world.items.add(
+                        WorldItem(
+                            id = item.id,
+                            type = item.type,
+                            position = landPos,
+                            isCollected = false,
+                            containerId = null,
+                            chargesRemaining = item.chargesRemaining
+                        )
                     )
-                )
-                audioEngine.playDropItem()
-                emitNoise(landPos, radius = 13.0f, intensity = 0.92f, label = "Thrown ${item.type.displayName}")
+                    if (item.type.isDecorProp) {
+                        audioEngine.playNoiseClatter()
+                        emitNoise(landPos, radius = 14.5f, intensity = 0.96f, label = "Thrown ${item.type.displayName}")
+                        showToast("${item.type.displayName} crashed loudly!")
+                    } else {
+                        audioEngine.playDropItem()
+                        emitNoise(landPos, radius = 13.0f, intensity = 0.92f, label = "Thrown ${item.type.displayName}")
+                    }
+                }
                 iter.remove()
             } else {
                 item.pos = Vec3(nextX, ny, nextZ)
@@ -1273,7 +1292,15 @@ class HouseEngine(
         }
     }
 
-    private fun checkPropBumps() {
+    private fun checkPropBumps(dt: Float) {
+        if (bumpCooldowns.isNotEmpty()) {
+            val iter = bumpCooldowns.entries.iterator()
+            while (iter.hasNext()) {
+                val entry = iter.next()
+                val rem = entry.value - dt
+                if (rem <= 0f) iter.remove() else entry.setValue(rem)
+            }
+        }
         if (playerMode == PlayerMode.CROUCHING) return
         for (prop in world.noiseProps) {
             if (!prop.isKnockedOver &&
@@ -1281,6 +1308,19 @@ class HouseEngine(
                 prop.pos.horizontalDistTo(playerPos) < 0.65f
             ) {
                 knockOverProp(prop)
+            }
+        }
+        for (item in world.items) {
+            if (!item.isCollected &&
+                item.type.isDecorProp &&
+                item.containerId == null &&
+                abs(item.position.y - playerPos.y) < 1.15f &&
+                item.position.horizontalDistTo(playerPos) < 0.48f &&
+                !bumpCooldowns.containsKey(item.id)
+            ) {
+                bumpCooldowns[item.id] = 4.0f
+                audioEngine.playNoiseClatter()
+                emitNoise(item.position, radius = 10.5f, intensity = 0.84f, label = item.type.displayName)
             }
         }
     }
@@ -1327,6 +1367,9 @@ class HouseEngine(
             if (prop.isKnockedOver && prop.tiltAngle < 82f) {
                 prop.tiltAngle = (prop.tiltAngle + dt * 360f).coerceAtMost(82f)
             }
+        }
+        if (world.well.isCranked && world.well.crankProgress < 1f) {
+            world.well.crankProgress = (world.well.crankProgress + dt / 1.35f).coerceAtMost(1f)
         }
         for (item in world.items) {
             if (!item.isCollected) {
@@ -1394,7 +1437,7 @@ class HouseEngine(
         val propClipDist = (hitDist - 0.08f).coerceAtLeast(0f)
         if (propClipDist > 0.01f) {
             for (box in world.wallAndPropColliders) {
-                if (allowSelfColliderAtTarget && box.containsPoint(targetCenter, pad = 0.14f)) continue
+                if (allowSelfColliderAtTarget && box.containsPoint(targetCenter, pad = 0.22f)) continue
                 if (box.rayIntersect(origin, dir, propClipDist) != null) return true
             }
         }
@@ -1654,6 +1697,9 @@ class HouseEngine(
                 }
             }
             world.well.isCranked = snap.wellCranked
+            world.well.crankProgress = if (snap.wellCranked) 1f else 0f
+            bumpCooldowns.clear()
+            propRng = kotlin.random.Random(snap.seed)
 
             haseebController.configureWorld(
                 waypoints = world.waypoints,

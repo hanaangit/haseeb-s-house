@@ -121,7 +121,9 @@ enum class ItemType(
     val shortHint: String,
     val colorRgb: Triple<Float, Float, Float>,
     val isDefenseTool: Boolean = false,
-    val maxCharges: Int = 1
+    val maxCharges: Int = 1,
+    val isDecorProp: Boolean = false,
+    val breakChanceOnThrow: Float = 0f
 ) {
     PADLOCK_KEY(
         displayName = "Padlock Key",
@@ -171,6 +173,62 @@ enum class ItemType(
         colorRgb = Triple(0.24f, 0.78f, 0.98f),
         isDefenseTool = true,
         maxCharges = 1
+    ),
+    TABLE_LAMP(
+        displayName = "Table Lamp",
+        shortHint = "Heavy manor lamp. Throw to lure Haseeb (1-in-10 shatter chance).",
+        colorRgb = Triple(0.94f, 0.84f, 0.56f),
+        isDecorProp = true,
+        breakChanceOnThrow = 0.10f
+    ),
+    CERAMIC_VASE(
+        displayName = "Ceramic Vase",
+        shortHint = "Fragile porcelain vase. Throw to lure Haseeb (1-in-10 shatter chance).",
+        colorRgb = Triple(0.82f, 0.44f, 0.36f),
+        isDecorProp = true,
+        breakChanceOnThrow = 0.10f
+    ),
+    METAL_KETTLE(
+        displayName = "Copper Kettle",
+        shortHint = "Noisy kitchen kettle. Throw to distract Haseeb (1-in-10 break chance).",
+        colorRgb = Triple(0.76f, 0.46f, 0.28f),
+        isDecorProp = true,
+        breakChanceOnThrow = 0.10f
+    ),
+    VINTAGE_RADIO(
+        displayName = "Vintage Radio",
+        shortHint = "Antique wooden radio. Throw to crash and lure Haseeb.",
+        colorRgb = Triple(0.62f, 0.40f, 0.24f),
+        isDecorProp = true,
+        breakChanceOnThrow = 0.10f
+    ),
+    HARDCOVER_BOOK(
+        displayName = "Leather Tome",
+        shortHint = "Heavy bound volume. Throw to create a loud thud.",
+        colorRgb = Triple(0.56f, 0.20f, 0.18f),
+        isDecorProp = true,
+        breakChanceOnThrow = 0.10f
+    ),
+    BRASS_CANDLESTICK(
+        displayName = "Brass Candlestick",
+        shortHint = "Solid brass taper holder. Rings loudly when thrown.",
+        colorRgb = Triple(0.88f, 0.72f, 0.28f),
+        isDecorProp = true,
+        breakChanceOnThrow = 0.10f
+    ),
+    ALARM_CLOCK(
+        displayName = "Alarm Clock",
+        shortHint = "Twin-bell bedside clock. Throw to ring & lure Haseeb.",
+        colorRgb = Triple(0.78f, 0.78f, 0.82f),
+        isDecorProp = true,
+        breakChanceOnThrow = 0.10f
+    ),
+    PORCELAIN_MUG(
+        displayName = "Porcelain Mug",
+        shortHint = "Glazed ceramic mug. Clatters or shatters when thrown.",
+        colorRgb = Triple(0.90f, 0.88f, 0.84f),
+        isDecorProp = true,
+        breakChanceOnThrow = 0.10f
     )
 }
 
@@ -359,7 +417,8 @@ data class BearTrapEntity(
 data class WellEntity(
     val interactBox: Aabb,
     val bucketItemSpot: Vec3,
-    var isCranked: Boolean = false
+    var isCranked: Boolean = false,
+    var crankProgress: Float = if (isCranked) 1f else 0f
 )
 
 data class FrontExitLocks(

@@ -647,12 +647,16 @@ class HouseEngineTest {
         assertEquals(HaseebAiState.INVESTIGATING_NOISE, haseeb.snapshot.aiState)
 
         // Simulate pursuit toward 2nd floor Master Bedroom (player safely far away on Backyard Balcony/outside or hidden)
+        var reachedMasterBedroom = false
         repeat(260) {
             haseeb.onTick(0.05f, playerPos = Vec3(0f, 0f, -15f), isPlayerHidden = true, isPlayerCrouching = true) {}
+            if (haseeb.snapshot.position.y >= 2.8f && haseeb.snapshot.position.x < -4.8f) {
+                reachedMasterBedroom = true
+            }
         }
         assertTrue(
-            "Haseeb must climb upstairs to 2nd floor cleanly (y=${haseeb.snapshot.position.y}, x=${haseeb.snapshot.position.x})",
-            haseeb.snapshot.position.y >= 2.8f && haseeb.snapshot.position.x < -3.0f
+            "Haseeb must climb upstairs to 2nd floor Master Bedroom cleanly (final pos=${haseeb.snapshot.position})",
+            reachedMasterBedroom
         )
         audio.release()
     }
@@ -802,4 +806,217 @@ class HouseEngineTest {
         vm.audioEngine.release()
         audio.release()
     }
+
+    @Test
+    fun screamPaintingWellNightViewAndDecorBatchesExist() {
+        val world = HouseLayoutBuilder.build(seed = 77L)
+        val batches = world.staticBatches
+        assertTrue(
+            "Nursery The Scream painting batch must exist",
+            (batches[com.example.game.render.TextureAtlasBuilder.MAT_PAINTING_SCREAM]?.size ?: 0) > 0
+        )
+        assertTrue(
+            "Realistic layered bed linen batch must exist",
+            (batches[com.example.game.render.TextureAtlasBuilder.MAT_BED_LINEN]?.size ?: 0) > 0
+        )
+        assertTrue(
+            "Shingled roof batch for Shed and Wishing Well must exist",
+            (batches[com.example.game.render.TextureAtlasBuilder.MAT_ROOF_SHINGLE]?.size ?: 0) > 0
+        )
+        assertTrue(
+            "Haunted pine tree bark batch for night view must exist",
+            (batches[com.example.game.render.TextureAtlasBuilder.MAT_BARK_PINE]?.size ?: 0) > 0
+        )
+        assertTrue(
+            "Night sky dome backdrop batch must exist",
+            (batches[com.example.game.render.TextureAtlasBuilder.MAT_NIGHT_SKY]?.size ?: 0) > 0
+        )
+        assertTrue(
+            "Pale moon disc batch must exist",
+            (batches[com.example.game.render.TextureAtlasBuilder.MAT_MOON_DISC]?.size ?: 0) > 0
+        )
+    }
+
+    @Test
+    fun multiSeedRandomizationPlacesAllKeysOutsideSafeAndFillsDecor() {
+        val requiredItems = setOf(
+            ItemType.SAFE_KEY,
+            ItemType.PADLOCK_KEY,
+            ItemType.CROWBAR,
+            ItemType.CUTTING_PLIERS,
+            ItemType.FUSE,
+            ItemType.GATE_KEY,
+            ItemType.WRENCH,
+            ItemType.PEPPER_SPRAY,
+            ItemType.SHOCK_TASER
+        )
+        val padlockContainers = mutableSetOf<String?>()
+        val crowbarContainers = mutableSetOf<String?>()
+
+        for (seed in 1L..8L) {
+            val world = HouseLayoutBuilder.build(seed = seed)
+            val types = world.items.map { it.type }.toSet()
+            for (req in requiredItems) {
+                assertTrue("Seed $seed missing required item $req", req in types)
+            }
+            val safeKey = world.items.first { it.type == ItemType.SAFE_KEY }
+            assertFalse(
+                "Safe key must not spawn inside safe (seed=$seed)",
+                safeKey.containerId == "door_safe"
+            )
+            val decorCount = world.items.count { it.type.isDecorProp }
+            assertTrue("Seed $seed should have >= 10 pickable decor props (found $decorCount)", decorCount >= 10)
+
+            padlockContainers.add(world.items.first { it.type == ItemType.PADLOCK_KEY }.containerId)
+            crowbarContainers.add(world.items.first { it.type == ItemType.CROWBAR }.containerId)
+        }
+
+        assertTrue(
+            "Key randomization should vary Padlock Key/Crowbar placement across seeds",
+            padlockContainers.size >= 2 || crowbarContainers.size >= 2
+        )
+    }
+
+    @Test
+    fun haseebWalksStraightThroughBackyardDoorWithoutTweaking() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val audio = GameAudioEngine(context)
+        val haseeb = HaseebAiController(audio)
+        val world = HouseLayoutBuilder.build(seed = 23L)
+        haseeb.configureWorld(
+            waypoints = world.waypoints,
+            doors = world.doors,
+            colliders = world.wallAndPropColliders,
+            floorSupports = world.floorSupports,
+            stairRamps = world.stairRamps,
+            losBlockingBoxes = world.losBlockingBoxes,
+            hideSpots = world.hideSpots
+        ) { _, _ -> true }
+        haseeb.onGameStarted(day = 1, difficulty = DifficultyLevel.NORMAL)
+        haseeb.restoreFromSave(
+            position = Vec3(0f, 0f, -7.2f),
+            yawDeg = 180f,
+            aiState = HaseebAiState.PATROL,
+            stunRemainingSec = 0f
+        )
+
+        haseeb.onNoiseEmitted(
+            NoiseEvent(
+                id = 101L,
+                position = Vec3(1.5f, 0f, -14.5f),
+                radius = 18.0f,
+                intensity = 0.9f,
+                sourceLabel = "Backyard Lure"
+            )
+        )
+
+        val backyardDoor = world.doors.first { it.id == "door_backyard" }
+        var maxHorizontalDeviation = 0f
+
+        var minZReached = haseeb.snapshot.position.z
+        repeat(100) {
+            for (door in world.doors) {
+                val targetYaw = if (door.isOpen) door.openYawDeg else door.closedYawDeg
+                door.currentYawDeg += (targetYaw - door.currentYawDeg) * (0.05f * 8f).coerceAtMost(1f)
+            }
+            haseeb.onTick(
+                dt = 0.05f,
+                playerPos = Vec3(-8f, 3f, 5f),
+                isPlayerHidden = true,
+                isPlayerCrouching = true,
+                onPlayerCaught = {}
+            )
+            minZReached = minOf(minZReached, haseeb.snapshot.position.z)
+            if (haseeb.snapshot.position.z < -8.0f) {
+                maxHorizontalDeviation = maxOf(maxHorizontalDeviation, kotlin.math.abs(haseeb.snapshot.position.x))
+            }
+        }
+
+        assertTrue("Haseeb must open door_backyard cleanly", backyardDoor.isOpen)
+        assertTrue(
+            "Haseeb must walk straight out into the backyard without tweaking in the doorway (minZ=$minZReached, curPos=${haseeb.snapshot.position})",
+            minZReached < -13.5f
+        )
+        assertTrue(
+            "Haseeb path into backyard should stay smooth without wide lateral detouring (max |x|=$maxHorizontalDeviation)",
+            maxHorizontalDeviation < 4.5f
+        )
+        audio.release()
+    }
+
+    @Test
+    fun wishingWellCrankProgressAndDecorThrowShatterWork() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val audio = GameAudioEngine(context)
+        val haseeb = HaseebAiController(audio)
+        val engine = HouseEngine(audio, haseeb)
+        engine.newGame(difficulty = DifficultyLevel.PRACTICE, darkMode = false, seed = 42L)
+        repeat(45) {
+            engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
+        }
+
+        // 1. Wishing Well crank progress animates smoothly to 1f
+        engine.world.well.isCranked = true
+        repeat(35) {
+            engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
+        }
+        assertTrue(
+            "Wishing well crankProgress should reach 1f after ~1.75s (got ${engine.world.well.crankProgress})",
+            engine.world.well.crankProgress >= 0.99f
+        )
+
+        // 2. Decor props have 1-in-10 shatter chance on ground impact; non-decor WRENCH never shatters
+        val propRngField = engine.javaClass.getDeclaredField("propRng")
+        propRngField.isAccessible = true
+        propRngField.set(engine, kotlin.random.Random(42L))
+
+        val heldField = engine.javaClass.getDeclaredField("heldItem")
+        heldField.isAccessible = true
+        val heldChargesField = engine.javaClass.getDeclaredField("heldItemCharges")
+        heldChargesField.isAccessible = true
+        val posField = engine.javaClass.getDeclaredField("playerPos")
+        posField.isAccessible = true
+        val pitchField = engine.javaClass.getDeclaredField("pitchDeg")
+        pitchField.isAccessible = true
+        val toastField = engine.javaClass.getDeclaredField("toastMessage")
+        toastField.isAccessible = true
+
+        posField.set(engine, Vec3(0f, 0f, -2.5f))
+        pitchField.setFloat(engine, -25f)
+
+        var intactCount = 0
+        var shatteredCount = 0
+        repeat(45) {
+            val countBefore = engine.world.items.size
+            heldField.set(engine, ItemType.TABLE_LAMP)
+            heldChargesField.setInt(engine, 1)
+            assertTrue(engine.throwHeldItem())
+            repeat(50) {
+                engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
+            }
+            val countAfter = engine.world.items.size
+            val toast = toastField.get(engine) as? String ?: ""
+            if (countAfter == countBefore) {
+                shatteredCount++
+                assertTrue("Expected shatter toast message, got '$toast'", toast.contains("shattered", ignoreCase = true))
+            } else if (countAfter == countBefore + 1) {
+                intactCount++
+            }
+        }
+        assertTrue("Some thrown lamps must land intact (intactCount=$intactCount)", intactCount > 0)
+        assertTrue("1-in-10 thrown lamps should shatter over 45 throws (shatteredCount=$shatteredCount)", shatteredCount > 0)
+
+        // Ensure standard tools like WRENCH never shatter
+        val beforeWrench = engine.world.items.size
+        heldField.set(engine, ItemType.WRENCH)
+        heldChargesField.setInt(engine, 1)
+        assertTrue(engine.throwHeldItem())
+        repeat(50) {
+            engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
+        }
+        assertEquals("Standard tool WRENCH must never shatter on throw", beforeWrench + 1, engine.world.items.size)
+
+        audio.release()
+    }
 }
+

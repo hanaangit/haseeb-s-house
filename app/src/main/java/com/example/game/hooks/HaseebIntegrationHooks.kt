@@ -34,7 +34,11 @@ data class HaseebSnapshot(
     val distanceToPlayer: Float = 15f,
     val hasLineOfSight: Boolean = false,
     val alertLabel: String? = null,
-    val stunRemainingSec: Float = 0f
+    val stunRemainingSec: Float = 0f,
+    val headTwitchDeg: Float = 0f,
+    val doorPushBlend: Float = 0f,
+    val lungeBlend: Float = 0f,
+    val crouchPeerBlend: Float = 0f
 )
 
 interface HaseebController {
