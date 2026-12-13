@@ -270,7 +270,7 @@ class HouseEngineTest {
         val defaultState = HudUiState()
         assertTrue("SFX volume default should be louder", defaultState.sfxVolume >= 0.90f)
         assertTrue("Music volume default should be louder", defaultState.musicVolume >= 0.90f)
-        assertEquals(listOf(60, 90, 120), TargetFps.entries.map { it.hz })
+        assertEquals(listOf(60, 90), TargetFps.entries.map { it.hz })
 
         engine.newGame(difficulty = DifficultyLevel.PRACTICE, darkMode = false, seed = 10L)
         assertFalse("Practice mode should leave Haseeb away from house", engine.haseebSnapshot.isActive)
@@ -552,6 +552,8 @@ class HouseEngineTest {
 
         val vm = GameViewModel(app)
         assertFalse(vm.uiState.value.hasWatchedIntro)
+        assertEquals(GameScreenState.STARTUP_LOADING, vm.uiState.value.screenState)
+        vm.finishStartupLoadingImmediately()
         assertEquals(GameScreenState.TITLE, vm.uiState.value.screenState)
 
         // First tap on Enter the House -> plays intro video once and persists flag
@@ -1195,5 +1197,102 @@ class HouseEngineTest {
         audio.playNoiseClatter(label = "Table Lamp")
         audio.stopWakeAndDayCues()
         audio.release()
+    }
+
+    @Test
+    fun thrownLampTipsOverAndBalancedSpeedsSaveRestPose() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val audio = GameAudioEngine(context)
+        val haseeb = HaseebAiController(audio)
+        val engine = HouseEngine(audio, haseeb)
+        engine.newGame(difficulty = DifficultyLevel.PRACTICE, darkMode = false, seed = 42L)
+        repeat(45) {
+            engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
+        }
+
+        // Balance check: Normal chase is slightly slower than player walk (2.35); Hard chase sits between walk (2.35) and sprint (3.25)
+        assertTrue(DifficultyLevel.NORMAL.chaseSpeed < 2.35f)
+        assertTrue(DifficultyLevel.HARD.chaseSpeed > 2.35f && DifficultyLevel.HARD.chaseSpeed < 3.25f)
+
+        val propRngField = engine.javaClass.getDeclaredField("propRng")
+        propRngField.isAccessible = true
+        propRngField.set(engine, kotlin.random.Random(7L))
+
+        val heldField = engine.javaClass.getDeclaredField("heldItem")
+        heldField.isAccessible = true
+        val chargesField = engine.javaClass.getDeclaredField("heldItemCharges")
+        chargesField.isAccessible = true
+        val posField = engine.javaClass.getDeclaredField("playerPos")
+        posField.isAccessible = true
+        val yawField = engine.javaClass.getDeclaredField("yawDeg")
+        yawField.isAccessible = true
+        val pitchField = engine.javaClass.getDeclaredField("pitchDeg")
+        pitchField.isAccessible = true
+
+        // Throw a TABLE_LAMP across open foyer and verify it lands tipped on its side (not upright) and within shorter range
+        var landedLamp: com.example.game.model.WorldItem? = null
+        val throwOrigin = Vec3(0f, 0f, 4.5f)
+        repeat(10) {
+            if (landedLamp == null) {
+                posField.set(engine, throwOrigin)
+                yawField.setFloat(engine, 180f)
+                pitchField.setFloat(engine, -8f)
+                val before = engine.world.items.size
+                heldField.set(engine, ItemType.TABLE_LAMP)
+                chargesField.setInt(engine, 1)
+                assertTrue(engine.throwHeldItem())
+                repeat(60) {
+                    engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
+                }
+                if (engine.world.items.size == before + 1) {
+                    landedLamp = engine.world.items.last()
+                }
+            }
+        }
+        assertTrue("Thrown TABLE_LAMP should settle intact on at least one throw", landedLamp != null)
+        val lamp = landedLamp!!
+        assertTrue(
+            "Thrown TABLE_LAMP must tip over on its side (|restPitchDeg| >= 75, got ${lamp.restPitchDeg})",
+            kotlin.math.abs(lamp.restPitchDeg) >= 75f
+        )
+        val horizDist = kotlin.math.hypot((lamp.position.x - throwOrigin.x).toDouble(), (lamp.position.z - throwOrigin.z).toDouble())
+        assertTrue(
+            "Reduced throw power should keep horizontal flight compact (< 5.0m, got $horizDist)",
+            horizDist < 5.0
+        )
+
+        // Verify RunSaveStore preserves rest pose angles cleanly
+        val store = com.example.ui.RunSaveStore(context)
+        val snap = engine.exportRunSnapshot()
+        store.save(snap)
+        val loaded = store.load()
+        val restoredLamp = loaded!!.items.first { it.id == lamp.id }
+        assertEquals(lamp.restYawDeg, restoredLamp.restYawDeg, 0.01f)
+        assertEquals(lamp.restPitchDeg, restoredLamp.restPitchDeg, 0.01f)
+        assertEquals(lamp.restRollDeg, restoredLamp.restRollDeg, 0.01f)
+
+        store.clear()
+        audio.release()
+    }
+
+    @Test
+    fun startupAhtmgVoiceAndRevealStateWork() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val vm = GameViewModel(app)
+        assertEquals(GameScreenState.STARTUP_LOADING, vm.uiState.value.screenState)
+        assertEquals(0, vm.uiState.value.startupLettersCount)
+        assertFalse(vm.uiState.value.startupShowEnjoy)
+
+        vm.audioEngine.playStartupAhtmgVoice()
+        vm.audioEngine.pauseStartupAhtmgVoice()
+        vm.audioEngine.resumeStartupAhtmgVoice()
+        vm.audioEngine.getStartupVoicePositionMs()
+
+        vm.finishStartupLoadingImmediately()
+        assertEquals(GameScreenState.TITLE, vm.uiState.value.screenState)
+        assertEquals(5, vm.uiState.value.startupLettersCount)
+        assertTrue(vm.uiState.value.startupShowEnjoy)
+        assertTrue(vm.audioEngine.isStartupVoiceCompleted())
+        vm.audioEngine.release()
     }
 }

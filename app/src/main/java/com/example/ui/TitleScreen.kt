@@ -7,7 +7,10 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -49,7 +52,6 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -87,11 +89,12 @@ import com.example.ui.theme.OxidizedIronBorder
 import com.example.ui.theme.PatinaGreenDark
 import com.example.ui.theme.RivetBronze
 import com.example.ui.theme.WaxSealCrimson
-import kotlinx.coroutines.delay
 
 @Composable
 fun TitleScreen(
     uiState: HudUiState,
+    isStartupLoading: Boolean = false,
+    onMenuGlFirstFrameRendered: () -> Unit = {},
     onStartGame: () -> Unit,
     onContinueRun: () -> Unit = {},
     onWatchIntroAgain: () -> Unit = {},
@@ -106,17 +109,15 @@ fun TitleScreen(
     onSfxVolumeChange: (Float) -> Unit,
     onMusicVolumeChange: (Float) -> Unit
 ) {
-    if (uiState.showSettingsDialog) {
-        BackHandler { onCloseSettings() }
-    } else if (uiState.showHowToPlayDialog) {
-        BackHandler { onCloseHowToPlay() }
+    if (!isStartupLoading) {
+        if (uiState.showSettingsDialog) {
+            BackHandler { onCloseSettings() }
+        } else if (uiState.showHowToPlayDialog) {
+            BackHandler { onCloseHowToPlay() }
+        }
     }
 
     var glBackdropReady by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        delay(450L)
-        glBackdropReady = true
-    }
 
     val pulse = rememberInfiniteTransition(label = "lantern_pulse")
     val glowAlpha by pulse.animateFloat(
@@ -131,6 +132,7 @@ fun TitleScreen(
     val menuGlView = remember(context) {
         MenuHaseebGLSurfaceView(context) {
             glBackdropReady = true
+            onMenuGlFirstFrameRendered()
         }
     }
 
@@ -154,15 +156,15 @@ fun TitleScreen(
             .fillMaxSize()
             .background(ManorVoid)
     ) {
-        // Live 3D Manor Hallway + Haseeb NPC standing in the center
+        // Live 3D Manor Hallway + Haseeb NPC standing in the center (pre-warmed behind startup loader!)
         AndroidView(
             factory = { menuGlView },
             modifier = Modifier.fillMaxSize()
         )
 
-        // Seamless oxidized-iron veil lifted the instant the 3D scene renders Frame 1
+        // Seamless oxidized-iron veil lifted once the 3D scene has rendered Frame 1
         AnimatedVisibility(
-            visible = !glBackdropReady,
+            visible = !glBackdropReady && !isStartupLoading,
             exit = fadeOut(tween(340))
         ) {
             Box(
@@ -205,6 +207,11 @@ fun TitleScreen(
                 ) { menuGlView.triggerHeadTwitch() }
         )
 
+        AnimatedVisibility(
+            visible = !isStartupLoading,
+            enter = fadeIn(tween(380)),
+            exit = fadeOut(tween(220))
+        ) {
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
@@ -511,9 +518,27 @@ fun TitleScreen(
                 }
             }
         }
+        }
+
+        AnimatedVisibility(
+            visible = isStartupLoading,
+            enter = fadeIn(tween(150)),
+            exit = fadeOut(tween(460))
+        ) {
+            LoadingManorScreen(
+                phaseLabel = uiState.loadingPhaseLabel,
+                isStartup = true,
+                startupLettersCount = uiState.startupLettersCount,
+                startupShowEnjoy = uiState.startupShowEnjoy
+            )
+        }
     }
 
-    if (uiState.showSettingsDialog) {
+    AnimatedVisibility(
+        visible = !isStartupLoading && uiState.showSettingsDialog,
+        enter = fadeIn(tween(220)) + scaleIn(initialScale = 0.96f, animationSpec = tween(220)),
+        exit = fadeOut(tween(180)) + scaleOut(targetScale = 0.96f, animationSpec = tween(180))
+    ) {
         SettingsDialog(
             uiState = uiState,
             onDismiss = onCloseSettings,
@@ -524,7 +549,11 @@ fun TitleScreen(
         )
     }
 
-    if (uiState.showHowToPlayDialog) {
+    AnimatedVisibility(
+        visible = !isStartupLoading && uiState.showHowToPlayDialog,
+        enter = fadeIn(tween(220)) + scaleIn(initialScale = 0.96f, animationSpec = tween(220)),
+        exit = fadeOut(tween(180)) + scaleOut(targetScale = 0.96f, animationSpec = tween(180))
+    ) {
         HowToEscapeDialog(onDismiss = onCloseHowToPlay)
     }
 }

@@ -2,8 +2,11 @@ package com.example.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -169,7 +172,11 @@ fun GameHudScreen(
         )
 
         // 2. Chase vignette & flashes
-        if (uiState.isChasedByHaseeb && uiState.screenState == GameScreenState.PLAYING) {
+        AnimatedVisibility(
+            visible = uiState.isChasedByHaseeb && uiState.screenState == GameScreenState.PLAYING,
+            enter = fadeIn(tween(240)),
+            exit = fadeOut(tween(300))
+        ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -196,7 +203,11 @@ fun GameHudScreen(
         }
 
         // 2b. Wake-Up Eyelid Blink Overlay
-        if (uiState.isWakingUp || uiState.wakeEyelidOpen < 0.99f) {
+        AnimatedVisibility(
+            visible = uiState.isWakingUp || uiState.wakeEyelidOpen < 0.99f,
+            enter = fadeIn(tween(140)),
+            exit = fadeOut(tween(260))
+        ) {
             WakeUpEyelidOverlay(
                 openFraction = uiState.wakeEyelidOpen,
                 day = uiState.currentDay,
@@ -205,7 +216,11 @@ fun GameHudScreen(
         }
 
         // 3. Hiding keyhole/slat shadow vignette (zero hint badge)
-        if (uiState.playerMode == PlayerMode.HIDING && uiState.screenState == GameScreenState.PLAYING) {
+        AnimatedVisibility(
+            visible = uiState.playerMode == PlayerMode.HIDING && uiState.screenState == GameScreenState.PLAYING,
+            enter = fadeIn(tween(220)),
+            exit = fadeOut(tween(180))
+        ) {
             HidingVignetteOverlay()
         }
 
@@ -253,33 +268,41 @@ fun GameHudScreen(
         }
 
         // 5. Center Crosshair & Contextual Prompt
-        if (uiState.screenState == GameScreenState.PLAYING && !uiState.isWakingUp && uiState.playerMode != PlayerMode.HIDING) {
+        AnimatedVisibility(
+            visible = uiState.screenState == GameScreenState.PLAYING && !uiState.isWakingUp && uiState.playerMode != PlayerMode.HIDING,
+            enter = fadeIn(tween(260)),
+            exit = fadeOut(tween(160)),
+            modifier = Modifier.align(Alignment.Center)
+        ) {
             CrosshairOverlay(
                 prompt = uiState.interactPrompt,
-                canInteract = uiState.canInteract,
-                modifier = Modifier.align(Alignment.Center)
+                canInteract = uiState.canInteract
             )
         }
 
         // 6. Top Rusted Iron HUD Bar
-        if (uiState.screenState == GameScreenState.PLAYING && !uiState.isWakingUp) {
+        AnimatedVisibility(
+            visible = uiState.screenState == GameScreenState.PLAYING && !uiState.isWakingUp,
+            enter = fadeIn(tween(280)),
+            exit = fadeOut(tween(180)),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+        ) {
             TopHudBar(
                 uiState = uiState,
                 onToggleChecklist = onToggleChecklist,
-                onPause = onPause,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                onPause = onPause
             )
         }
 
         // 7. Escape Checklist Parchment Popover
         AnimatedVisibility(
             visible = uiState.showEscapeChecklist && uiState.screenState == GameScreenState.PLAYING && !uiState.isWakingUp,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            enter = fadeIn(tween(200)) + scaleIn(initialScale = 0.95f, animationSpec = tween(200)),
+            exit = fadeOut(tween(160)) + scaleOut(targetScale = 0.95f, animationSpec = tween(160)),
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .windowInsetsPadding(WindowInsets.safeDrawing)
@@ -289,7 +312,13 @@ fun GameHudScreen(
         }
 
         // 8. Bottom Controls + Bear Trap Escape Bar (only once standing out of bed)
-        if (uiState.screenState == GameScreenState.PLAYING && !uiState.isWakingUp) {
+        AnimatedVisibility(
+            visible = uiState.screenState == GameScreenState.PLAYING && !uiState.isWakingUp,
+            enter = fadeIn(tween(280)),
+            exit = fadeOut(tween(180)),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
             if (uiState.isTrappedInBearTrap) {
                 RustedIronPanel(
                     borderColor = WarningCrimson,
@@ -359,10 +388,15 @@ fun GameHudScreen(
                         .padding(end = 20.dp, bottom = 16.dp)
                 )
             }
+            }
         }
 
         // 9. Caught Collapse Banner
-        if (uiState.screenState == GameScreenState.CAUGHT_COLLAPSE) {
+        AnimatedVisibility(
+            visible = uiState.screenState == GameScreenState.CAUGHT_COLLAPSE,
+            enter = fadeIn(tween(260)),
+            exit = fadeOut(tween(220))
+        ) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier.fillMaxSize()
@@ -384,7 +418,11 @@ fun GameHudScreen(
         }
 
         // 10. Day 5 Balcony Throw Cutscene Letterbox & Caption
-        if (uiState.screenState == GameScreenState.DAY5_BALCONY_CUTSCENE) {
+        AnimatedVisibility(
+            visible = uiState.screenState == GameScreenState.DAY5_BALCONY_CUTSCENE,
+            enter = fadeIn(tween(260)),
+            exit = fadeOut(tween(220))
+        ) {
             Box(modifier = Modifier.fillMaxSize()) {
                 Box(
                     modifier = Modifier
@@ -419,7 +457,11 @@ fun GameHudScreen(
         }
 
         // 11. Pause / Game Over / Escaped Overlays
-        if (uiState.screenState == GameScreenState.PAUSED) {
+        AnimatedVisibility(
+            visible = uiState.screenState == GameScreenState.PAUSED,
+            enter = fadeIn(tween(220)) + scaleIn(initialScale = 0.96f, animationSpec = tween(220)),
+            exit = fadeOut(tween(180)) + scaleOut(targetScale = 0.96f, animationSpec = tween(180))
+        ) {
             PauseOverlay(
                 uiState = uiState,
                 onResume = onResume,
@@ -429,7 +471,11 @@ fun GameHudScreen(
             )
         }
 
-        if (uiState.screenState == GameScreenState.GAME_OVER) {
+        AnimatedVisibility(
+            visible = uiState.screenState == GameScreenState.GAME_OVER,
+            enter = fadeIn(tween(320)) + scaleIn(initialScale = 0.96f, animationSpec = tween(320)),
+            exit = fadeOut(tween(200))
+        ) {
             GameOverOverlay(
                 uiState = uiState,
                 onTryAgain = onRestart,
@@ -437,7 +483,11 @@ fun GameHudScreen(
             )
         }
 
-        if (uiState.screenState == GameScreenState.ESCAPED) {
+        AnimatedVisibility(
+            visible = uiState.screenState == GameScreenState.ESCAPED,
+            enter = fadeIn(tween(320)) + scaleIn(initialScale = 0.96f, animationSpec = tween(320)),
+            exit = fadeOut(tween(200))
+        ) {
             EscapedVictoryOverlay(
                 uiState = uiState,
                 onPlayAgain = onRestart,
@@ -446,7 +496,11 @@ fun GameHudScreen(
         }
     }
 
-    if (uiState.showSettingsDialog) {
+    AnimatedVisibility(
+        visible = uiState.showSettingsDialog,
+        enter = fadeIn(tween(220)) + scaleIn(initialScale = 0.96f, animationSpec = tween(220)),
+        exit = fadeOut(tween(180)) + scaleOut(targetScale = 0.96f, animationSpec = tween(180))
+    ) {
         SettingsDialog(
             uiState = uiState,
             onDismiss = onCloseSettings,
@@ -763,26 +817,22 @@ private fun BottomRightControls(
                         style = MaterialTheme.typography.titleMedium.copy(fontSize = 13.5.sp),
                         color = BoneParchment
                     )
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(6.dp))
                     Surface(
                         onClick = onThrowItem,
-                        shape = RoundedCornerShape(3.dp),
+                        shape = CircleShape,
                         color = WaxSealCrimson,
-                        border = BorderStroke(1.dp, RivetBronze),
+                        border = BorderStroke(1.2.dp, RivetBronze),
                         modifier = Modifier
-                            .height(42.dp)
+                            .size(48.dp)
                             .testTag("throw_button")
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier.padding(horizontal = 10.dp)
-                        ) {
-                            Icon(Icons.Default.NorthEast, contentDescription = "Throw held item", tint = AmberGlow, modifier = Modifier.size(16.dp))
-                            Text(
-                                text = "THROW",
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp, fontWeight = FontWeight.Bold),
-                                color = BoneParchment
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                            Icon(
+                                Icons.Default.NorthEast,
+                                contentDescription = "Throw held item",
+                                tint = AmberGlow,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }

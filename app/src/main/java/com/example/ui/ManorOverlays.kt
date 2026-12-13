@@ -1,6 +1,8 @@
 package com.example.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -8,6 +10,12 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -43,6 +51,7 @@ import androidx.compose.material.icons.filled.FlashlightOn
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.NightShelter
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -84,7 +93,6 @@ import com.example.ui.theme.ManorVoid
 import com.example.ui.theme.OxidizedIronBorder
 import com.example.ui.theme.ParchmentBurnEdge
 import com.example.ui.theme.RivetBronze
-import com.example.ui.theme.RustedSteelTrack
 import com.example.ui.theme.WaxSealCrimson
 import kotlin.math.PI
 import kotlin.math.roundToInt
@@ -92,8 +100,10 @@ import kotlin.math.sin
 
 @Composable
 fun LoadingManorScreen(
-    progress: Float,
-    phaseLabel: String
+    phaseLabel: String,
+    isStartup: Boolean = false,
+    startupLettersCount: Int = 5,
+    startupShowEnjoy: Boolean = true
 ) {
     val infinite = rememberInfiniteTransition(label = "manor_loader")
     val keySwing by infinite.animateFloat(
@@ -104,9 +114,21 @@ fun LoadingManorScreen(
     )
     val haloScale by infinite.animateFloat(
         initialValue = 0.94f,
-        targetValue = 1.10f,
+        targetValue = 1.12f,
         animationSpec = infiniteRepeatable(tween(1300, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "halo_scale"
+    )
+    val crestRotation by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(18000, easing = LinearEasing), RepeatMode.Restart),
+        label = "crest_rotation"
+    )
+    val cornerSpinnerRotation by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(1050, easing = LinearEasing), RepeatMode.Restart),
+        label = "corner_spinner_rotation"
     )
     val particlePhase by infinite.animateFloat(
         initialValue = 0f,
@@ -125,27 +147,37 @@ fun LoadingManorScreen(
                 indication = null
             ) {}
     ) {
-        // Rusted iron radial forge backdrop with drifting cinders
+        // Rusted iron radial forge backdrop with drifting candlelit embers & manor ring
         Canvas(modifier = Modifier.fillMaxSize()) {
             drawRect(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        Color(0xFF2D1B15),
-                        Color(0xFF18100E),
+                        Color(0xFF2B1813),
+                        Color(0xFF160E0C),
                         ManorVoid
                     ),
                     radius = size.maxDimension * 0.68f
                 )
             )
-            val emberCount = 24
+            drawCircle(
+                color = RivetBronze.copy(alpha = 0.12f),
+                radius = size.minDimension * 0.36f,
+                style = Stroke(width = 1.3.dp.toPx())
+            )
+            drawCircle(
+                color = WaxSealCrimson.copy(alpha = 0.14f),
+                radius = size.minDimension * 0.44f,
+                style = Stroke(width = 1.dp.toPx())
+            )
+            val emberCount = 26
             for (i in 0 until emberCount) {
                 val baseX = ((i * 73) % 100) / 100f
-                val drift = sin((particlePhase * 2f * PI + i).toDouble()).toFloat() * 0.025f
+                val drift = sin((particlePhase * 2f * PI + i).toDouble()).toFloat() * 0.024f
                 val yFrac = 1f - ((particlePhase + i * 0.13f) % 1f)
                 val xPx = (baseX + drift) * size.width
                 val yPx = yFrac * size.height
                 val alpha = (sin(yFrac * PI).toFloat() * 0.50f).coerceIn(0.04f, 0.50f)
-                val radius = 2.0f + (i % 4) * 1.3f
+                val radius = 1.6f + (i % 4) * 1.2f
                 drawCircle(
                     color = if (i % 3 == 0) BloodRust.copy(alpha = alpha) else AmberGlow.copy(alpha = alpha),
                     radius = radius,
@@ -154,100 +186,189 @@ fun LoadingManorScreen(
             }
         }
 
-        RustedIronPanel(
-            borderColor = OxidizedIronBorder,
-            showRivets = true,
-            modifier = Modifier
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 28.dp, vertical = 18.dp)
-                .widthIn(max = 520.dp)
-                .fillMaxWidth()
-        ) {
+        if (isStartup) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 28.dp, vertical = 22.dp)
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(horizontal = 32.dp, vertical = 20.dp)
+                    .testTag("startup_ahtmg_splash")
             ) {
-                // Swinging brass skeleton key medallion
+                Text(
+                    text = "created by",
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                        letterSpacing = 4.sp
+                    ),
+                    color = AgedParchment.copy(alpha = 0.88f),
+                    textAlign = TextAlign.Center
+                )
+
+                val letters = listOf("A", "H", "T", "M", "G")
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier.size(72.dp)
+                    modifier = Modifier.height(68.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(68.dp)
-                            .scale(haloScale)
-                            .clip(CircleShape)
-                            .background(WaxSealCrimson.copy(alpha = 0.25f))
-                            .border(1.5.dp, RivetBronze.copy(alpha = 0.72f), CircleShape)
-                    )
-                    Icon(
-                        imageVector = Icons.Default.Key,
-                        contentDescription = "Unlocking manor",
-                        tint = AmberGlow,
-                        modifier = Modifier
-                            .size(34.dp)
-                            .rotate(keySwing)
-                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.animateContentSize(animationSpec = tween(180))
+                    ) {
+                        letters.forEachIndexed { index, ch ->
+                            AnimatedVisibility(
+                                visible = index < startupLettersCount,
+                                enter = fadeIn(tween(150)) + scaleIn(
+                                    initialScale = 0.70f,
+                                    animationSpec = tween(190, easing = FastOutSlowInEasing)
+                                ),
+                                exit = fadeOut(tween(120))
+                            ) {
+                                Text(
+                                    text = ch,
+                                    style = MaterialTheme.typography.displayLarge.copy(
+                                        fontSize = 52.sp,
+                                        lineHeight = 56.sp,
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    color = BoneParchment,
+                                    modifier = Modifier.testTag("startup_letter_${ch.lowercase()}")
+                                )
+                            }
+                        }
+                    }
                 }
 
+                Box(
+                    contentAlignment = Alignment.TopCenter,
+                    modifier = Modifier.height(46.dp)
+                ) {
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = startupShowEnjoy,
+                        enter = fadeIn(tween(340)) + slideInVertically(tween(340)) { it / 3 },
+                        exit = fadeOut(tween(150))
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            HorizontalDivider(
+                                modifier = Modifier.width(116.dp),
+                                thickness = 1.dp,
+                                color = RivetBronze.copy(alpha = 0.65f)
+                            )
+                            Text(
+                                text = "enjoy!",
+                                style = MaterialTheme.typography.headlineSmall.copy(
+                                    fontSize = 21.sp,
+                                    letterSpacing = 3.5.sp
+                                ),
+                                color = AmberGlow,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.testTag("startup_enjoy_text")
+                            )
+                        }
+                    }
+                }
+            }
+        } else {
+            RustedIronPanel(
+                borderColor = OxidizedIronBorder,
+                showRivets = true,
+                modifier = Modifier
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(horizontal = 28.dp, vertical = 18.dp)
+                    .widthIn(max = 480.dp)
+                    .fillMaxWidth()
+            ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 28.dp, vertical = 24.dp)
                 ) {
-                    Text(
-                        text = "HASEEB'S HOUSE",
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = BoneParchment,
-                        textAlign = TextAlign.Center
-                    )
-                    Text(
-                        text = phaseLabel,
-                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
-                        color = AgedParchment,
-                        textAlign = TextAlign.Center
-                    )
-                }
-
-                // Heavy riveted iron progress bar (zero tip cards)
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(5.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    val clamped = progress.coerceIn(0f, 1f)
                     Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(12.dp)
-                            .clip(RoundedCornerShape(3.dp))
-                            .background(RustedSteelTrack)
-                            .border(1.2.dp, OxidizedIronBorder, RoundedCornerShape(3.dp))
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.size(76.dp)
                     ) {
                         Box(
                             modifier = Modifier
-                                .fillMaxHeight()
-                                .fillMaxWidth(clamped.coerceAtLeast(0.03f))
-                                .background(
-                                    Brush.horizontalGradient(
-                                        colors = listOf(WaxSealCrimson, BloodRust, AmberLantern)
-                                    )
-                                )
+                                .size(72.dp)
+                                .rotate(crestRotation)
+                                .border(1.2.dp, RivetBronze.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .scale(haloScale)
+                                .clip(CircleShape)
+                                .background(WaxSealCrimson.copy(alpha = 0.28f))
+                                .border(1.5.dp, AmberLantern.copy(alpha = 0.65f), CircleShape)
+                        )
+                        Icon(
+                            imageVector = Icons.Default.Key,
+                            contentDescription = "Unlocking manor",
+                            tint = AmberGlow,
+                            modifier = Modifier
+                                .size(34.dp)
+                                .rotate(keySwing)
                         )
                     }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End
+
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
-                            text = "${(clamped * 100).roundToInt()}%",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = AmberGlow,
-                            fontWeight = FontWeight.Bold
+                            text = "HOUSE OF HASEEB",
+                            style = MaterialTheme.typography.displaySmall.copy(fontSize = 27.sp),
+                            color = BoneParchment,
+                            textAlign = TextAlign.Center
+                        )
+                        Text(
+                            text = phaseLabel,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                            color = AgedParchment,
+                            textAlign = TextAlign.Center
                         )
                     }
                 }
+            }
+        }
+
+        // Small rotating loading icon in the bottom-right corner (no bar or percentage)
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(end = 22.dp, bottom = 20.dp)
+                .size(28.dp)
+                .rotate(cornerSpinnerRotation)
+                .testTag("loading_corner_spinner")
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val strokePx = 2.4.dp.toPx()
+                drawCircle(
+                    color = OxidizedIronBorder.copy(alpha = 0.42f),
+                    style = Stroke(width = strokePx)
+                )
+                drawArc(
+                    color = AmberGlow,
+                    startAngle = -90f,
+                    sweepAngle = 115f,
+                    useCenter = false,
+                    style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                )
+                drawArc(
+                    color = WaxSealCrimson.copy(alpha = 0.90f),
+                    startAngle = 90f,
+                    sweepAngle = 70f,
+                    useCenter = false,
+                    style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                )
             }
         }
     }
@@ -310,7 +431,7 @@ fun SettingsDialog(
                     }
                 }
 
-                // Target Refresh Rate (60 / 90 / 120 FPS)
+                // Target Refresh Rate (60 / 90 FPS)
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),

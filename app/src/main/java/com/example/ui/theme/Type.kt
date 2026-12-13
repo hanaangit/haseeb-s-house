@@ -8,15 +8,24 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.example.R
 
-val CinzelFontFamily = FontFamily(
-    Font(R.font.cinzel, FontWeight.Normal),
-    Font(R.font.cinzel, FontWeight.Bold)
+val CormorantGaramondFontFamily = FontFamily(
+    Font(R.font.cormorant_garamond, FontWeight.Normal),
+    Font(R.font.cormorant_garamond, FontWeight.SemiBold),
+    Font(R.font.cormorant_garamond, FontWeight.Bold)
 )
 
-val CrimsonTextFontFamily = FontFamily(
-    Font(R.font.crimson_text, FontWeight.Normal),
-    Font(R.font.crimson_text, FontWeight.SemiBold),
-    Font(R.font.crimson_text, FontWeight.Bold)
+val LoraFontFamily = FontFamily(
+    Font(R.font.lora, FontWeight.Normal),
+    Font(R.font.lora, FontWeight.Medium),
+    Font(R.font.lora, FontWeight.SemiBold),
+    Font(R.font.lora, FontWeight.Bold)
+)
+
+val PlusJakartaSansFontFamily = FontFamily(
+    Font(R.font.plus_jakarta_sans, FontWeight.Normal),
+    Font(R.font.plus_jakarta_sans, FontWeight.Medium),
+    Font(R.font.plus_jakarta_sans, FontWeight.SemiBold),
+    Font(R.font.plus_jakarta_sans, FontWeight.Bold)
 )
 
 val JetBrainsMonoFontFamily = FontFamily(
@@ -27,66 +36,66 @@ val JetBrainsMonoFontFamily = FontFamily(
 
 val Typography = Typography(
     displayLarge = TextStyle(
-        fontFamily = CinzelFontFamily,
+        fontFamily = CormorantGaramondFontFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 42.sp,
-        lineHeight = 46.sp,
-        letterSpacing = 2.0.sp
-    ),
-    displayMedium = TextStyle(
-        fontFamily = CinzelFontFamily,
-        fontWeight = FontWeight.Bold,
-        fontSize = 34.sp,
-        lineHeight = 40.sp,
+        fontSize = 46.sp,
+        lineHeight = 48.sp,
         letterSpacing = 1.6.sp
     ),
-    displaySmall = TextStyle(
-        fontFamily = CinzelFontFamily,
+    displayMedium = TextStyle(
+        fontFamily = CormorantGaramondFontFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 26.sp,
-        lineHeight = 32.sp,
+        fontSize = 36.sp,
+        lineHeight = 40.sp,
         letterSpacing = 1.2.sp
     ),
-    headlineMedium = TextStyle(
-        fontFamily = CinzelFontFamily,
+    displaySmall = TextStyle(
+        fontFamily = CormorantGaramondFontFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 20.sp,
-        lineHeight = 26.sp,
-        letterSpacing = 0.9.sp
+        fontSize = 28.sp,
+        lineHeight = 32.sp,
+        letterSpacing = 0.8.sp
+    ),
+    headlineMedium = TextStyle(
+        fontFamily = CormorantGaramondFontFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 22.sp,
+        lineHeight = 27.sp,
+        letterSpacing = 0.7.sp
     ),
     titleMedium = TextStyle(
-        fontFamily = CrimsonTextFontFamily,
-        fontWeight = FontWeight.Bold,
-        fontSize = 17.sp,
-        lineHeight = 22.sp,
-        letterSpacing = 0.25.sp
+        fontFamily = PlusJakartaSansFontFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 15.5.sp,
+        lineHeight = 21.sp,
+        letterSpacing = 0.15.sp
     ),
     bodyLarge = TextStyle(
-        fontFamily = CrimsonTextFontFamily,
+        fontFamily = LoraFontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 16.sp,
+        fontSize = 15.5.sp,
         lineHeight = 22.sp,
-        letterSpacing = 0.2.sp
+        letterSpacing = 0.15.sp
     ),
     bodyMedium = TextStyle(
-        fontFamily = CrimsonTextFontFamily,
+        fontFamily = LoraFontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 14.sp,
+        fontSize = 13.5.sp,
         lineHeight = 19.sp,
-        letterSpacing = 0.2.sp
+        letterSpacing = 0.15.sp
     ),
     labelLarge = TextStyle(
-        fontFamily = CinzelFontFamily,
+        fontFamily = PlusJakartaSansFontFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 13.sp,
         lineHeight = 17.sp,
-        letterSpacing = 0.9.sp
+        letterSpacing = 0.75.sp
     ),
     labelSmall = TextStyle(
         fontFamily = JetBrainsMonoFontFamily,
         fontWeight = FontWeight.Medium,
         fontSize = 11.sp,
         lineHeight = 14.sp,
-        letterSpacing = 0.45.sp
+        letterSpacing = 0.4.sp
     )
 )

@@ -75,8 +75,7 @@ data class Aabb(
 
 enum class TargetFps(val hz: Int, val label: String) {
     FPS_60(60, "60 FPS"),
-    FPS_90(90, "90 FPS"),
-    FPS_120(120, "120 FPS")
+    FPS_90(90, "90 FPS")
 }
 
 enum class DifficultyLevel(
@@ -96,22 +95,22 @@ enum class DifficultyLevel(
     EASY(
         label = "Easy",
         subtitle = "Haseeb walks slowly",
-        patrolSpeed = 1.35f,
-        chaseSpeed = 2.35f,
+        patrolSpeed = 0.98f,
+        chaseSpeed = 1.70f,
         haseebPresent = true
     ),
     NORMAL(
         label = "Normal",
         subtitle = "Haseeb is slightly slower than you",
-        patrolSpeed = 1.80f,
-        chaseSpeed = 2.95f,
+        patrolSpeed = 1.30f,
+        chaseSpeed = 2.12f,
         haseebPresent = true
     ),
     HARD(
         label = "Hard",
-        subtitle = "Haseeb moves at full normal speed — sprint to survive!",
-        patrolSpeed = 2.35f,
-        chaseSpeed = 3.45f,
+        subtitle = "Haseeb moves relentlessly — sprint to survive!",
+        patrolSpeed = 1.69f,
+        chaseSpeed = 2.48f,
         haseebPresent = true
     )
 }
@@ -239,7 +238,10 @@ data class WorldItem(
     var isCollected: Boolean = false,
     var containerId: String? = null,
     var bobPhase: Float = 0f,
-    var chargesRemaining: Int = type.maxCharges
+    var chargesRemaining: Int = type.maxCharges,
+    var restYawDeg: Float = 0f,
+    var restPitchDeg: Float = 0f,
+    var restRollDeg: Float = 0f
 )
 
 data class ThrownItemEntity(
@@ -459,6 +461,7 @@ data class WaypointNode(
 )
 
 enum class GameScreenState {
+    STARTUP_LOADING,
     TITLE,
     INTRO_VIDEO,
     LOADING,
@@ -477,7 +480,7 @@ enum class PlayerMode {
 }
 
 data class HudUiState(
-    val screenState: GameScreenState = GameScreenState.TITLE,
+    val screenState: GameScreenState = GameScreenState.STARTUP_LOADING,
     val difficulty: DifficultyLevel = DifficultyLevel.NORMAL,
     val darkMode: Boolean = false,
     val targetFps: TargetFps = TargetFps.FPS_60,
@@ -517,9 +520,12 @@ data class HudUiState(
     val hasSavedRun: Boolean = false,
     val savedRunSummary: String? = null,
     val hasWatchedIntro: Boolean = false,
-    val loadingProgress: Float = 0f,
-    val loadingPhaseLabel: String = "Unbarring the manor gates...",
+    val loadingProgress: Float = 0.08f,
+    val loadingPhaseLabel: String = "Kindling manor lanterns...",
     val loadingTip: String = "",
+    val startupLettersCount: Int = 0,
+    val startupShowEnjoy: Boolean = false,
+    val isMenuGlFirstFrameReady: Boolean = false,
     val mountGameplayViewport: Boolean = false,
     val isGlFirstFrameReady: Boolean = false,
     val lookSensitivity: Float = 1.0f,

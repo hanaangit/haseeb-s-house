@@ -369,9 +369,9 @@ class HouseEngine(
                 eye.z + dir.z * spawnDist
             )
             val velocity = Vec3(
-                dir.x * 9.5f,
-                (dir.y * 9.5f + 1.75f).coerceIn(-8.5f, 10.5f),
-                dir.z * 9.5f
+                dir.x * 5.2f,
+                (dir.y * 5.2f + 0.95f).coerceIn(-5.5f, 6.2f),
+                dir.z * 5.2f
             )
             thrownItems.add(
                 ThrownItemEntity(
@@ -813,11 +813,11 @@ class HouseEngine(
                         audioEngine.playUnlock()
                     }
                 } else {
-                    // Adrenaline sprint when Haseeb is chasing so player can run faster & hide!
+                    // Balanced horror pace (~0.72x slower): deliberate walking & tense adrenaline sprint
                     val speed = when {
-                        playerMode == PlayerMode.CROUCHING -> 1.85f
-                        isChasedByHaseeb -> 4.55f
-                        else -> 3.25f
+                        playerMode == PlayerMode.CROUCHING -> 1.35f
+                        isChasedByHaseeb -> 3.25f
+                        else -> 2.35f
                     }
                     val rad = Math.toRadians(yawDeg.toDouble())
                     val fx = (-sin(rad)).toFloat()
@@ -842,9 +842,9 @@ class HouseEngine(
                                 (playerPos.z - oldZ) * (playerPos.z - oldZ)
                         )
                         if (moved > 0.001f) {
-                            walkBobPhase += moved * (if (isChasedByHaseeb) 6.2f else 5.0f)
+                            walkBobPhase += moved * (if (isChasedByHaseeb) 4.6f else 3.8f)
                             stepDistanceAcc += moved
-                            val stepThreshold = if (playerMode == PlayerMode.CROUCHING) 1.25f else 0.88f
+                            val stepThreshold = if (playerMode == PlayerMode.CROUCHING) 1.38f else 1.12f
                             if (stepDistanceAcc >= stepThreshold) {
                                 stepDistanceAcc = 0f
                                 val crouching = playerMode == PlayerMode.CROUCHING
@@ -1198,7 +1198,7 @@ class HouseEngine(
         while (iter.hasNext()) {
             val item = iter.next()
             item.ageSec += dt
-            item.spinDeg = (item.spinDeg + dt * 520f) % 360f
+            item.spinDeg = (item.spinDeg + dt * 340f) % 360f
 
             var settled = false
             val subDt = dt * 0.5f
@@ -1226,12 +1226,12 @@ class HouseEngine(
                 val hitX = collidesAt(nextX, item.pos.z, 0.11f, item.pos.y - 0.06f, item.pos.y + 0.10f)
                 if (hitX) {
                     nextX = item.pos.x
-                    vx = -vx * 0.42f
+                    vx = -vx * 0.36f
                 }
                 val hitZ = collidesAt(nextX, nextZ, 0.11f, item.pos.y - 0.06f, item.pos.y + 0.10f)
                 if (hitZ) {
                     nextZ = item.pos.z
-                    vz = -vz * 0.42f
+                    vz = -vz * 0.36f
                 }
                 if ((hitX || hitZ) && !item.bounced) {
                     item.bounced = true
@@ -1253,12 +1253,12 @@ class HouseEngine(
                 val hitGround = (nextY <= supportY + 0.06f && vy <= 0f) || item.ageSec > 3.2f
                 if (hitGround) {
                     val timedOut = item.ageSec > 3.2f
-                    if (!timedOut && !item.bounced && !item.type.isDecorProp && abs(vy) > 3.4f && item.ageSec < 2.4f) {
+                    if (!timedOut && !item.bounced && !item.type.isDecorProp && abs(vy) > 3.8f && item.ageSec < 2.4f) {
                         item.bounced = true
                         nextY = supportY + 0.07f
-                        vx *= 0.52f
-                        vy = (-vy * 0.28f).coerceAtMost(3.2f)
-                        vz *= 0.52f
+                        vx *= 0.44f
+                        vy = (-vy * 0.24f).coerceAtMost(2.4f)
+                        vz *= 0.44f
                         item.pos = Vec3(nextX, nextY, nextZ)
                         item.vel = Vec3(vx, vy, vz)
                         audioEngine.playDropItem(item.type, lightImpact = false)
@@ -1266,7 +1266,10 @@ class HouseEngine(
                         continue
                     }
 
-                    val landPos = Vec3(nextX, supportY + 0.06f, nextZ)
+                    val (restYOffset, restPitch, restRoll) = computeLandedRestPose(item.type)
+                    val flightYaw = Math.toDegrees(atan2(vx.toDouble(), vz.toDouble())).toFloat()
+                    val restYaw = ((flightYaw + (propRng.nextFloat() - 0.5f) * 84f) % 360f + 360f) % 360f
+                    val landPos = Vec3(nextX, supportY + restYOffset, nextZ)
                     val breaks = item.type.isDecorProp &&
                         item.type.breakChanceOnThrow > 0f &&
                         propRng.nextFloat() < item.type.breakChanceOnThrow
@@ -1281,7 +1284,10 @@ class HouseEngine(
                                 position = landPos,
                                 isCollected = false,
                                 containerId = null,
-                                chargesRemaining = item.chargesRemaining
+                                chargesRemaining = item.chargesRemaining,
+                                restYawDeg = restYaw,
+                                restPitchDeg = restPitch,
+                                restRollDeg = restRoll
                             )
                         )
                         if (item.type.isDecorProp) {
@@ -1302,6 +1308,29 @@ class HouseEngine(
             if (settled) {
                 iter.remove()
             }
+        }
+    }
+
+    private fun computeLandedRestPose(type: ItemType): Triple<Float, Float, Float> {
+        val sideSign = if (propRng.nextBoolean()) 1f else -1f
+        return when (type) {
+            ItemType.TABLE_LAMP -> Triple(0.105f, 80f * sideSign, 0f)
+            ItemType.CERAMIC_VASE -> Triple(0.115f, 86f * sideSign, 0f)
+            ItemType.METAL_KETTLE -> Triple(0.095f, 84f * sideSign, 0f)
+            ItemType.BRASS_CANDLESTICK -> Triple(0.065f, 84f * sideSign, 0f)
+            ItemType.VINTAGE_RADIO -> Triple(0.072f, 88f * sideSign, 0f)
+            ItemType.ALARM_CLOCK -> Triple(0.032f, 86f * sideSign, 0f)
+            ItemType.PORCELAIN_MUG -> Triple(0.056f, 90f * sideSign, 0f)
+            ItemType.PEPPER_SPRAY -> Triple(0.046f, 88f * sideSign, 0f)
+            ItemType.FUSE -> Triple(0.056f, 90f * sideSign, 0f)
+            ItemType.SHOCK_TASER -> Triple(0.036f, 0f, 90f * sideSign)
+            ItemType.CROWBAR -> Triple(0.024f, 0f, 90f * sideSign)
+            ItemType.WRENCH,
+            ItemType.CUTTING_PLIERS,
+            ItemType.PADLOCK_KEY,
+            ItemType.SAFE_KEY,
+            ItemType.GATE_KEY -> Triple(0.024f, 90f * sideSign, 0f)
+            ItemType.HARDCOVER_BOOK -> Triple(0.005f, 0f, 0f)
         }
     }
 
@@ -1644,7 +1673,12 @@ class HouseEngine(
                 doors = world.doors.map { SavedDoorState(it.id, it.isOpen, it.isUnlocked, it.currentYawDeg) },
                 cabinets = world.cabinets.map { SavedDoorState(it.id, it.isOpen, it.isUnlocked, it.currentYawDeg) },
                 drawers = world.drawers.map { SavedDrawerState(it.id, it.isOpen, it.currentSlide) },
-                items = world.items.map { SavedItemState(it.id, it.type, it.position, it.isCollected, it.containerId, it.chargesRemaining) },
+                items = world.items.map {
+                    SavedItemState(
+                        it.id, it.type, it.position, it.isCollected, it.containerId, it.chargesRemaining,
+                        it.restYawDeg, it.restPitchDeg, it.restRollDeg
+                    )
+                },
                 bearTraps = world.bearTraps.map { SavedTrapState(it.id, it.pos, it.isTriggered, it.rearmCooldown, it.trappedTarget) },
                 knockedPropIds = world.noiseProps.filter { it.isKnockedOver }.map { it.id },
                 haseebPos = hSnap.position,
@@ -1691,7 +1725,10 @@ class HouseEngine(
                         position = saved.position,
                         isCollected = saved.isCollected,
                         containerId = saved.containerId,
-                        chargesRemaining = saved.chargesRemaining
+                        chargesRemaining = saved.chargesRemaining,
+                        restYawDeg = saved.restYawDeg,
+                        restPitchDeg = saved.restPitchDeg,
+                        restRollDeg = saved.restRollDeg
                     )
                 )
             }
@@ -1808,7 +1845,10 @@ data class SavedItemState(
     val position: Vec3,
     val isCollected: Boolean,
     val containerId: String?,
-    val chargesRemaining: Int
+    val chargesRemaining: Int,
+    val restYawDeg: Float = 0f,
+    val restPitchDeg: Float = 0f,
+    val restRollDeg: Float = 0f
 )
 
 data class SavedTrapState(

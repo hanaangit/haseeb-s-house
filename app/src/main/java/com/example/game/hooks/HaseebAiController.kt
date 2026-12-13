@@ -968,7 +968,7 @@ class HaseebAiController(
         val movedThisTick = (walkCycle - prevWalkCycle) / 5.0f
         if (movedThisTick > 0.001f) {
             haseebStepAcc += movedThisTick
-            if (haseebStepAcc >= 0.78f) {
+            if (haseebStepAcc >= 1.02f) {
                 haseebStepAcc = 0f
                 val stepDist = dist3dWeighted(posX, posY, posZ, px, py, pz)
                 audioEngine.playHaseebFootstep(

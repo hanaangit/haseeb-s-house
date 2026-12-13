@@ -11,9 +11,12 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
@@ -56,68 +59,86 @@ class MainActivity : ComponentActivity() {
                     HouseGLSurfaceView.applyRefreshRateToWindow(this@MainActivity, uiState.targetFps)
                 }
 
-                when (uiState.screenState) {
-                    GameScreenState.TITLE -> {
-                        TitleScreen(
-                            uiState = uiState,
-                            onStartGame = viewModel::onEnterHouseClicked,
-                            onContinueRun = viewModel::continueSavedRun,
-                            onWatchIntroAgain = viewModel::onWatchIntroAgainClicked,
-                            onDifficultySelected = viewModel::setDifficulty,
-                            onDarkModeChanged = viewModel::setDarkMode,
-                            onTargetFpsChange = viewModel::setTargetFps,
-                            onOpenSettings = { viewModel.setSettingsOpen(true) },
-                            onCloseSettings = { viewModel.setSettingsOpen(false) },
-                            onOpenHowToPlay = { viewModel.setHowToPlayOpen(true) },
-                            onCloseHowToPlay = { viewModel.setHowToPlayOpen(false) },
-                            onSensitivityChange = viewModel::updateSensitivity,
-                            onSfxVolumeChange = viewModel::updateSfxVolume,
-                            onMusicVolumeChange = viewModel::updateMusicVolume
-                        )
-                    }
-                    GameScreenState.INTRO_VIDEO -> {
-                        IntroVideoScreen(
-                            onFinishedOrSkipped = viewModel::onIntroCompletedOrSkipped
-                        )
-                    }
-                    else -> {
-                        Box(modifier = Modifier.fillMaxSize()) {
-                            val showGameplaySurface = uiState.screenState != GameScreenState.LOADING || uiState.mountGameplayViewport
-                            if (showGameplaySurface) {
-                                GameHudScreen(
-                                    uiState = uiState,
-                                    engine = viewModel.engine,
-                                    onRenderFrame = viewModel::onRenderFrame,
-                                    onFirstFrameRendered = viewModel::onGameplayGlFirstFrameRendered,
-                                    onMoveInput = viewModel::setMoveInput,
-                                    onLookDelta = viewModel::addLookDelta,
-                                    onInteract = viewModel::onInteractClicked,
-                                    onToggleCrouch = viewModel::onCrouchClicked,
-                                    onToggleFlashlight = viewModel::onFlashlightClicked,
-                                    onThrowItem = viewModel::onThrowClicked,
-                                    onUseTool = viewModel::onUseToolClicked,
-                                    onToggleChecklist = viewModel::toggleChecklist,
-                                    onPause = viewModel::pauseGame,
-                                    onResume = viewModel::resumeGame,
-                                    onRestart = viewModel::startNewGame,
-                                    onExitToTitle = viewModel::returnToTitle,
-                                    onOpenSettings = { viewModel.setSettingsOpen(true) },
-                                    onCloseSettings = { viewModel.setSettingsOpen(false) },
-                                    onTargetFpsChange = viewModel::setTargetFps,
-                                    onSensitivityChange = viewModel::updateSensitivity,
-                                    onSfxVolumeChange = viewModel::updateSfxVolume,
-                                    onMusicVolumeChange = viewModel::updateMusicVolume
-                                )
-                            }
+                val stageBucket = when (uiState.screenState) {
+                    GameScreenState.STARTUP_LOADING,
+                    GameScreenState.TITLE -> 0
+                    GameScreenState.INTRO_VIDEO -> 1
+                    else -> 2
+                }
 
-                            AnimatedVisibility(
-                                visible = uiState.screenState == GameScreenState.LOADING,
-                                exit = fadeOut(tween(420))
-                            ) {
-                                LoadingManorScreen(
-                                    progress = uiState.loadingProgress,
-                                    phaseLabel = uiState.loadingPhaseLabel
-                                )
+                AnimatedContent(
+                    targetState = stageBucket,
+                    transitionSpec = {
+                        fadeIn(tween(340)) togetherWith fadeOut(tween(240))
+                    },
+                    label = "root_stage_transition"
+                ) { bucket ->
+                    when (bucket) {
+                        0 -> {
+                            TitleScreen(
+                                uiState = uiState,
+                                isStartupLoading = uiState.screenState == GameScreenState.STARTUP_LOADING,
+                                onMenuGlFirstFrameRendered = viewModel::onMenuGlFirstFrameRendered,
+                                onStartGame = viewModel::onEnterHouseClicked,
+                                onContinueRun = viewModel::continueSavedRun,
+                                onWatchIntroAgain = viewModel::onWatchIntroAgainClicked,
+                                onDifficultySelected = viewModel::setDifficulty,
+                                onDarkModeChanged = viewModel::setDarkMode,
+                                onTargetFpsChange = viewModel::setTargetFps,
+                                onOpenSettings = { viewModel.setSettingsOpen(true) },
+                                onCloseSettings = { viewModel.setSettingsOpen(false) },
+                                onOpenHowToPlay = { viewModel.setHowToPlayOpen(true) },
+                                onCloseHowToPlay = { viewModel.setHowToPlayOpen(false) },
+                                onSensitivityChange = viewModel::updateSensitivity,
+                                onSfxVolumeChange = viewModel::updateSfxVolume,
+                                onMusicVolumeChange = viewModel::updateMusicVolume
+                            )
+                        }
+                        1 -> {
+                            IntroVideoScreen(
+                                onFinishedOrSkipped = viewModel::onIntroCompletedOrSkipped
+                            )
+                        }
+                        else -> {
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                val showGameplaySurface = uiState.screenState != GameScreenState.LOADING || uiState.mountGameplayViewport
+                                if (showGameplaySurface) {
+                                    GameHudScreen(
+                                        uiState = uiState,
+                                        engine = viewModel.engine,
+                                        onRenderFrame = viewModel::onRenderFrame,
+                                        onFirstFrameRendered = viewModel::onGameplayGlFirstFrameRendered,
+                                        onMoveInput = viewModel::setMoveInput,
+                                        onLookDelta = viewModel::addLookDelta,
+                                        onInteract = viewModel::onInteractClicked,
+                                        onToggleCrouch = viewModel::onCrouchClicked,
+                                        onToggleFlashlight = viewModel::onFlashlightClicked,
+                                        onThrowItem = viewModel::onThrowClicked,
+                                        onUseTool = viewModel::onUseToolClicked,
+                                        onToggleChecklist = viewModel::toggleChecklist,
+                                        onPause = viewModel::pauseGame,
+                                        onResume = viewModel::resumeGame,
+                                        onRestart = viewModel::startNewGame,
+                                        onExitToTitle = viewModel::returnToTitle,
+                                        onOpenSettings = { viewModel.setSettingsOpen(true) },
+                                        onCloseSettings = { viewModel.setSettingsOpen(false) },
+                                        onTargetFpsChange = viewModel::setTargetFps,
+                                        onSensitivityChange = viewModel::updateSensitivity,
+                                        onSfxVolumeChange = viewModel::updateSfxVolume,
+                                        onMusicVolumeChange = viewModel::updateMusicVolume
+                                    )
+                                }
+
+                                AnimatedVisibility(
+                                    visible = uiState.screenState == GameScreenState.LOADING,
+                                    enter = fadeIn(tween(240)),
+                                    exit = fadeOut(tween(420))
+                                ) {
+                                    LoadingManorScreen(
+                                        phaseLabel = uiState.loadingPhaseLabel,
+                                        isStartup = false
+                                    )
+                                }
                             }
                         }
                     }

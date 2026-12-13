@@ -61,6 +61,10 @@ class GameAudioEngine(private val context: Context) {
 
     private var dayShowingPlayer: MediaPlayer? = null
     private var wakeUpBedPlayer: MediaPlayer? = null
+    private var startupVoicePlayer: MediaPlayer? = null
+
+    @Volatile
+    private var startupVoiceCompleted = false
 
     private var soundPool: SoundPool? = null
     private var woodStepIds: IntArray = intArrayOf()
@@ -133,6 +137,13 @@ class GameAudioEngine(private val context: Context) {
 
     @Volatile
     var sfxVolume: Float = 0.95f
+        set(value) {
+            field = value.coerceIn(0f, 1f)
+            runCatching {
+                val v = field.coerceIn(0.25f, 1f)
+                startupVoicePlayer?.setVolume(v, v)
+            }
+        }
 
     @Volatile
     var musicVolume: Float = 0.92f
@@ -263,6 +274,7 @@ class GameAudioEngine(private val context: Context) {
             }
         }
         runCatching { fallbackChaseTrack?.pause() }
+        pauseStartupAhtmgVoice()
         stopWakeAndDayCues()
     }
 
@@ -304,6 +316,7 @@ class GameAudioEngine(private val context: Context) {
         }
         fallbackChaseTrack = null
 
+        stopStartupAhtmgVoice()
         stopWakeAndDayCues()
 
         runCatching { soundPool?.release() }
@@ -338,6 +351,79 @@ class GameAudioEngine(private val context: Context) {
             wakeUpBedPlayer?.release()
         }
         wakeUpBedPlayer = null
+    }
+
+    fun playStartupAhtmgVoice() {
+        startupVoiceCompleted = false
+        runCatching {
+            startupVoicePlayer?.stop()
+            startupVoicePlayer?.release()
+        }
+        startupVoicePlayer = null
+        runCatching {
+            val mp = MediaPlayer.create(context, R.raw.sfx_ahtmg_startup)
+            if (mp != null) {
+                val vol = sfxVolume.coerceIn(0.30f, 1f)
+                mp.setVolume(vol, vol)
+                mp.setOnCompletionListener { completed ->
+                    startupVoiceCompleted = true
+                    runCatching { completed.release() }
+                    if (startupVoicePlayer === completed) {
+                        startupVoicePlayer = null
+                    }
+                }
+                mp.setOnErrorListener { failed, _, _ ->
+                    startupVoiceCompleted = true
+                    runCatching { failed.release() }
+                    if (startupVoicePlayer === failed) {
+                        startupVoicePlayer = null
+                    }
+                    true
+                }
+                startupVoicePlayer = mp
+                mp.start()
+            }
+        }
+    }
+
+    fun getStartupVoicePositionMs(): Int {
+        val mp = startupVoicePlayer ?: return -1
+        return runCatching {
+            if (mp.isPlaying) mp.currentPosition else -1
+        }.getOrDefault(-1)
+    }
+
+    fun isStartupVoiceActive(): Boolean = startupVoicePlayer != null && !startupVoiceCompleted
+
+    fun isStartupVoiceCompleted(): Boolean = startupVoiceCompleted
+
+    fun pauseStartupAhtmgVoice() {
+        runCatching {
+            if (startupVoicePlayer?.isPlaying == true) {
+                startupVoicePlayer?.pause()
+            }
+        }
+    }
+
+    fun resumeStartupAhtmgVoice() {
+        if (startupVoiceCompleted) return
+        runCatching {
+            val mp = startupVoicePlayer
+            if (mp != null && !mp.isPlaying) {
+                val vol = sfxVolume.coerceIn(0.30f, 1f)
+                mp.setVolume(vol, vol)
+                mp.start()
+            }
+        }
+    }
+
+    fun stopStartupAhtmgVoice() {
+        startupVoiceCompleted = true
+        runCatching {
+            startupVoicePlayer?.stop()
+            startupVoicePlayer?.release()
+        }
+        startupVoicePlayer = null
     }
 
     private fun computeTargetMenuGain(): Float {
@@ -464,12 +550,12 @@ class GameAudioEngine(private val context: Context) {
     ) {
         if (crouching || sfxVolume <= 0.01f) return
         val now = android.os.SystemClock.uptimeMillis()
-        val minIntervalMs = if (sprinting) 150L else 190L
+        val minIntervalMs = if (sprinting) 250L else 330L
         if (now - lastPlayerStepMs < minIntervalMs) return
         lastPlayerStepMs = now
         val vol = ((if (sprinting) 0.72f else 0.50f) * sfxVolume).coerceIn(0f, 1f)
-        val baseRate = if (sprinting) 1.07f else 1.00f
-        val rate = (baseRate + Random.nextFloat() * 0.08f - 0.04f).coerceIn(0.88f, 1.18f)
+        val baseRate = if (sprinting) 1.04f else 0.96f
+        val rate = (baseRate + Random.nextFloat() * 0.06f - 0.03f).coerceIn(0.86f, 1.12f)
         playSurfaceStepSample(surface, volume = vol, rate = rate)
     }
 
@@ -480,14 +566,14 @@ class GameAudioEngine(private val context: Context) {
     ) {
         if (sfxVolume <= 0.01f || distance > 18.0f) return
         val now = android.os.SystemClock.uptimeMillis()
-        val minIntervalMs = if (chasing) 165L else 220L
+        val minIntervalMs = if (chasing) 260L else 350L
         if (now - lastHaseebStepMs < minIntervalMs) return
         lastHaseebStepMs = now
         val att = (1f - (distance / 18.0f)).coerceIn(0f, 1f)
         val gain = (att * att * (if (chasing) 0.98f else 0.68f) * sfxVolume).coerceIn(0f, 1f)
         if (gain <= 0.02f) return
-        val baseRate = if (chasing) 0.96f else 0.87f
-        val rate = (baseRate + Random.nextFloat() * 0.06f - 0.03f).coerceIn(0.80f, 1.06f)
+        val baseRate = if (chasing) 0.95f else 0.86f
+        val rate = (baseRate + Random.nextFloat() * 0.06f - 0.03f).coerceIn(0.80f, 1.04f)
         playSurfaceStepSample(surface, volume = gain, rate = rate)
     }
 

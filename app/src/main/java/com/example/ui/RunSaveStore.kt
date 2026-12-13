@@ -89,6 +89,9 @@ class RunSaveStore(context: Context) {
                         put("collected", it.isCollected)
                         put("containerId", it.containerId ?: JSONObject.NULL)
                         put("charges", it.chargesRemaining)
+                        put("restYaw", it.restYawDeg.toDouble())
+                        put("restPitch", it.restPitchDeg.toDouble())
+                        put("restRoll", it.restRollDeg.toDouble())
                     })
                 }
             })
@@ -202,7 +205,10 @@ class RunSaveStore(context: Context) {
                             position = o.getJSONObject("pos").toVec3(),
                             isCollected = o.getBoolean("collected"),
                             containerId = cid,
-                            chargesRemaining = o.getInt("charges")
+                            chargesRemaining = o.getInt("charges"),
+                            restYawDeg = o.optDouble("restYaw", 0.0).toFloat(),
+                            restPitchDeg = o.optDouble("restPitch", 0.0).toFloat(),
+                            restRollDeg = o.optDouble("restRoll", 0.0).toFloat()
                         )
                     )
                 }

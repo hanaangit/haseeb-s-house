@@ -61,10 +61,98 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         "Waking inside Haseeb's House..."
     )
 
+    private val startupPhases = listOf(
+        "Kindling manor lanterns...",
+        "Preparing candlelit hallways...",
+        "Awakening the manor...",
+        "The front door is unlatched"
+    )
+
     init {
         audioEngine.sfxVolume = _uiState.value.sfxVolume
         audioEngine.musicVolume = _uiState.value.musicVolume
-        audioEngine.startMenuMusic(inGame = false)
+        audioEngine.playStartupAhtmgVoice()
+        startAppStartupLoading()
+    }
+
+    private fun startAppStartupLoading() {
+        viewModelScope.launch {
+            val letterThresholdsMs = intArrayOf(390, 1440, 2530, 3540, 4530)
+            val enjoyThresholdMs = 5020
+            val startWallMs = System.currentTimeMillis()
+            var lastRealPosMs = -1
+
+            while (_uiState.value.screenState == GameScreenState.STARTUP_LOADING) {
+                val playerPosMs = audioEngine.getStartupVoicePositionMs()
+                if (playerPosMs >= 0) {
+                    lastRealPosMs = maxOf(lastRealPosMs, playerPosMs)
+                }
+                val wallElapsedMs = (System.currentTimeMillis() - startWallMs).toInt()
+                val syncMs = when {
+                    audioEngine.isStartupVoiceCompleted() -> 6000
+                    lastRealPosMs > 0 -> maxOf(lastRealPosMs, wallElapsedMs.coerceAtMost(lastRealPosMs + 120))
+                    else -> wallElapsedMs
+                }
+
+                var revealedCount = 0
+                for (threshold in letterThresholdsMs) {
+                    if (syncMs >= threshold) revealedCount++
+                }
+                val showEnjoy = syncMs >= enjoyThresholdMs
+
+                val cur = _uiState.value
+                if (cur.startupLettersCount != revealedCount || cur.startupShowEnjoy != showEnjoy) {
+                    _uiState.update {
+                        it.copy(
+                            startupLettersCount = revealedCount,
+                            startupShowEnjoy = showEnjoy
+                        )
+                    }
+                }
+
+                val audioDone = audioEngine.isStartupVoiceCompleted() ||
+                    (!audioEngine.isStartupVoiceActive() && wallElapsedMs >= 5800) ||
+                    wallElapsedMs >= 6400
+                val glReady = cur.isMenuGlFirstFrameReady || wallElapsedMs >= 6600
+                if (revealedCount >= 5 && showEnjoy && audioDone && glReady) {
+                    break
+                }
+                delay(25)
+            }
+
+            if (_uiState.value.screenState != GameScreenState.STARTUP_LOADING) return@launch
+            _uiState.update {
+                it.copy(
+                    startupLettersCount = 5,
+                    startupShowEnjoy = true,
+                    loadingProgress = 1.0f
+                )
+            }
+            delay(240)
+            if (_uiState.value.screenState == GameScreenState.STARTUP_LOADING) {
+                audioEngine.startMenuMusic(inGame = false)
+                _uiState.update { it.copy(screenState = GameScreenState.TITLE) }
+            }
+        }
+    }
+
+    fun onMenuGlFirstFrameRendered() {
+        _uiState.update { it.copy(isMenuGlFirstFrameReady = true) }
+    }
+
+    fun finishStartupLoadingImmediately() {
+        audioEngine.stopStartupAhtmgVoice()
+        _uiState.update {
+            if (it.screenState == GameScreenState.STARTUP_LOADING) {
+                it.copy(
+                    screenState = GameScreenState.TITLE,
+                    loadingProgress = 1f,
+                    startupLettersCount = 5,
+                    startupShowEnjoy = true,
+                    isMenuGlFirstFrameReady = true
+                )
+            } else it
+        }
     }
 
     fun playUiClick() {
@@ -312,6 +400,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     fun onAppForegrounded() {
         when (_uiState.value.screenState) {
+            GameScreenState.STARTUP_LOADING -> audioEngine.resumeStartupAhtmgVoice()
             GameScreenState.TITLE -> audioEngine.resumeGameplayAudio(inGame = false, isHunting = false)
             GameScreenState.PLAYING,
             GameScreenState.CAUGHT_COLLAPSE,

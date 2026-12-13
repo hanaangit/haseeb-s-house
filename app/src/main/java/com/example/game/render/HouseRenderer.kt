@@ -621,6 +621,9 @@ class HouseRenderer(
                 val (vbo, vCount) = itemVbos[item.type] ?: continue
                 Matrix.setIdentityM(modelMatrix, 0)
                 Matrix.translateM(modelMatrix, 0, item.position.x, item.position.y, item.position.z)
+                if (item.restYawDeg != 0f) Matrix.rotateM(modelMatrix, 0, item.restYawDeg, 0f, 1f, 0f)
+                if (item.restPitchDeg != 0f) Matrix.rotateM(modelMatrix, 0, item.restPitchDeg, 1f, 0f, 0f)
+                if (item.restRollDeg != 0f) Matrix.rotateM(modelMatrix, 0, item.restRollDeg, 0f, 0f, 1f)
                 GLES20.glUniform3f(shader.uTintLoc, 1f, 1f, 1f)
                 drawVbo(vbo, vCount, modelMatrix)
             }
