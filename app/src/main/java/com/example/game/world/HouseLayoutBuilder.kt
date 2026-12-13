@@ -1635,7 +1635,7 @@ object HouseLayoutBuilder {
             alarmWireAnchor = Vec3(0.96f, 1.28f, 9.38f),
             wellBucketAnchor = Vec3(5.5f, 0.92f, -13.95f),
             backyardGateAnchor = Vec3(0.0f, 0.0f, -18.50f),
-            spawnPos = Vec3(-7.4f, 3.0f, 5.2f),
+            spawnPos = Vec3(-8.25f, 3.0f, 2.30f),
             spawnYawDeg = 270f
         )
     }

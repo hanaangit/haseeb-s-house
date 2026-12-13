@@ -7,6 +7,7 @@ import android.media.AudioTrack
 import android.media.MediaPlayer
 import android.media.SoundPool
 import com.example.R
+import com.example.game.model.ItemType
 import com.example.game.world.FootstepSurface
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -58,24 +59,42 @@ class GameAudioEngine(private val context: Context) {
     @Volatile
     private var lastHaseebStepMs = 0L
 
+    private var dayShowingPlayer: MediaPlayer? = null
+    private var wakeUpBedPlayer: MediaPlayer? = null
+
     private var soundPool: SoundPool? = null
     private var woodStepIds: IntArray = intArrayOf()
     private var stoneStepIds: IntArray = intArrayOf()
     private var gravelStepIds: IntArray = intArrayOf()
     private val lastSurfaceVariantIdx = IntArray(FootstepSurface.entries.size) { -1 }
 
+    private var uiTapId = 0
+    private var trapActivateId = 0
+    private var trapDropId = 0
+    private var shortCircuitId = 0
+    private var doorOpenId = 0
+    private var drawerOpenId = 0
+    private var smallCabinetOpenId = 0
+    private var cabinetOpenId = 0
+    private var dropCeramicId = 0
+    private var dropHeavyWoodId = 0
+    private var dropToolId = 0
+    private var dropMetalClinkId = 0
+    private var dropLightId = 0
+    private var dropHeavyId = 0
+
     init {
-        initFootstepSoundPool()
+        initSoundPool()
     }
 
-    private fun initFootstepSoundPool() {
+    private fun initSoundPool() {
         runCatching {
             val attrs = AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_GAME)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                 .build()
             val pool = SoundPool.Builder()
-                .setMaxStreams(8)
+                .setMaxStreams(10)
                 .setAudioAttributes(attrs)
                 .build()
             woodStepIds = intArrayOf(
@@ -94,6 +113,20 @@ class GameAudioEngine(private val context: Context) {
                 pool.load(context, R.raw.sfx_step_gravel_2, 1),
                 pool.load(context, R.raw.sfx_step_gravel_3, 1)
             )
+            uiTapId = pool.load(context, R.raw.sfx_ui_tap, 1)
+            trapActivateId = pool.load(context, R.raw.sfx_trap_activate, 1)
+            trapDropId = pool.load(context, R.raw.sfx_trap_drop, 1)
+            shortCircuitId = pool.load(context, R.raw.sfx_short_circuit, 1)
+            doorOpenId = pool.load(context, R.raw.sfx_door_open, 1)
+            drawerOpenId = pool.load(context, R.raw.sfx_drawer_open, 1)
+            smallCabinetOpenId = pool.load(context, R.raw.sfx_small_cabinet_open, 1)
+            cabinetOpenId = pool.load(context, R.raw.sfx_cabinet_open, 1)
+            dropCeramicId = pool.load(context, R.raw.sfx_drop_ceramic, 1)
+            dropHeavyWoodId = pool.load(context, R.raw.sfx_drop_heavy_wood, 1)
+            dropToolId = pool.load(context, R.raw.sfx_drop_tool, 1)
+            dropMetalClinkId = pool.load(context, R.raw.sfx_drop_metal_clink, 1)
+            dropLightId = pool.load(context, R.raw.sfx_drop_light, 1)
+            dropHeavyId = pool.load(context, R.raw.sfx_drop_heavy, 1)
             soundPool = pool
         }
     }
@@ -230,6 +263,7 @@ class GameAudioEngine(private val context: Context) {
             }
         }
         runCatching { fallbackChaseTrack?.pause() }
+        stopWakeAndDayCues()
     }
 
     fun resumeGameplayAudio(inGame: Boolean, isHunting: Boolean) {
@@ -270,11 +304,40 @@ class GameAudioEngine(private val context: Context) {
         }
         fallbackChaseTrack = null
 
+        stopWakeAndDayCues()
+
         runCatching { soundPool?.release() }
         soundPool = null
         woodStepIds = intArrayOf()
         stoneStepIds = intArrayOf()
         gravelStepIds = intArrayOf()
+        uiTapId = 0
+        trapActivateId = 0
+        trapDropId = 0
+        shortCircuitId = 0
+        doorOpenId = 0
+        drawerOpenId = 0
+        smallCabinetOpenId = 0
+        cabinetOpenId = 0
+        dropCeramicId = 0
+        dropHeavyWoodId = 0
+        dropToolId = 0
+        dropMetalClinkId = 0
+        dropLightId = 0
+        dropHeavyId = 0
+    }
+
+    fun stopWakeAndDayCues() {
+        runCatching {
+            dayShowingPlayer?.stop()
+            dayShowingPlayer?.release()
+        }
+        dayShowingPlayer = null
+        runCatching {
+            wakeUpBedPlayer?.stop()
+            wakeUpBedPlayer?.release()
+        }
+        wakeUpBedPlayer = null
     }
 
     private fun computeTargetMenuGain(): Float {
@@ -354,7 +417,39 @@ class GameAudioEngine(private val context: Context) {
     // =========================================================================
     fun playUiClick() {
         if (sfxVolume <= 0.01f) return
-        playToneBurst(durationMs = 42, startFreq = 680f, endFreq = 420f, noiseMix = 0.15f, volume = 0.45f * sfxVolume)
+        playPoolSample(uiTapId, volume = (0.72f * sfxVolume).coerceIn(0f, 1f), rate = 1.0f)
+    }
+
+    fun playDayShowing() {
+        if (sfxVolume <= 0.01f) return
+        runCatching {
+            dayShowingPlayer?.release()
+            dayShowingPlayer = MediaPlayer.create(context, R.raw.sfx_day_showing)?.apply {
+                val vol = (0.85f * sfxVolume).coerceIn(0f, 1f)
+                setVolume(vol, vol)
+                setOnCompletionListener { mp ->
+                    runCatching { mp.release() }
+                    if (dayShowingPlayer === mp) dayShowingPlayer = null
+                }
+                start()
+            }
+        }
+    }
+
+    fun playWakeUpFromBed() {
+        if (sfxVolume <= 0.01f) return
+        runCatching {
+            wakeUpBedPlayer?.release()
+            wakeUpBedPlayer = MediaPlayer.create(context, R.raw.sfx_wake_up_bed)?.apply {
+                val vol = (0.88f * sfxVolume).coerceIn(0f, 1f)
+                setVolume(vol, vol)
+                setOnCompletionListener { mp ->
+                    runCatching { mp.release() }
+                    if (wakeUpBedPlayer === mp) wakeUpBedPlayer = null
+                }
+                start()
+            }
+        }
     }
 
     fun playFlashlightClick() {
@@ -397,7 +492,6 @@ class GameAudioEngine(private val context: Context) {
     }
 
     private fun playSurfaceStepSample(surface: FootstepSurface, volume: Float, rate: Float) {
-        val pool = soundPool ?: return
         val bank = when (surface) {
             FootstepSurface.WOOD -> woodStepIds
             FootstepSurface.STONE -> stoneStepIds
@@ -414,11 +508,14 @@ class GameAudioEngine(private val context: Context) {
             idx
         }
         lastSurfaceVariantIdx[surfaceSlot] = pickIdx
-        val soundId = bank[pickIdx]
-        if (soundId != 0) {
-            runCatching {
-                pool.play(soundId, volume, volume, 1, 0, rate)
-            }
+        playPoolSample(bank[pickIdx], volume = volume, rate = rate)
+    }
+
+    private fun playPoolSample(soundId: Int, volume: Float, rate: Float = 1.0f) {
+        val pool = soundPool ?: return
+        if (soundId == 0 || volume <= 0.01f) return
+        runCatching {
+            pool.play(soundId, volume.coerceIn(0f, 1f), volume.coerceIn(0f, 1f), 1, 0, rate)
         }
     }
 
@@ -433,22 +530,34 @@ class GameAudioEngine(private val context: Context) {
     }
 
     fun playTaserZap() {
-        if (sfxVolume <= 0.01f) return
-        playToneBurst(durationMs = 240, startFreq = 980f, endFreq = 310f, noiseMix = 0.62f, volume = 0.86f * sfxVolume)
+        playShortCircuitSparks()
     }
 
-    fun playDoorCreak(opening: Boolean) {
+    fun playShortCircuitSparks() {
         if (sfxVolume <= 0.01f) return
-        val f1 = if (opening) 235f else 310f
-        val f2 = if (opening) 340f else 175f
-        playToneBurst(durationMs = 230, startFreq = f1, endFreq = f2, noiseMix = 0.24f, volume = 0.62f * sfxVolume)
+        val rate = (0.96f + Random.nextFloat() * 0.08f).coerceIn(0.92f, 1.06f)
+        playPoolSample(shortCircuitId, volume = (0.90f * sfxVolume).coerceIn(0f, 1f), rate = rate)
+    }
+
+    fun playDoorCreak(opening: Boolean, distance: Float = 0f) {
+        if (sfxVolume <= 0.01f || distance > 18.0f) return
+        val att = if (distance <= 0.5f) 1f else (1f - (distance / 18.0f)).coerceIn(0f, 1f)
+        val vol = (att * att * 0.85f * sfxVolume).coerceIn(0f, 1f)
+        val rate = if (opening) 1.02f else 0.94f
+        playPoolSample(doorOpenId, volume = vol, rate = rate)
     }
 
     fun playDrawerSlide(opening: Boolean) {
         if (sfxVolume <= 0.01f) return
-        val f1 = if (opening) 150f else 190f
-        val f2 = if (opening) 210f else 110f
-        playToneBurst(durationMs = 150, startFreq = f1, endFreq = f2, noiseMix = 0.58f, volume = 0.55f * sfxVolume)
+        val rate = (if (opening) 1.02f else 0.95f) + (Random.nextFloat() * 0.04f - 0.02f)
+        playPoolSample(drawerOpenId, volume = (0.82f * sfxVolume).coerceIn(0f, 1f), rate = rate.coerceIn(0.9f, 1.08f))
+    }
+
+    fun playCabinetOpen(isSmall: Boolean, opening: Boolean) {
+        if (sfxVolume <= 0.01f) return
+        val sampleId = if (isSmall) smallCabinetOpenId else cabinetOpenId
+        val rate = (if (opening) 1.03f else 0.95f) + (Random.nextFloat() * 0.04f - 0.02f)
+        playPoolSample(sampleId, volume = (0.84f * sfxVolume).coerceIn(0f, 1f), rate = rate.coerceIn(0.9f, 1.08f))
     }
 
     fun playPickupItem() {
@@ -456,9 +565,40 @@ class GameAudioEngine(private val context: Context) {
         playToneBurst(durationMs = 120, startFreq = 520f, endFreq = 840f, noiseMix = 0.05f, volume = 0.56f * sfxVolume)
     }
 
-    fun playDropItem() {
+    fun playDropItem(itemType: ItemType? = null, lightImpact: Boolean = false) {
         if (sfxVolume <= 0.01f) return
-        playToneBurst(durationMs = 140, startFreq = 320f, endFreq = 120f, noiseMix = 0.55f, volume = 0.62f * sfxVolume)
+        val sampleId = if (lightImpact) {
+            dropLightId
+        } else {
+            when (itemType) {
+                ItemType.CERAMIC_VASE,
+                ItemType.PORCELAIN_MUG -> dropCeramicId
+
+                ItemType.TABLE_LAMP,
+                ItemType.VINTAGE_RADIO,
+                ItemType.HARDCOVER_BOOK -> dropHeavyWoodId
+
+                ItemType.CROWBAR,
+                ItemType.WRENCH,
+                ItemType.CUTTING_PLIERS,
+                ItemType.SHOCK_TASER,
+                ItemType.METAL_KETTLE -> dropToolId
+
+                ItemType.PADLOCK_KEY,
+                ItemType.SAFE_KEY,
+                ItemType.GATE_KEY,
+                ItemType.ALARM_CLOCK -> dropMetalClinkId
+
+                ItemType.FUSE,
+                ItemType.PEPPER_SPRAY -> dropLightId
+
+                ItemType.BRASS_CANDLESTICK,
+                null -> dropHeavyId
+            }
+        }
+        val baseVol = if (lightImpact) 0.58f else 0.86f
+        val rate = (0.96f + Random.nextFloat() * 0.08f).coerceIn(0.92f, 1.06f)
+        playPoolSample(sampleId, volume = (baseVol * sfxVolume).coerceIn(0f, 1f), rate = rate)
     }
 
     fun playUnlock() {
@@ -471,23 +611,42 @@ class GameAudioEngine(private val context: Context) {
         playToneBurst(durationMs = 110, startFreq = 138f, endFreq = 88f, noiseMix = 0.72f, volume = 0.65f * sfxVolume)
     }
 
-    fun playNoiseClatter() {
+    fun playNoiseClatter(itemType: ItemType? = null, label: String? = null) {
         if (sfxVolume <= 0.01f) return
-        playToneBurst(durationMs = 280, startFreq = 640f, endFreq = 165f, noiseMix = 0.78f, volume = 0.80f * sfxVolume)
+        val sampleId = when {
+            itemType == ItemType.CERAMIC_VASE || itemType == ItemType.PORCELAIN_MUG -> dropCeramicId
+            itemType == ItemType.TABLE_LAMP || itemType == ItemType.VINTAGE_RADIO || itemType == ItemType.HARDCOVER_BOOK -> dropHeavyWoodId
+            itemType == ItemType.CROWBAR || itemType == ItemType.WRENCH || itemType == ItemType.CUTTING_PLIERS ||
+                itemType == ItemType.SHOCK_TASER || itemType == ItemType.METAL_KETTLE -> dropToolId
+            itemType == ItemType.PADLOCK_KEY || itemType == ItemType.SAFE_KEY || itemType == ItemType.GATE_KEY ||
+                itemType == ItemType.ALARM_CLOCK -> dropMetalClinkId
+            itemType == ItemType.FUSE || itemType == ItemType.PEPPER_SPRAY -> dropLightId
+            itemType == ItemType.BRASS_CANDLESTICK -> dropHeavyId
+            label != null && (label.contains("Vase", ignoreCase = true) || label.contains("Ceramic", ignoreCase = true) || label.contains("Porcelain", ignoreCase = true)) -> dropCeramicId
+            label != null && (label.contains("Lamp", ignoreCase = true) || label.contains("Wood", ignoreCase = true) || label.contains("Tome", ignoreCase = true) || label.contains("Radio", ignoreCase = true)) -> dropHeavyWoodId
+            else -> dropHeavyWoodId
+        }
+        val rate = (0.95f + Random.nextFloat() * 0.08f).coerceIn(0.90f, 1.05f)
+        playPoolSample(sampleId, volume = (0.88f * sfxVolume).coerceIn(0f, 1f), rate = rate)
     }
 
     fun playCeramicShatter() {
         if (sfxVolume <= 0.01f) return
-        playToneBurst(durationMs = 260, startFreq = 2400f, endFreq = 620f, noiseMix = 0.85f, volume = 0.88f * sfxVolume)
-        scope.launch {
-            delay(55L)
-            playToneBurst(durationMs = 140, startFreq = 3200f, endFreq = 1100f, noiseMix = 0.72f, volume = 0.68f * sfxVolume)
-        }
+        playPoolSample(dropCeramicId, volume = (0.98f * sfxVolume).coerceIn(0f, 1f), rate = 1.06f)
     }
 
-    fun playBearTrapSnap() {
-        if (sfxVolume <= 0.01f) return
-        playToneBurst(durationMs = 150, startFreq = 1150f, endFreq = 135f, noiseMix = 0.82f, volume = 0.92f * sfxVolume)
+    fun playBearTrapSnap(distance: Float = 0f) {
+        if (sfxVolume <= 0.01f || distance > 20.0f) return
+        val att = if (distance <= 0.8f) 1f else (1f - (distance / 20.0f)).coerceIn(0f, 1f)
+        val vol = (att * att * 0.96f * sfxVolume).coerceIn(0f, 1f)
+        playPoolSample(trapActivateId, volume = vol, rate = 1.0f)
+    }
+
+    fun playBearTrapDrop(distance: Float = 0f) {
+        if (sfxVolume <= 0.01f || distance > 18.0f) return
+        val att = if (distance <= 0.8f) 1f else (1f - (distance / 18.0f)).coerceIn(0f, 1f)
+        val vol = (att * att * 0.85f * sfxVolume).coerceIn(0f, 1f)
+        playPoolSample(trapDropId, volume = vol, rate = 0.98f)
     }
 
     fun playHideToggle() {

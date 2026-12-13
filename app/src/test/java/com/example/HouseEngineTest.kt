@@ -301,14 +301,29 @@ class HouseEngineTest {
         engine.newGame(difficulty = DifficultyLevel.NORMAL, darkMode = false, seed = 99L)
         assertTrue("Wake-up animation should start active on spawn", engine.isWakingUp)
         assertTrue("Eyelids should begin nearly closed on wake-up", engine.wakeEyelidOpen < 0.25f)
+        assertTrue("Player camera should start lying on the Master Bedroom bed", engine.getEyePosition().x < -10.0f)
+
+        val lockedYaw = engine.yawDeg
+        val startPos = engine.playerPos
+        engine.addLookDelta(40f, -30f, 1.0f)
+        assertEquals("Look should be locked while waking up", lockedYaw, engine.yawDeg, 0.001f)
+        engine.moveInputX = 1f
+        engine.moveInputY = 1f
+        engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
+        assertEquals("Player should not walk before standing up", startPos.x, engine.playerPos.x, 0.001f)
+        engine.moveInputX = 0f
+        engine.moveInputY = 0f
 
         repeat(45) {
             engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
         }
 
-        assertFalse("Wake-up animation should finish cleanly after ~1.65s", engine.isWakingUp)
+        assertFalse("Wake-up animation should finish cleanly after ~1.90s", engine.isWakingUp)
         assertEquals(1.0f, engine.wakeEyelidOpen, 0.01f)
         assertEquals(1.65f, engine.eyeHeight, 0.03f)
+        assertTrue("Standing camera should end beside the bed", engine.getEyePosition().x > -8.6f)
+        engine.addLookDelta(35f, 0f, 1.0f)
+        assertTrue("Look should unlock once standing", engine.yawDeg != lockedYaw)
         audio.release()
     }
 
@@ -1149,6 +1164,36 @@ class HouseEngineTest {
             audio.playFootstep(crouching = false, sprinting = false, surface = surface)
             audio.playHaseebFootstep(distance = 4.5f, chasing = true, surface = surface)
         }
+        audio.release()
+    }
+
+    @Test
+    fun allNewSfxMethodsAndMaterialDropRoutingWork() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val audio = GameAudioEngine(context)
+
+        audio.playUiClick()
+        audio.playDayShowing()
+        audio.playWakeUpFromBed()
+        audio.playDoorCreak(opening = true, distance = 0f)
+        audio.playDoorCreak(opening = false, distance = 8.5f)
+        audio.playDrawerSlide(opening = true)
+        audio.playCabinetOpen(isSmall = true, opening = true)
+        audio.playCabinetOpen(isSmall = false, opening = true)
+        audio.playShortCircuitSparks()
+        audio.playTaserZap()
+        audio.playBearTrapDrop(distance = 2.0f)
+        audio.playBearTrapSnap(distance = 1.0f)
+        audio.playCeramicShatter()
+
+        for (itemType in ItemType.entries) {
+            audio.playDropItem(itemType = itemType, lightImpact = false)
+            audio.playDropItem(itemType = itemType, lightImpact = true)
+            audio.playNoiseClatter(itemType = itemType)
+        }
+        audio.playNoiseClatter(label = "Ceramic Vase")
+        audio.playNoiseClatter(label = "Table Lamp")
+        audio.stopWakeAndDayCues()
         audio.release()
     }
 }

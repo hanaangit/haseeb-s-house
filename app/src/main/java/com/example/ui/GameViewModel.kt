@@ -202,6 +202,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             delay(260)
             audioEngine.setGameplayRandomNoisesActive(true)
             _uiState.update { it.copy(screenState = GameScreenState.PLAYING) }
+            engine.triggerWakeUpAudioAfterLoading()
             syncHudNow()
         }
     }
@@ -379,17 +380,22 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setMoveInput(x: Float, y: Float) {
+        if (engine.isWakingUp) {
+            engine.moveInputX = 0f
+            engine.moveInputY = 0f
+            return
+        }
         engine.moveInputX = x
         engine.moveInputY = y
     }
 
     fun addLookDelta(dx: Float, dy: Float) {
-        if (_uiState.value.screenState != GameScreenState.PLAYING) return
+        if (_uiState.value.screenState != GameScreenState.PLAYING || engine.isWakingUp) return
         engine.addLookDelta(dx, dy, _uiState.value.lookSensitivity)
     }
 
     fun onInteractClicked() {
-        if (_uiState.value.screenState != GameScreenState.PLAYING) return
+        if (_uiState.value.screenState != GameScreenState.PLAYING || engine.isWakingUp) return
         if (!engine.interact()) {
             audioEngine.playUiClick()
         }
@@ -397,25 +403,25 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onCrouchClicked() {
-        if (_uiState.value.screenState != GameScreenState.PLAYING) return
+        if (_uiState.value.screenState != GameScreenState.PLAYING || engine.isWakingUp) return
         engine.toggleCrouch()
         syncHudNow()
     }
 
     fun onFlashlightClicked() {
-        if (_uiState.value.screenState != GameScreenState.PLAYING) return
+        if (_uiState.value.screenState != GameScreenState.PLAYING || engine.isWakingUp) return
         engine.toggleFlashlight()
         syncHudNow()
     }
 
     fun onThrowClicked() {
-        if (_uiState.value.screenState != GameScreenState.PLAYING) return
+        if (_uiState.value.screenState != GameScreenState.PLAYING || engine.isWakingUp) return
         engine.throwHeldItem()
         syncHudNow()
     }
 
     fun onUseToolClicked() {
-        if (_uiState.value.screenState != GameScreenState.PLAYING) return
+        if (_uiState.value.screenState != GameScreenState.PLAYING || engine.isWakingUp) return
         engine.useHeldDefenseTool()
         syncHudNow()
     }

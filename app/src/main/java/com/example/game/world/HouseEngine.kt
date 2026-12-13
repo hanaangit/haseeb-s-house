@@ -281,23 +281,36 @@ class HouseEngine(
         trappedTimer = 0f
         knockoutFlashAlpha = 0f
         noiseLevel = 0f
-        beginWakeUpAnimation()
+        beginWakeUpAnimation(playAudioImmediately = true)
         haseebController.onGameStarted(currentDay, difficulty)
         updateRaycastTarget()
     }
 
-    private fun beginWakeUpAnimation() {
+    private fun beginWakeUpAnimation(playAudioImmediately: Boolean = false) {
         isWakingUp = true
         wakeTimer = 0f
-        wakeEyelidOpen = 0.04f
-        eyeHeight = 0.72f
-        cameraRollDeg = 22f
-        pitchDeg = 16f
+        wakeEyelidOpen = 0.18f
+        eyeHeight = 0.98f
+        cameraRollDeg = 18f
+        pitchDeg = 14f
+        if (playAudioImmediately) {
+            audioEngine.playDayShowing()
+            audioEngine.playWakeUpFromBed()
+        }
+    }
+
+    fun triggerWakeUpAudioAfterLoading() {
+        synchronized(lock) {
+            if (isWakingUp) {
+                audioEngine.playDayShowing()
+                audioEngine.playWakeUpFromBed()
+            }
+        }
     }
 
     fun addLookDelta(dx: Float, dy: Float, sensitivity: Float) {
         synchronized(lock) {
-            if (isCollapsing || isBalconyCutscene) return
+            if (isWakingUp || isCollapsing || isBalconyCutscene) return
             val scale = 0.22f * sensitivity
             yawDeg = (yawDeg - dx * scale) % 360f
             if (yawDeg < 0f) yawDeg += 360f
@@ -504,7 +517,15 @@ class HouseEngine(
                     val cab = target.cabinet
                     cab.isOpen = !cab.isOpen
                     if (cab.isOpen) drawersSearchedCount++
-                    audioEngine.playDrawerSlide(cab.isOpen)
+                    val isSmallCab = cab.height < 0.70f ||
+                        cab.id.contains("nightstand") ||
+                        cab.id.contains("vanity") ||
+                        cab.id.contains("upper") ||
+                        cab.id.contains("living") ||
+                        cab.id.contains("dresser") ||
+                        cab.id == "cab_kitchen_1" ||
+                        cab.id == "cab_kitchen_2"
+                    audioEngine.playCabinetOpen(isSmall = isSmallCab, opening = cab.isOpen)
                     emitNoise(cab.hingePos, radius = 4.8f, intensity = 0.36f, label = cab.label)
                 }
 
@@ -515,7 +536,7 @@ class HouseEngine(
                         heldItem = null
                         heldItemCharges = 0
                         frontLocks = frontLocks.copy(powerRestored = true)
-                        audioEngine.playUnlock()
+                        audioEngine.playShortCircuitSparks()
                         emitNoise(playerPos, radius = 7.5f, intensity = 0.6f, label = "Breaker Powered")
                     } else if (!frontLocks.powerRestored) {
                         audioEngine.playLockedRattle()
@@ -527,7 +548,7 @@ class HouseEngine(
                         heldItem = null
                         heldItemCharges = 0
                         frontLocks = frontLocks.copy(alarmWireCut = true)
-                        audioEngine.playUnlock()
+                        audioEngine.playShortCircuitSparks()
                         emitNoise(playerPos, radius = 6.5f, intensity = 0.5f, label = "Alarm Wire")
                     } else if (!frontLocks.alarmWireCut) {
                         audioEngine.playLockedRattle()
@@ -657,7 +678,7 @@ class HouseEngine(
     private fun knockOverProp(prop: NoisePropEntity) {
         if (prop.isKnockedOver) return
         prop.isKnockedOver = true
-        audioEngine.playNoiseClatter()
+        audioEngine.playNoiseClatter(label = prop.label)
         emitNoise(prop.pos, radius = 14.0f, intensity = 0.98f, label = prop.label)
     }
 
@@ -751,23 +772,26 @@ class HouseEngine(
             noiseLevel = (noiseLevel - dt * 0.40f).coerceAtLeast(0f)
 
             if (isWakingUp) {
-                wakeTimer += dt
-                val p = (wakeTimer / 1.55f).coerceIn(0f, 1f)
-                val smooth = p * p * (3f - 2f * p)
-                eyeHeight = 0.72f + smooth * (1.65f - 0.72f)
-                cameraRollDeg = 22f * (1f - smooth)
-                pitchDeg = 16f - smooth * 20f
+                val wakeDt = dtRaw.coerceIn(0.001f, 0.16f)
+                wakeTimer += wakeDt
+                val standFrac = ((wakeTimer - 0.32f) / 1.56f).coerceIn(0f, 1f)
+                val smooth = standFrac * standFrac * (3f - 2f * standFrac)
+                eyeHeight = 0.98f + smooth * (1.65f - 0.98f)
+                cameraRollDeg = 18f * (1f - smooth)
+                pitchDeg = 14f * (1f - smooth)
                 wakeEyelidOpen = when {
-                    wakeTimer < 0.42f -> 0.04f + (wakeTimer / 0.42f) * 0.54f
-                    wakeTimer < 0.62f -> 0.58f - ((wakeTimer - 0.42f) / 0.20f) * 0.42f
-                    wakeTimer < 1.45f -> 0.16f + ((wakeTimer - 0.62f) / 0.83f) * 0.84f
+                    wakeTimer < 0.38f -> 0.18f + (wakeTimer / 0.38f) * 0.62f
+                    wakeTimer < 0.54f -> 0.80f - ((wakeTimer - 0.38f) / 0.16f) * 0.24f
+                    wakeTimer < 1.18f -> 0.56f + ((wakeTimer - 0.54f) / 0.64f) * 0.44f
                     else -> 1f
                 }.coerceIn(0f, 1f)
-                if (wakeTimer >= 1.65f) {
+                if (wakeTimer >= 1.90f) {
                     isWakingUp = false
                     wakeEyelidOpen = 1f
                     cameraRollDeg = 0f
+                    pitchDeg = 0f
                     eyeHeight = 1.65f
+                    updateRaycastTarget()
                 }
             } else {
                 val targetEye = when (playerMode) {
@@ -782,7 +806,7 @@ class HouseEngine(
                 }
             }
 
-            if (playerMode != PlayerMode.HIDING && (!isWakingUp || wakeTimer >= 0.95f)) {
+            if (playerMode != PlayerMode.HIDING && !isWakingUp) {
                 if (trappedTimer > 0f) {
                     trappedTimer = (trappedTimer - dt).coerceAtLeast(0f)
                     if (trappedTimer <= 0f) {
@@ -880,6 +904,7 @@ class HouseEngine(
                                 setterGraceSec = 4.5f
                             )
                         )
+                        audioEngine.playBearTrapDrop(distance = matchedChoke.horizontalDistTo(playerPos))
                     } else {
                         // Retry shortly when passing a choke point instead of sleeping full 24s
                         haseebTrapDropTimer = 2.0f
@@ -1114,7 +1139,7 @@ class HouseEngine(
                     trap.isTriggered = true
                     trap.trappedTarget = BearTrapTarget.HASEEB
                     trap.rearmCooldown = 18.0f
-                    audioEngine.playBearTrapSnap()
+                    audioEngine.playBearTrapSnap(distance = trap.pos.horizontalDistTo(playerPos))
                     haseebController.applyStun(3.6f, "Bear Trap")
                 }
             } else {
@@ -1210,7 +1235,7 @@ class HouseEngine(
                 }
                 if ((hitX || hitZ) && !item.bounced) {
                     item.bounced = true
-                    audioEngine.playDropItem()
+                    audioEngine.playDropItem(item.type, lightImpact = true)
                     emitNoise(Vec3(nextX, item.pos.y, nextZ), radius = 8.0f, intensity = 0.68f, label = "Ricochet")
                 }
 
@@ -1236,7 +1261,7 @@ class HouseEngine(
                         vz *= 0.52f
                         item.pos = Vec3(nextX, nextY, nextZ)
                         item.vel = Vec3(vx, vy, vz)
-                        audioEngine.playDropItem()
+                        audioEngine.playDropItem(item.type, lightImpact = false)
                         emitNoise(item.pos, radius = 9.0f, intensity = 0.72f, label = "Thrown ${item.type.displayName}")
                         continue
                     }
@@ -1260,10 +1285,10 @@ class HouseEngine(
                             )
                         )
                         if (item.type.isDecorProp) {
-                            audioEngine.playNoiseClatter()
+                            audioEngine.playNoiseClatter(itemType = item.type)
                             emitNoise(landPos, radius = 14.5f, intensity = 0.96f, label = "Thrown ${item.type.displayName}")
                         } else {
-                            audioEngine.playDropItem()
+                            audioEngine.playDropItem(item.type, lightImpact = false)
                             emitNoise(landPos, radius = 13.0f, intensity = 0.92f, label = "Thrown ${item.type.displayName}")
                         }
                     }
@@ -1307,7 +1332,7 @@ class HouseEngine(
                 !bumpCooldowns.containsKey(item.id)
             ) {
                 bumpCooldowns[item.id] = 4.0f
-                audioEngine.playNoiseClatter()
+                audioEngine.playNoiseClatter(itemType = item.type)
                 emitNoise(item.position, radius = 10.5f, intensity = 0.84f, label = item.type.displayName)
             }
         }
@@ -1364,6 +1389,16 @@ class HouseEngine(
     fun getEyePosition(): Vec3 {
         if (playerMode == PlayerMode.HIDING && activeHideSpot != null) {
             return activeHideSpot!!.hideCameraPos
+        }
+        if (isWakingUp) {
+            val standFrac = ((wakeTimer - 0.32f) / 1.56f).coerceIn(0f, 1f)
+            val smooth = standFrac * standFrac * (3f - 2f * standFrac)
+            val bedPillowX = -10.42f
+            val bedPillowZ = 2.30f
+            val camX = bedPillowX + smooth * (playerPos.x - bedPillowX)
+            val camZ = bedPillowZ + smooth * (playerPos.z - bedPillowZ)
+            val liftArc = sin(smooth * Math.PI).toFloat() * 0.08f
+            return Vec3(camX, playerPos.y + eyeHeight + liftArc, camZ)
         }
         val bobOffset = if (playerMode == PlayerMode.STANDING && !isCollapsing && !isBalconyCutscene) sin(walkBobPhase) * 0.028f else 0f
         return Vec3(playerPos.x, playerPos.y + eyeHeight + bobOffset, playerPos.z)

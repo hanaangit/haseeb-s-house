@@ -1708,7 +1708,8 @@ class HaseebAiController(
             if (hdx * hdx + hdz * hdz < 2.25f * 2.25f || mdx * mdx + mdz * mdz < 2.15f * 2.15f) {
                 door.isOpen = true
                 doorPushTimer = 0.55f
-                audioEngine.playDoorCreak(true)
+                val dist = if (hasLastPlayerPos) dist3dWeighted(posX, posY, posZ, lastPlayerX, lastPlayerY, lastPlayerZ) else 0f
+                audioEngine.playDoorCreak(true, distance = dist)
             }
         }
     }
@@ -1735,7 +1736,8 @@ class HaseebAiController(
                     doorCloseCooldown = 14f + rng.nextFloat() * 8f
                     if (rng.nextFloat() < 0.45f) {
                         door.isOpen = false
-                        audioEngine.playDoorCreak(false)
+                        val dist = if (hasLastPlayerPos) dist3dWeighted(posX, posY, posZ, lastPlayerX, lastPlayerY, lastPlayerZ) else 0f
+                        audioEngine.playDoorCreak(false, distance = dist)
                     }
                     return
                 }

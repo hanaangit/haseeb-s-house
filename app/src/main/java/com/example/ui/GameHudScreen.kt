@@ -209,8 +209,8 @@ fun GameHudScreen(
             HidingVignetteOverlay()
         }
 
-        // 4. Multi-touch Left Move / Right Look Gesture Layer
-        if (uiState.screenState == GameScreenState.PLAYING) {
+        // 4. Multi-touch Left Move / Right Look Gesture Layer (hidden/locked until standing out of bed)
+        if (uiState.screenState == GameScreenState.PLAYING && !uiState.isWakingUp) {
             Row(modifier = Modifier.fillMaxSize()) {
                 Box(
                     modifier = Modifier
@@ -253,7 +253,7 @@ fun GameHudScreen(
         }
 
         // 5. Center Crosshair & Contextual Prompt
-        if (uiState.screenState == GameScreenState.PLAYING && uiState.playerMode != PlayerMode.HIDING) {
+        if (uiState.screenState == GameScreenState.PLAYING && !uiState.isWakingUp && uiState.playerMode != PlayerMode.HIDING) {
             CrosshairOverlay(
                 prompt = uiState.interactPrompt,
                 canInteract = uiState.canInteract,
@@ -262,7 +262,7 @@ fun GameHudScreen(
         }
 
         // 6. Top Rusted Iron HUD Bar
-        if (uiState.screenState == GameScreenState.PLAYING) {
+        if (uiState.screenState == GameScreenState.PLAYING && !uiState.isWakingUp) {
             TopHudBar(
                 uiState = uiState,
                 onToggleChecklist = onToggleChecklist,
@@ -277,7 +277,7 @@ fun GameHudScreen(
 
         // 7. Escape Checklist Parchment Popover
         AnimatedVisibility(
-            visible = uiState.showEscapeChecklist && uiState.screenState == GameScreenState.PLAYING,
+            visible = uiState.showEscapeChecklist && uiState.screenState == GameScreenState.PLAYING && !uiState.isWakingUp,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier
@@ -288,8 +288,8 @@ fun GameHudScreen(
             EscapeChecklistCard(uiState = uiState, onClose = onToggleChecklist)
         }
 
-        // 8. Bottom Controls + Bear Trap Escape Bar
-        if (uiState.screenState == GameScreenState.PLAYING) {
+        // 8. Bottom Controls + Bear Trap Escape Bar (only once standing out of bed)
+        if (uiState.screenState == GameScreenState.PLAYING && !uiState.isWakingUp) {
             if (uiState.isTrappedInBearTrap) {
                 RustedIronPanel(
                     borderColor = WarningCrimson,
@@ -870,7 +870,9 @@ private fun WakeUpEyelidOverlay(
     day: Int,
     isPractice: Boolean
 ) {
-    val lidFraction = ((1f - openFraction.coerceIn(0f, 1f)) * 0.52f).coerceIn(0f, 0.52f)
+    val closedAmt = (1f - openFraction.coerceIn(0f, 1f))
+    val lidFraction = (closedAmt * 0.36f).coerceIn(0f, 0.36f)
+    val lidAlpha = (0.35f + closedAmt * 0.57f).coerceIn(0f, 0.92f)
     Box(modifier = Modifier.fillMaxSize()) {
         if (lidFraction > 0.005f) {
             Box(
@@ -880,7 +882,11 @@ private fun WakeUpEyelidOverlay(
                     .align(Alignment.TopCenter)
                     .background(
                         Brush.verticalGradient(
-                            colors = listOf(Color.Black, Color.Black.copy(alpha = 0.94f), Color.Transparent)
+                            colors = listOf(
+                                Color.Black.copy(alpha = lidAlpha),
+                                Color.Black.copy(alpha = lidAlpha * 0.72f),
+                                Color.Transparent
+                            )
                         )
                     )
             )
@@ -891,12 +897,16 @@ private fun WakeUpEyelidOverlay(
                     .align(Alignment.BottomCenter)
                     .background(
                         Brush.verticalGradient(
-                            colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.94f), Color.Black)
+                            colors = listOf(
+                                Color.Transparent,
+                                Color.Black.copy(alpha = lidAlpha * 0.72f),
+                                Color.Black.copy(alpha = lidAlpha)
+                            )
                         )
                     )
             )
         }
-        val captionAlpha = ((1f - openFraction) * 1.4f).coerceIn(0f, 1f)
+        val captionAlpha = (closedAmt * 1.45f).coerceIn(0f, 1f)
         if (captionAlpha > 0.08f) {
             Text(
                 text = if (isPractice) "PRACTICE" else "DAY $day",
