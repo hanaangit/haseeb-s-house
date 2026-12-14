@@ -131,6 +131,7 @@ class HouseEngineTest {
             stairRamps = world.stairRamps
         ) { _, _ -> true }
         haseeb.onGameStarted(1, DifficultyLevel.NORMAL)
+        haseeb.restoreFromSave(Vec3(0f, 0f, 4.8f), yawDeg = 180f, aiState = HaseebAiState.PATROL, stunRemainingSec = 0f)
 
         haseeb.onNoiseEmitted(NoiseEvent(1L, Vec3(1.0f, 0.0f, 2.5f), radius = 10f, intensity = 0.9f, sourceLabel = "Vase"))
         assertEquals(HaseebAiState.INVESTIGATING_NOISE, haseeb.snapshot.aiState)
@@ -172,7 +173,8 @@ class HouseEngineTest {
             WaypointNode(1, Vec3(0f, 0f, -1.5f), listOf(0))
         )
         haseeb.configureWorld(waypoints = openRoomWps, doors = emptyList()) { _, _ -> true }
-        haseeb.onGameStarted(1, DifficultyLevel.NORMAL) // Spawns at (0,0,4.8) facing -Z (yaw=180)
+        haseeb.onGameStarted(1, DifficultyLevel.NORMAL)
+        haseeb.restoreFromSave(Vec3(0f, 0f, 4.8f), yawDeg = 180f, aiState = HaseebAiState.PATROL, stunRemainingSec = 0f)
 
         // Player is ahead in direct LOS, then crawls under a bed!
         val bedPos = Vec3(0f, 0f, -1.5f)
@@ -205,6 +207,7 @@ class HouseEngineTest {
 
         haseeb.configureWorld(singleWp, emptyList()) { _, _ -> true }
         haseeb.onGameStarted(1, DifficultyLevel.NORMAL)
+        haseeb.restoreFromSave(Vec3(0f, 0f, 4.8f), yawDeg = 180f, aiState = HaseebAiState.PATROL, stunRemainingSec = 0f)
 
         // 1. Standing 2.6m behind his back (> 2.1m body sense) -> must NOT detect
         haseeb.onTick(0.05f, playerPos = Vec3(0.0f, 0.0f, 7.4f), isPlayerHidden = false, isPlayerCrouching = false) {}
@@ -249,6 +252,7 @@ class HouseEngineTest {
             (a.z - 2.6f) * (b.z - 2.6f) > 0f
         }
         haseeb.onGameStarted(1, DifficultyLevel.HARD)
+        haseeb.restoreFromSave(Vec3(0f, 0f, 4.8f), yawDeg = 180f, aiState = HaseebAiState.PATROL, stunRemainingSec = 0f)
         haseeb.onNoiseEmitted(NoiseEvent(1L, Vec3(0.0f, 0.0f, 1.0f), radius = 12f, intensity = 0.9f, sourceLabel = "Noise"))
         repeat(45) {
             haseeb.onTick(0.05f, playerPos = Vec3(-9.0f, 0.0f, -9.0f), isPlayerHidden = false, isPlayerCrouching = false) {}
@@ -556,15 +560,17 @@ class HouseEngineTest {
         vm.finishStartupLoadingImmediately()
         assertEquals(GameScreenState.TITLE, vm.uiState.value.screenState)
 
-        // First tap on Enter the House -> plays intro video once and persists flag
+        // First tap on Enter the House -> plays intro video once; Replay Intro stays hidden until intro finishes
         vm.onEnterHouseClicked()
         assertEquals(GameScreenState.INTRO_VIDEO, vm.uiState.value.screenState)
-        assertTrue(vm.uiState.value.hasWatchedIntro)
-        assertTrue(prefs.getBoolean("has_watched_intro", false))
+        assertFalse(vm.uiState.value.hasWatchedIntro)
+        assertFalse(prefs.getBoolean("has_watched_intro", false))
 
-        // Finishing or skipping first-time intro enters loading / new game
+        // Finishing or skipping first-time intro persists has_watched_intro and unlocks Replay Intro
         vm.onIntroCompletedOrSkipped()
         assertEquals(GameScreenState.LOADING, vm.uiState.value.screenState)
+        assertTrue(vm.uiState.value.hasWatchedIntro)
+        assertTrue(prefs.getBoolean("has_watched_intro", false))
 
         // Returning to title and tapping Enter the House again skips intro forever
         vm.returnToTitle()
@@ -659,6 +665,7 @@ class HouseEngineTest {
             hideSpots = world.hideSpots
         ) { _, _ -> true }
         haseeb.onGameStarted(1, DifficultyLevel.HARD)
+        haseeb.restoreFromSave(Vec3(0f, 0f, 4.8f), yawDeg = 180f, aiState = HaseebAiState.PATROL, stunRemainingSec = 0f)
 
         haseeb.onNoiseEmitted(NoiseEvent(99L, Vec3(-7.0f, 3.0f, 5.3f), radius = 22f, intensity = 0.98f, sourceLabel = "Alarm"))
         assertEquals(HaseebAiState.INVESTIGATING_NOISE, haseeb.snapshot.aiState)
@@ -694,6 +701,7 @@ class HouseEngineTest {
             hideSpots = world.hideSpots
         ) { _, _ -> true }
         haseeb.onGameStarted(1, DifficultyLevel.NORMAL)
+        haseeb.restoreFromSave(Vec3(0f, 0f, 4.8f), yawDeg = 180f, aiState = HaseebAiState.PATROL, stunRemainingSec = 0f)
 
         // Low-urgency footstep followed immediately by high-urgency Bear Trap crash -> overrides!
         haseeb.onNoiseEmitted(NoiseEvent(1L, Vec3(1.5f, 0f, 5.3f), radius = 8f, intensity = 0.25f, sourceLabel = "Step"))
@@ -702,7 +710,8 @@ class HouseEngineTest {
         assertEquals(HaseebAiState.INVESTIGATING_NOISE, haseeb.snapshot.aiState)
 
         // Player hides behind Haseeb within 4.5m -> heard hide toggle triggers pursuit & catch!
-        haseeb.onGameStarted(1, DifficultyLevel.NORMAL) // (0, 0, 4.8) facing -Z
+        haseeb.onGameStarted(1, DifficultyLevel.NORMAL)
+        haseeb.restoreFromSave(Vec3(0f, 0f, 4.8f), yawDeg = 180f, aiState = HaseebAiState.PATROL, stunRemainingSec = 0f)
         val hideSpotPos = Vec3(0.0f, 0.0f, 8.2f) // 3.4m directly behind Haseeb (< 4.5m)
         haseeb.onTick(0.05f, playerPos = hideSpotPos, isPlayerHidden = false, isPlayerCrouching = true) {}
         assertEquals(HaseebAiState.PATROL, haseeb.snapshot.aiState)
@@ -1179,6 +1188,8 @@ class HouseEngineTest {
         audio.playWakeUpFromBed()
         audio.playDoorCreak(opening = true, distance = 0f)
         audio.playDoorCreak(opening = false, distance = 8.5f)
+        audio.playDoorCloseImpact(distance = 0f)
+        audio.playDoorCloseImpact(distance = 7.5f)
         audio.playDrawerSlide(opening = true)
         audio.playCabinetOpen(isSmall = true, opening = true)
         audio.playCabinetOpen(isSmall = false, opening = true)
@@ -1196,6 +1207,30 @@ class HouseEngineTest {
         audio.playNoiseClatter(label = "Ceramic Vase")
         audio.playNoiseClatter(label = "Table Lamp")
         audio.stopWakeAndDayCues()
+        audio.release()
+    }
+
+    @Test
+    fun closingDoorSwingsAndSnapsFlushToFrame() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val audio = GameAudioEngine(context)
+        val haseeb = HaseebAiController(audio)
+        val engine = HouseEngine(audio, haseeb)
+        engine.newGame(difficulty = DifficultyLevel.PRACTICE, darkMode = false, seed = 42L)
+        repeat(45) {
+            engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
+        }
+        val door = engine.world.doors.first { it.lockType == com.example.game.model.DoorLockType.NONE }
+
+        door.isOpen = true
+        door.currentYawDeg = door.openYawDeg
+        assertTrue(kotlin.math.abs(door.currentYawDeg - door.closedYawDeg) > 10f)
+
+        door.isOpen = false
+        for (i in 0 until 60) {
+            engine.step(1f / 60f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
+        }
+        assertEquals(door.closedYawDeg, door.currentYawDeg, 0.001f)
         audio.release()
     }
 
@@ -1294,5 +1329,255 @@ class HouseEngineTest {
         assertTrue(vm.uiState.value.startupShowEnjoy)
         assertTrue(vm.audioEngine.isStartupVoiceCompleted())
         vm.audioEngine.release()
+    }
+
+    @Test
+    fun haseebSpawnsInBasementAndPatrolsAllThreeFloorsEqually() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val audio = GameAudioEngine(context)
+        val haseeb = HaseebAiController(audio)
+        val world = HouseLayoutBuilder.build(seed = 42L)
+        haseeb.configureWorld(
+            waypoints = world.waypoints,
+            doors = world.doors,
+            colliders = world.wallAndPropColliders,
+            characterBarriers = world.characterBarrierColliders,
+            floorSupports = world.floorSupports,
+            stairRamps = world.stairRamps,
+            losBlockingBoxes = world.losBlockingBoxes,
+            hideSpots = world.hideSpots
+        ) { _, _ -> true }
+        haseeb.onGameStarted(1, DifficultyLevel.NORMAL)
+
+        // 1. Spawns in Basement Dark Cellar
+        assertEquals(-3.0f, haseeb.snapshot.position.y, 0.05f)
+        assertEquals("Dark Cellar" to "Basement", HouseLayoutBuilder.getRoomAndFloorName(haseeb.snapshot.position))
+
+        // 2. Over 300 patrol picks, Basement, Ground, and 2nd Floor each get ~1/3 share
+        val pickMethod = haseeb.javaClass.getDeclaredMethod("pickRandomPatrolPath")
+        pickMethod.isAccessible = true
+        val goalField = haseeb.javaClass.getDeclaredField("goalWaypointId")
+        goalField.isAccessible = true
+
+        var basementPicks = 0
+        var groundPicks = 0
+        var upperPicks = 0
+        repeat(300) {
+            pickMethod.invoke(haseeb)
+            val goalId = goalField.getInt(haseeb)
+            val y = world.waypoints[goalId].pos.y
+            when {
+                y < -2.2f -> basementPicks++
+                y > 2.2f -> upperPicks++
+                else -> groundPicks++
+            }
+        }
+        assertTrue("Basement patrol share should be balanced (got $basementPicks/300)", basementPicks in 65..140)
+        assertTrue("Ground patrol share should be balanced (got $groundPicks/300)", groundPicks in 65..140)
+        assertTrue("2nd floor patrol share should be balanced (got $upperPicks/300)", upperPicks in 65..140)
+        audio.release()
+    }
+
+    @Test
+    fun stairAndBalconyRailingGapsPassThrowsAndSightlinesWhileBlockingPlayers() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val audio = GameAudioEngine(context)
+        val haseeb = HaseebAiController(audio)
+        val engine = HouseEngine(audio, haseeb)
+        engine.newGame(difficulty = DifficultyLevel.PRACTICE, darkMode = false, seed = 77L)
+        repeat(45) {
+            engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
+        }
+
+        val collidesMethod = engine.javaClass.getDeclaredMethod(
+            "collidesAt",
+            Float::class.javaPrimitiveType,
+            Float::class.javaPrimitiveType,
+            Float::class.javaPrimitiveType,
+            Float::class.javaPrimitiveType,
+            Float::class.javaPrimitiveType,
+            Boolean::class.javaPrimitiveType
+        )
+        collidesMethod.isAccessible = true
+
+        // Foyer 2F East guardrail gap at z=1.25 (between balusters at 0.7 and 1.8)
+        assertTrue(
+            "Walking player must be blocked by 2F guardrail barrier",
+            collidesMethod.invoke(engine, -1.11f, 1.25f, 0.34f, 3.15f, 4.85f, true) as Boolean
+        )
+        assertFalse(
+            "Thrown projectile radius must pass cleanly through open 2F railing gap",
+            collidesMethod.invoke(engine, -1.11f, 1.25f, 0.08f, 3.35f, 3.55f, false) as Boolean
+        )
+        assertTrue(
+            "Line of sight must pass cleanly through open 2F railing gap",
+            engine.hasLineOfSight(Vec3(-0.2f, 3.45f, 1.25f), Vec3(-2.0f, 3.45f, 1.25f))
+        )
+
+        // Basement 1F balustrade gap at x=1.11, z=-3.4 (between balusters at -3.9 and -2.9)
+        assertTrue(
+            "Walking player must be blocked by Ground-floor Basement guardrail",
+            collidesMethod.invoke(engine, 1.11f, -3.40f, 0.34f, 0.15f, 1.85f, true) as Boolean
+        )
+        assertFalse(
+            "Thrown projectile must pass cleanly through open Basement balustrade gap",
+            collidesMethod.invoke(engine, 1.11f, -3.40f, 0.08f, 0.35f, 0.55f, false) as Boolean
+        )
+
+        // Physically throw a wrench through the 2F railing gap into the foyer stairwell below
+        val heldField = engine.javaClass.getDeclaredField("heldItem")
+        heldField.isAccessible = true
+        val chargesField = engine.javaClass.getDeclaredField("heldItemCharges")
+        chargesField.isAccessible = true
+        val posField = engine.javaClass.getDeclaredField("playerPos")
+        posField.isAccessible = true
+        val yawField = engine.javaClass.getDeclaredField("yawDeg")
+        yawField.isAccessible = true
+        val pitchField = engine.javaClass.getDeclaredField("pitchDeg")
+        pitchField.isAccessible = true
+
+        posField.set(engine, Vec3(-0.45f, 3.0f, 1.25f))
+        yawField.setFloat(engine, 90f) // looking -X straight through East 2F railing at x=-1.11
+        pitchField.setFloat(engine, -28f)
+        heldField.set(engine, ItemType.WRENCH)
+        chargesField.setInt(engine, 1)
+        assertTrue(engine.throwHeldItem())
+        repeat(60) {
+            engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
+        }
+        val landed = engine.world.items.last()
+        assertTrue(
+            "Item thrown through open 2F railing gap must cross x=-1.11 (landed x=${landed.position.x})",
+            landed.position.x < -1.25f
+        )
+        audio.release()
+    }
+
+    @Test
+    fun thrownItemsInheritVelocityBounceRollAndDontStickInWalls() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val audio = GameAudioEngine(context)
+        val haseeb = HaseebAiController(audio)
+        val engine = HouseEngine(audio, haseeb)
+        engine.newGame(difficulty = DifficultyLevel.PRACTICE, darkMode = false, seed = 42L)
+        repeat(45) {
+            engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
+        }
+
+        val heldField = engine.javaClass.getDeclaredField("heldItem")
+        heldField.isAccessible = true
+        val chargesField = engine.javaClass.getDeclaredField("heldItemCharges")
+        chargesField.isAccessible = true
+        val posField = engine.javaClass.getDeclaredField("playerPos")
+        posField.isAccessible = true
+        val yawField = engine.javaClass.getDeclaredField("yawDeg")
+        yawField.isAccessible = true
+        val pitchField = engine.javaClass.getDeclaredField("pitchDeg")
+        pitchField.isAccessible = true
+        val propRngField = engine.javaClass.getDeclaredField("propRng")
+        propRngField.isAccessible = true
+
+        // 1. Round CERAMIC_VASE bounces and rolls smoothly along the ground before settling
+        propRngField.set(engine, kotlin.random.Random(100L))
+        posField.set(engine, Vec3(0f, 0f, 5.2f))
+        yawField.setFloat(engine, 180f) // +Z? Wait yaw=180 faces +Z toward porch/foyer or wait: -sin(180)=0, -cos(180)=+1 -> +Z! Let's throw toward -Z (yaw=0 -> z=5.2 -> 0)
+        yawField.setFloat(engine, 0f)
+        pitchField.setFloat(engine, -10f)
+        heldField.set(engine, ItemType.CERAMIC_VASE)
+        chargesField.setInt(engine, 1)
+        assertTrue(engine.throwHeldItem())
+
+        var sawGroundedRoll = false
+        var rollStartZ = 0f
+        var rollEndZ = 0f
+        repeat(60) {
+            engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
+            val active = engine.thrownItems.firstOrNull()
+            if (active != null && active.isGroundedRolling) {
+                if (!sawGroundedRoll) {
+                    sawGroundedRoll = true
+                    rollStartZ = active.pos.z
+                }
+                rollEndZ = active.pos.z
+            }
+        }
+        assertTrue("Thrown vase must enter grounded rolling phase", sawGroundedRoll)
+        assertTrue(
+            "Rolling vase must travel noticeably across the floor (rolled ${kotlin.math.abs(rollEndZ - rollStartZ)}m)",
+            kotlin.math.abs(rollEndZ - rollStartZ) > 0.20f
+        )
+
+        // 2. Throwing straight at a solid wall ricochets cleanly without embedding inside wall AABB
+        posField.set(engine, Vec3(-8.5f, 3.0f, 8.2f))
+        yawField.setFloat(engine, 180f) // straight at South wall Z=9.5
+        pitchField.setFloat(engine, 0f)
+        heldField.set(engine, ItemType.WRENCH)
+        chargesField.setInt(engine, 1)
+        assertTrue(engine.throwHeldItem())
+        repeat(60) {
+            engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
+        }
+        assertTrue("Wall bounce throw must settle cleanly", engine.thrownItems.isEmpty())
+        val wallWrench = engine.world.items.last()
+        assertTrue(
+            "Wall-bounced wrench must stay inside room instead of embedding in South wall (z=${wallWrench.position.z})",
+            wallWrench.position.z < 9.35f
+        )
+
+        // 3. Running forward while throwing adds horizontal forward velocity
+        posField.set(engine, Vec3(0f, 0f, 5.2f))
+        yawField.setFloat(engine, 0f)
+        pitchField.setFloat(engine, 0f)
+        heldField.set(engine, ItemType.WRENCH)
+        chargesField.setInt(engine, 1)
+        engine.throwHeldItem()
+        val stillVz = engine.thrownItems.last().vel.z
+        engine.thrownItems.clear()
+
+        engine.moveInputY = 1f
+        engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
+        heldField.set(engine, ItemType.WRENCH)
+        chargesField.setInt(engine, 1)
+        engine.throwHeldItem()
+        val movingVz = engine.thrownItems.last().vel.z
+        engine.moveInputY = 0f
+        assertTrue(
+            "Moving throw (vz=$movingVz) must inherit extra forward velocity over still throw (vz=$stillVz)",
+            movingVz < stillVz - 0.5f
+        )
+        audio.release()
+    }
+
+    @Test
+    fun allBundledCc0TextureDrawablesDecodeCleanly() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val drawables = intArrayOf(
+            R.drawable.tex_oak_floor,
+            R.drawable.tex_wallpaper,
+            R.drawable.tex_kitchen_tile,
+            R.drawable.tex_cream_marble,
+            R.drawable.tex_basement_stone,
+            R.drawable.tex_mahogany_wood,
+            R.drawable.tex_persian_rug,
+            R.drawable.tex_velvet_fabric,
+            R.drawable.tex_fireplace_brick,
+            R.drawable.tex_plaster_ceiling,
+            R.drawable.tex_brushed_metal,
+            R.drawable.tex_porcelain,
+            R.drawable.tex_dark_granite,
+            R.drawable.tex_foliage_turf,
+            R.drawable.tex_washroom_slate,
+            R.drawable.tex_oak_furniture,
+            R.drawable.tex_bed_linen,
+            R.drawable.tex_roof_shingle,
+            R.drawable.tex_pine_bark,
+            R.drawable.tex_door_wood,
+            R.drawable.tex_iron_gate
+        )
+        for (resId in drawables) {
+            val bmp = android.graphics.BitmapFactory.decodeResource(context.resources, resId)
+            assertTrue("Bundled CC0 texture resId=$resId must decode cleanly", bmp != null && bmp.width > 0 && bmp.height > 0)
+            bmp?.recycle()
+        }
     }
 }

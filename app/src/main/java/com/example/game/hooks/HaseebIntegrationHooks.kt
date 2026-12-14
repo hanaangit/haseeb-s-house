@@ -48,6 +48,7 @@ interface HaseebController {
         waypoints: List<WaypointNode>,
         doors: List<DoorEntity>,
         colliders: List<Aabb> = emptyList(),
+        characterBarriers: List<Aabb> = emptyList(),
         floorSupports: List<FloorSupport> = emptyList(),
         stairRamps: List<StairRamp> = emptyList(),
         losBlockingBoxes: List<Aabb> = emptyList(),

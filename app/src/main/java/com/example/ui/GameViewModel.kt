@@ -188,12 +188,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val watched = prefs.getBoolean("has_watched_intro", false)
         if (!watched) {
             audioEngine.playUiClick()
-            prefs.edit().putBoolean("has_watched_intro", true).apply()
             introStartsNewGame = true
             audioEngine.pauseAllMusic()
             _uiState.update {
                 it.copy(
-                    hasWatchedIntro = true,
                     screenState = GameScreenState.INTRO_VIDEO,
                     showSettingsDialog = false,
                     showHowToPlayDialog = false
@@ -218,6 +216,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun onIntroCompletedOrSkipped() {
+        if (!prefs.getBoolean("has_watched_intro", false)) {
+            prefs.edit().putBoolean("has_watched_intro", true).apply()
+        }
+        _uiState.update { it.copy(hasWatchedIntro = true) }
         if (introStartsNewGame) {
             introStartsNewGame = false
             startNewGame()

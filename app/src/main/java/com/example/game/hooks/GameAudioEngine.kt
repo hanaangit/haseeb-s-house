@@ -78,6 +78,7 @@ class GameAudioEngine(private val context: Context) {
     private var trapDropId = 0
     private var shortCircuitId = 0
     private var doorOpenId = 0
+    private var doorCloseId = 0
     private var drawerOpenId = 0
     private var smallCabinetOpenId = 0
     private var cabinetOpenId = 0
@@ -125,6 +126,7 @@ class GameAudioEngine(private val context: Context) {
             trapDropId = pool.load(context, R.raw.sfx_trap_drop, 1)
             shortCircuitId = pool.load(context, R.raw.sfx_short_circuit, 1)
             doorOpenId = pool.load(context, R.raw.sfx_door_open, 1)
+            doorCloseId = pool.load(context, R.raw.sfx_door_close, 1)
             drawerOpenId = pool.load(context, R.raw.sfx_drawer_open, 1)
             smallCabinetOpenId = pool.load(context, R.raw.sfx_small_cabinet_open, 1)
             cabinetOpenId = pool.load(context, R.raw.sfx_cabinet_open, 1)
@@ -332,6 +334,7 @@ class GameAudioEngine(private val context: Context) {
         trapDropId = 0
         shortCircuitId = 0
         doorOpenId = 0
+        doorCloseId = 0
         drawerOpenId = 0
         smallCabinetOpenId = 0
         cabinetOpenId = 0
@@ -654,9 +657,18 @@ class GameAudioEngine(private val context: Context) {
     fun playDoorCreak(opening: Boolean, distance: Float = 0f) {
         if (sfxVolume <= 0.01f || distance > 18.0f) return
         val att = if (distance <= 0.5f) 1f else (1f - (distance / 18.0f)).coerceIn(0f, 1f)
-        val vol = (att * att * 0.85f * sfxVolume).coerceIn(0f, 1f)
+        val baseGain = if (opening) 0.85f else 0.55f
+        val vol = (att * att * baseGain * sfxVolume).coerceIn(0f, 1f)
         val rate = if (opening) 1.02f else 0.94f
         playPoolSample(doorOpenId, volume = vol, rate = rate)
+    }
+
+    fun playDoorCloseImpact(distance: Float = 0f) {
+        if (sfxVolume <= 0.01f || distance > 18.0f) return
+        val att = if (distance <= 0.5f) 1f else (1f - (distance / 18.0f)).coerceIn(0f, 1f)
+        val vol = (att * att * 0.96f * sfxVolume).coerceIn(0f, 1f)
+        val rate = (0.97f + Random.nextFloat() * 0.06f).coerceIn(0.94f, 1.05f)
+        playPoolSample(doorCloseId, volume = vol, rate = rate)
     }
 
     fun playDrawerSlide(opening: Boolean) {

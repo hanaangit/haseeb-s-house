@@ -87,7 +87,7 @@ private class MenuHaseebRenderer(
         GLES20.glCullFace(GLES20.GL_BACK)
 
         shader = HouseShader()
-        houseTextureId = TextureAtlasBuilder.uploadHouseAtlasTexture().also {
+        houseTextureId = TextureAtlasBuilder.uploadHouseAtlasTexture(context).also {
             if (it != 0) allocatedTextureIds.add(it)
         }
         haseebTextureId = TextureAtlasBuilder.uploadHaseebTexture(context).also {

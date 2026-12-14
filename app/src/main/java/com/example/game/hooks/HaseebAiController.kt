@@ -55,6 +55,7 @@ class HaseebAiController(
     private var waypoints: List<WaypointNode> = emptyList()
     private var doors: List<DoorEntity> = emptyList()
     private var colliders: List<Aabb> = emptyList()
+    private var characterBarriers: List<Aabb> = emptyList()
     private var floorSupports: List<FloorSupport> = emptyList()
     private var stairRamps: List<StairRamp> = emptyList()
     private var losBlockingBoxes: List<Aabb> = emptyList()
@@ -120,10 +121,10 @@ class HaseebAiController(
 
     private var difficulty = DifficultyLevel.NORMAL
     private var currentDay = 1
-    private var posX = 0f
-    private var posY = 0f
-    private var posZ = 4.8f
-    private var yawDeg = 180f
+    private var posX = -1.5f
+    private var posY = -3.0f
+    private var posZ = -2.5f
+    private var yawDeg = 35f
     private var walkCycle = 0f
     private var state = HaseebAiState.PATROL
     private var stateTimer = 0f
@@ -195,6 +196,7 @@ class HaseebAiController(
         waypoints: List<WaypointNode>,
         doors: List<DoorEntity>,
         colliders: List<Aabb>,
+        characterBarriers: List<Aabb>,
         floorSupports: List<FloorSupport>,
         stairRamps: List<StairRamp>,
         losBlockingBoxes: List<Aabb>,
@@ -204,6 +206,7 @@ class HaseebAiController(
         this.waypoints = waypoints
         this.doors = doors
         this.colliders = colliders
+        this.characterBarriers = characterBarriers
         this.floorSupports = floorSupports
         this.stairRamps = stairRamps
         this.losBlockingBoxes = losBlockingBoxes
@@ -252,10 +255,10 @@ class HaseebAiController(
     override fun onGameStarted(day: Int, difficulty: DifficultyLevel) {
         this.currentDay = day
         this.difficulty = difficulty
-        posX = 0.0f
-        posY = 0.0f
-        posZ = 4.8f
-        yawDeg = 180f
+        posX = -1.5f
+        posY = -3.0f
+        posZ = -2.5f
+        yawDeg = 35f
         walkCycle = 0f
         state = HaseebAiState.PATROL
         stateTimer = 0f
@@ -1275,6 +1278,11 @@ class HaseebAiController(
                         return false
                     }
                 }
+                for (bi in characterBarriers.indices) {
+                    if (rayIntersectsAabb(ox, oy, oz, dir3X, dir3Y, dir3Z, trimDist, characterBarriers[bi])) {
+                        return false
+                    }
+                }
                 for (di in doors.indices) {
                     val door = doors[di]
                     if (door.lockType != DoorLockType.NONE && !door.isUnlocked) {
@@ -1360,42 +1368,46 @@ class HaseebAiController(
         val bodyBottom = posY + HASEEB_BODY_BOTTOM
         val bodyTop = posY + HASEEB_BODY_TOP
 
-        // 2-pass continuous wall-slide projection against AABBs & doors
+        // 2-pass continuous wall-slide projection against AABBs, railing barriers & doors
         for (pass in 0 until 2) {
-            for (i in colliders.indices) {
-                val box = colliders[i]
-                if (!box.overlapsY(bodyBottom, bodyTop)) continue
-                val cx = candX.coerceIn(box.minX, box.maxX)
-                val cz = candZ.coerceIn(box.minZ, box.maxZ)
-                val ox = candX - cx
-                val oz = candZ - cz
-                val dSq = ox * ox + oz * oz
-                if (dSq < HASEEB_RADIUS * HASEEB_RADIUS) {
-                    val nx: Float
-                    val nz: Float
-                    val pen: Float
-                    if (dSq > 1e-8f) {
-                        val d = sqrt(dSq)
-                        nx = ox / d
-                        nz = oz / d
-                        pen = HASEEB_RADIUS - d
-                    } else {
-                        val dLeft = abs(candX - box.minX)
-                        val dRight = abs(box.maxX - candX)
-                        val dNorth = abs(candZ - box.minZ)
-                        val dSouth = abs(box.maxZ - candZ)
-                        val m = minOf(minOf(dLeft, dRight), minOf(dNorth, dSouth))
-                        when (m) {
-                            dLeft -> { nx = -1f; nz = 0f; pen = HASEEB_RADIUS + dLeft }
-                            dRight -> { nx = 1f; nz = 0f; pen = HASEEB_RADIUS + dRight }
-                            dNorth -> { nx = 0f; nz = -1f; pen = HASEEB_RADIUS + dNorth }
-                            else -> { nx = 0f; nz = 1f; pen = HASEEB_RADIUS + dSouth }
+            fun resolveAabbList(list: List<Aabb>) {
+                for (i in list.indices) {
+                    val box = list[i]
+                    if (!box.overlapsY(bodyBottom, bodyTop)) continue
+                    val cx = candX.coerceIn(box.minX, box.maxX)
+                    val cz = candZ.coerceIn(box.minZ, box.maxZ)
+                    val ox = candX - cx
+                    val oz = candZ - cz
+                    val dSq = ox * ox + oz * oz
+                    if (dSq < HASEEB_RADIUS * HASEEB_RADIUS) {
+                        val nx: Float
+                        val nz: Float
+                        val pen: Float
+                        if (dSq > 1e-8f) {
+                            val d = sqrt(dSq)
+                            nx = ox / d
+                            nz = oz / d
+                            pen = HASEEB_RADIUS - d
+                        } else {
+                            val dLeft = abs(candX - box.minX)
+                            val dRight = abs(box.maxX - candX)
+                            val dNorth = abs(candZ - box.minZ)
+                            val dSouth = abs(box.maxZ - candZ)
+                            val m = minOf(minOf(dLeft, dRight), minOf(dNorth, dSouth))
+                            when (m) {
+                                dLeft -> { nx = -1f; nz = 0f; pen = HASEEB_RADIUS + dLeft }
+                                dRight -> { nx = 1f; nz = 0f; pen = HASEEB_RADIUS + dRight }
+                                dNorth -> { nx = 0f; nz = -1f; pen = HASEEB_RADIUS + dNorth }
+                                else -> { nx = 0f; nz = 1f; pen = HASEEB_RADIUS + dSouth }
+                            }
                         }
+                        candX += nx * (pen + 0.002f)
+                        candZ += nz * (pen + 0.002f)
                     }
-                    candX += nx * (pen + 0.002f)
-                    candZ += nz * (pen + 0.002f)
                 }
             }
+            resolveAabbList(colliders)
+            resolveAabbList(characterBarriers)
 
             for (i in doors.indices) {
                 val door = doors[i]
@@ -1483,6 +1495,15 @@ class HaseebAiController(
     private fun collidesAt(x: Float, z: Float, radius: Float, bottomY: Float, topY: Float): Boolean {
         for (i in colliders.indices) {
             val box = colliders[i]
+            if (!box.overlapsY(bottomY, topY)) continue
+            val cx = x.coerceIn(box.minX, box.maxX)
+            val cz = z.coerceIn(box.minZ, box.maxZ)
+            val dx = x - cx
+            val dz = z - cz
+            if (dx * dx + dz * dz < radius * radius) return true
+        }
+        for (i in characterBarriers.indices) {
+            val box = characterBarriers[i]
             if (!box.overlapsY(bottomY, topY)) continue
             val cx = x.coerceIn(box.minX, box.maxX)
             val cz = z.coerceIn(box.minZ, box.maxZ)
@@ -1754,27 +1775,99 @@ class HaseebAiController(
         val startId = findNearestReachableWaypoint(posX, posY, posZ)
         prevWaypointId = startId
 
-        var candCount = 0
-        for (i in 0 until wpCount) {
-            if (i == startId) continue
-            if (isFirstDayPatrolLoop && wpY[i] > 0.5f) continue
-            if (!isWaypointDoorPassable(i)) continue
-            var isRecent = false
-            for (r in 0 until recentGoalCount) {
-                if (recentGoals[r] == i) {
-                    isRecent = true
+        // Group main-floor waypoints into 3 balanced floor tiers:
+        // Tier 0 = Basement (y < -2.2), Tier 1 = Ground Floor & Exterior (-0.8..0.8), Tier 2 = 2nd Floor (y > 2.2)
+        // Skip stair ramp midpoints (y ~ +/-1.5) as terminal patrol destinations unless graph is custom/flat.
+        var activeTiersMask = 0
+        var activeTierCount = 0
+        for (tier in 0..2) {
+            var hasNonRecent = false
+            var hasAny = false
+            for (i in 0 until wpCount) {
+                if (i == startId || !isWaypointDoorPassable(i)) continue
+                val y = wpY[i]
+                val matchesTier = when (tier) {
+                    0 -> y < -2.2f
+                    1 -> y in -0.8f..0.8f
+                    else -> y > 2.2f
+                }
+                if (!matchesTier) continue
+                hasAny = true
+                var isRecent = false
+                for (r in 0 until recentGoalCount) {
+                    if (recentGoals[r] == i) {
+                        isRecent = true
+                        break
+                    }
+                }
+                if (!isRecent) {
+                    hasNonRecent = true
                     break
                 }
             }
-            if (!isRecent) {
-                patrolCandidates[candCount++] = i
+            if (hasAny) {
+                activeTiersMask = activeTiersMask or (1 shl tier)
+                activeTierCount++
+            }
+            if (hasNonRecent) {
+                activeTiersMask = activeTiersMask or (1 shl (tier + 4))
             }
         }
 
-        if (candCount == 0) {
+        var candCount = 0
+        if (activeTierCount > 0) {
+            // Equal 1/3 probability across Basement, Ground Floor, and 2nd Floor
+            var pickSlot = rng.nextInt(activeTierCount)
+            var chosenTier = 0
+            for (tier in 0..2) {
+                if ((activeTiersMask and (1 shl tier)) != 0) {
+                    if (pickSlot == 0) {
+                        chosenTier = tier
+                        break
+                    }
+                    pickSlot--
+                }
+            }
+            val requireNonRecent = (activeTiersMask and (1 shl (chosenTier + 4))) != 0
             for (i in 0 until wpCount) {
-                if (i != startId && isWaypointDoorPassable(i)) {
-                    patrolCandidates[candCount++] = i
+                if (i == startId || !isWaypointDoorPassable(i)) continue
+                val y = wpY[i]
+                val matchesTier = when (chosenTier) {
+                    0 -> y < -2.2f
+                    1 -> y in -0.8f..0.8f
+                    else -> y > 2.2f
+                }
+                if (!matchesTier) continue
+                if (requireNonRecent) {
+                    var isRecent = false
+                    for (r in 0 until recentGoalCount) {
+                        if (recentGoals[r] == i) {
+                            isRecent = true
+                            break
+                        }
+                    }
+                    if (isRecent) continue
+                }
+                patrolCandidates[candCount++] = i
+            }
+        } else {
+            // Fallback for custom single-height or artificial unit-test graphs
+            for (i in 0 until wpCount) {
+                if (i == startId || !isWaypointDoorPassable(i)) continue
+                var isRecent = false
+                for (r in 0 until recentGoalCount) {
+                    if (recentGoals[r] == i) {
+                        isRecent = true
+                        break
+                    }
+                }
+                if (!isRecent) patrolCandidates[candCount++] = i
+            }
+            if (candCount == 0) {
+                for (i in 0 until wpCount) {
+                    if (i != startId && isWaypointDoorPassable(i)) {
+                        patrolCandidates[candCount++] = i
+                    }
                 }
             }
         }

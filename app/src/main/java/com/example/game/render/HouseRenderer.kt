@@ -11,6 +11,7 @@ import com.example.game.model.DoorLockType
 import com.example.game.model.ItemType
 import com.example.game.model.PlayerMode
 import com.example.game.model.Vec3
+import com.example.game.model.physicsSpec
 import com.example.game.world.HouseEngine
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -115,7 +116,7 @@ class HouseRenderer(
         GLES20.glCullFace(GLES20.GL_BACK)
 
         shader = HouseShader()
-        houseAtlasTextureId = TextureAtlasBuilder.uploadHouseAtlasTexture().also {
+        houseAtlasTextureId = TextureAtlasBuilder.uploadHouseAtlasTexture(context).also {
             if (it != 0) allocatedTextureIds.add(it)
         }
         materialTextures = TextureAtlasBuilder.uploadMaterialTextures(context).also { map ->
@@ -588,10 +589,18 @@ class HouseRenderer(
 
             // Sculpted Rounded Noise Props (Ceramic Vase, Steel Kettle, Vintage Radio)
             for (prop in engine.world.noiseProps) {
+                val tiltFrac = (prop.tiltAngle / 82f).coerceIn(0f, 1f)
                 Matrix.setIdentityM(modelMatrix, 0)
-                Matrix.translateM(modelMatrix, 0, prop.pos.x, prop.pos.y, prop.pos.z)
+                Matrix.translateM(
+                    modelMatrix, 0,
+                    prop.pos.x,
+                    prop.pos.y + tiltFrac * 0.105f,
+                    prop.pos.z
+                )
                 if (prop.tiltAngle > 0.1f) {
-                    Matrix.rotateM(modelMatrix, 0, prop.tiltAngle, 1f, 0f, 0.4f)
+                    Matrix.rotateM(modelMatrix, 0, prop.knockYawDeg, 0f, 1f, 0f)
+                    Matrix.rotateM(modelMatrix, 0, prop.tiltAngle, 1f, 0f, 0.22f)
+                    Matrix.translateM(modelMatrix, 0, 0f, -tiltFrac * 0.15f, 0f)
                 }
                 GLES20.glUniform3f(shader.uTintLoc, prop.color.first, prop.color.second, prop.color.third)
                 val (pVbo, pCount) = when {
@@ -620,21 +629,33 @@ class HouseRenderer(
                     if (cabDelta != null && cabDelta < 6f) continue
                 }
                 val (vbo, vCount) = itemVbos[item.type] ?: continue
+                val spec = item.type.physicsSpec()
+                val isTipped = abs(item.restPitchDeg) > 1f || abs(item.restRollDeg) > 1f
                 Matrix.setIdentityM(modelMatrix, 0)
                 Matrix.translateM(modelMatrix, 0, item.position.x, item.position.y, item.position.z)
                 if (item.restYawDeg != 0f) Matrix.rotateM(modelMatrix, 0, item.restYawDeg, 0f, 1f, 0f)
                 if (item.restPitchDeg != 0f) Matrix.rotateM(modelMatrix, 0, item.restPitchDeg, 1f, 0f, 0f)
                 if (item.restRollDeg != 0f) Matrix.rotateM(modelMatrix, 0, item.restRollDeg, 0f, 0f, 1f)
+                if (isTipped) {
+                    Matrix.translateM(modelMatrix, 0, 0f, -spec.centerLocalY, 0f)
+                }
                 GLES20.glUniform3f(shader.uTintLoc, 1f, 1f, 1f)
                 drawVbo(vbo, vCount, modelMatrix)
             }
 
-            // Active Thrown Projectile Items
+            // Active Thrown Projectile Items (center-of-mass pivot + tumble/roll)
             for (thrown in engine.thrownItems) {
                 val (vbo, vCount) = itemVbos[thrown.type] ?: continue
+                val spec = thrown.type.physicsSpec()
                 Matrix.setIdentityM(modelMatrix, 0)
                 Matrix.translateM(modelMatrix, 0, thrown.pos.x, thrown.pos.y, thrown.pos.z)
-                Matrix.rotateM(modelMatrix, 0, thrown.spinDeg, 1f, 0.7f, 0.3f)
+                Matrix.rotateM(modelMatrix, 0, thrown.yawDeg, 0f, 1f, 0f)
+                Matrix.rotateM(modelMatrix, 0, thrown.pitchDeg, 1f, 0f, 0f)
+                Matrix.rotateM(modelMatrix, 0, thrown.rollDeg, 0f, 0f, 1f)
+                if (thrown.barrelSpinDeg != 0f) {
+                    Matrix.rotateM(modelMatrix, 0, thrown.barrelSpinDeg, 0f, 1f, 0f)
+                }
+                Matrix.translateM(modelMatrix, 0, 0f, -spec.centerLocalY, 0f)
                 GLES20.glUniform3f(shader.uTintLoc, 1.08f, 1.08f, 1.08f)
                 drawVbo(vbo, vCount, modelMatrix)
             }

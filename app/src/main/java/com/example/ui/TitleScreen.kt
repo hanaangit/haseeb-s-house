@@ -494,27 +494,29 @@ fun TitleScreen(
                     }
                 }
 
-                ForgedActionButton(
-                    onClick = onWatchIntroAgain,
-                    containerColor = ManorCharcoal.copy(alpha = 0.90f),
-                    borderColor = OxidizedIronBorder,
-                    contentColor = BoneParchment,
-                    minHeight = 48.dp,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    modifier = Modifier.testTag("watch_intro_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Movie,
-                        contentDescription = "Watch story intro video",
-                        tint = AmberGlow,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = "REPLAY INTRO",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp, fontWeight = FontWeight.Bold),
-                        letterSpacing = 1.0.sp
-                    )
+                if (uiState.hasWatchedIntro) {
+                    ForgedActionButton(
+                        onClick = onWatchIntroAgain,
+                        containerColor = ManorCharcoal.copy(alpha = 0.90f),
+                        borderColor = OxidizedIronBorder,
+                        contentColor = BoneParchment,
+                        minHeight = 48.dp,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.testTag("watch_intro_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Movie,
+                            contentDescription = "Watch story intro video",
+                            tint = AmberGlow,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "REPLAY INTRO",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp, fontWeight = FontWeight.Bold),
+                            letterSpacing = 1.0.sp
+                        )
+                    }
                 }
             }
         }

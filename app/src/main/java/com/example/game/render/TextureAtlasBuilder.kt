@@ -56,8 +56,8 @@ object TextureAtlasBuilder {
     const val MAT_PAINTING_NIGHT_WATCH = 30
 
     /**
-     * Uploads dedicated high-resolution GL textures for HouseRenderer static geometry,
-     * doors, props, items, and wall-mounted paintings.
+     * Uploads dedicated high-resolution GL textures (bundled CC0 photo maps + paintings)
+     * for HouseRenderer static geometry, doors, props, items, and wall-mounted artwork.
      */
     fun uploadMaterialTextures(context: Context): Map<Int, Int> {
         val map = HashMap<Int, Int>(32)
@@ -70,30 +70,31 @@ object TextureAtlasBuilder {
             bmp.recycle()
         }
 
-        gen(TILE_OAK_FLOOR, 512, repeat = true) { px, s -> renderOakFloor(px, s) }
-        gen(TILE_WALLPAPER, 512, repeat = true) { px, s -> renderDamaskWallpaper(px, s) }
-        gen(TILE_KITCHEN, 512, repeat = true) { px, s -> renderKitchenMarbleCheck(px, s) }
-        gen(TILE_BATHROOM, 512, repeat = true) { px, s -> renderCreamMarbleWall(px, s) }
-        gen(TILE_BASEMENT_STONE, 512, repeat = true) { px, s -> renderBasementStone(px, s) }
-        gen(TILE_MAHOGANY, 512, repeat = true) { px, s -> renderWoodGrain(px, s, darkWalnut = true) }
-        gen(TILE_RUG_RED, 512, repeat = false) { px, s -> renderPersianRug(px, s) }
-        gen(TILE_FABRIC_SOFA, 256, repeat = true) { px, s -> renderTuftedVelvet(px, s) }
-        gen(TILE_FIREPLACE_BRICK, 512, repeat = true) { px, s -> renderMasonryBrick(px, s) }
-        gen(TILE_CEILING, 256, repeat = true) { px, s -> renderPlasterCeiling(px, s) }
-        gen(TILE_METAL, 256, repeat = true) { px, s -> renderBrushedIron(px, s) }
+        // Real bundled CC0 photographic materials (512x512 seamless tiles & doors)
+        map[TILE_OAK_FLOOR] = uploadDrawableTexture(context, R.drawable.tex_oak_floor, repeat = true)
+        map[TILE_WALLPAPER] = uploadDrawableTexture(context, R.drawable.tex_wallpaper, repeat = true)
+        map[TILE_KITCHEN] = uploadDrawableTexture(context, R.drawable.tex_kitchen_tile, repeat = true)
+        map[TILE_BATHROOM] = uploadDrawableTexture(context, R.drawable.tex_cream_marble, repeat = true)
+        map[TILE_BASEMENT_STONE] = uploadDrawableTexture(context, R.drawable.tex_basement_stone, repeat = true)
+        map[TILE_MAHOGANY] = uploadDrawableTexture(context, R.drawable.tex_mahogany_wood, repeat = true)
+        map[TILE_RUG_RED] = uploadDrawableTexture(context, R.drawable.tex_persian_rug, repeat = true)
+        map[TILE_FABRIC_SOFA] = uploadDrawableTexture(context, R.drawable.tex_velvet_fabric, repeat = true)
+        map[TILE_FIREPLACE_BRICK] = uploadDrawableTexture(context, R.drawable.tex_fireplace_brick, repeat = true)
+        map[TILE_CEILING] = uploadDrawableTexture(context, R.drawable.tex_plaster_ceiling, repeat = true)
+        map[TILE_METAL] = uploadDrawableTexture(context, R.drawable.tex_brushed_metal, repeat = true)
         gen(TILE_PAINTING, 256, repeat = false) { px, s -> renderFallbackPortrait(px, s) }
-        gen(TILE_WHITE_SOLID, 256, repeat = true) { px, s -> renderWarmPorcelain(px, s) }
+        map[TILE_WHITE_SOLID] = uploadDrawableTexture(context, R.drawable.tex_porcelain, repeat = true)
         gen(TILE_LAMP_GLOW, 256, repeat = false) { px, s -> renderLampGlow(px, s) }
-        gen(TILE_GRANITE, 256, repeat = true) { px, s -> renderDarkGranite(px, s) }
-        gen(TILE_FOLIAGE, 256, repeat = true) { px, s -> renderFoliageTurf(px, s) }
+        map[TILE_GRANITE] = uploadDrawableTexture(context, R.drawable.tex_dark_granite, repeat = true)
+        map[TILE_FOLIAGE] = uploadDrawableTexture(context, R.drawable.tex_foliage_turf, repeat = true)
 
-        gen(MAT_WASHROOM_SLATE, 512, repeat = true) { px, s -> renderWashroomSlateFloor(px, s) }
-        gen(MAT_OAK_FURNITURE, 512, repeat = true) { px, s -> renderWoodGrain(px, s, darkWalnut = false) }
-        gen(MAT_DOOR_WOOD, 512, repeat = false) { px, s -> renderCarvedManorDoor(px, s) }
-        gen(MAT_DOOR_GATE, 512, repeat = false) { px, s -> renderIronGateDoor(px, s) }
-        gen(MAT_BED_LINEN, 256, repeat = true) { px, s -> renderQuiltedBedLinen(px, s) }
-        gen(MAT_ROOF_SHINGLE, 256, repeat = true) { px, s -> renderRoofShingles(px, s) }
-        gen(MAT_BARK_PINE, 256, repeat = true) { px, s -> renderPineBark(px, s) }
+        map[MAT_WASHROOM_SLATE] = uploadDrawableTexture(context, R.drawable.tex_washroom_slate, repeat = true)
+        map[MAT_OAK_FURNITURE] = uploadDrawableTexture(context, R.drawable.tex_oak_furniture, repeat = true)
+        map[MAT_DOOR_WOOD] = uploadDrawableTexture(context, R.drawable.tex_door_wood, repeat = false)
+        map[MAT_DOOR_GATE] = uploadDrawableTexture(context, R.drawable.tex_iron_gate, repeat = false)
+        map[MAT_BED_LINEN] = uploadDrawableTexture(context, R.drawable.tex_bed_linen, repeat = true)
+        map[MAT_ROOF_SHINGLE] = uploadDrawableTexture(context, R.drawable.tex_roof_shingle, repeat = true)
+        map[MAT_BARK_PINE] = uploadDrawableTexture(context, R.drawable.tex_pine_bark, repeat = true)
         gen(MAT_NIGHT_SKY, 512, repeat = false) { px, s -> renderHauntedNightSky(px, s) }
         gen(MAT_MOON_DISC, 256, repeat = false) { px, s -> renderPaleMoonDisc(px, s) }
 
@@ -108,36 +109,48 @@ object TextureAtlasBuilder {
     }
 
     /**
-     * Builds a crisp 1024x1024 4x4 texture atlas (256x256 per tile) for MenuHaseebView
-     * and any single-atlas renderers using the same upgraded procedural materials.
+     * Builds a crisp 1024x1024 4x4 texture atlas (256x256 per tile) from the bundled CC0
+     * photographic textures for items, props, and MenuHaseebView.
      */
-    fun uploadHouseAtlasTexture(): Int {
+    fun uploadHouseAtlasTexture(context: Context): Int {
         val tile = 256
         val atlasSize = tile * 4
         val atlasPixels = IntArray(atlasSize * atlasSize)
         val buf = IntArray(tile * tile)
+        val opts = BitmapFactory.Options().apply { inScaled = false }
 
-        val renderers: Array<(IntArray, Int) -> Unit> = arrayOf(
-            { px, s -> renderOakFloor(px, s) },
-            { px, s -> renderDamaskWallpaper(px, s) },
-            { px, s -> renderKitchenMarbleCheck(px, s) },
-            { px, s -> renderCreamMarbleWall(px, s) },
-            { px, s -> renderBasementStone(px, s) },
-            { px, s -> renderWoodGrain(px, s, darkWalnut = true) },
-            { px, s -> renderPersianRug(px, s) },
-            { px, s -> renderTuftedVelvet(px, s) },
-            { px, s -> renderMasonryBrick(px, s) },
-            { px, s -> renderPlasterCeiling(px, s) },
-            { px, s -> renderBrushedIron(px, s) },
-            { px, s -> renderFallbackPortrait(px, s) },
-            { px, s -> renderWarmPorcelain(px, s) },
-            { px, s -> renderLampGlow(px, s) },
-            { px, s -> renderDarkGranite(px, s) },
-            { px, s -> renderFoliageTurf(px, s) }
+        val drawableTiles: Map<Int, Int> = mapOf(
+            TILE_OAK_FLOOR to R.drawable.tex_oak_floor,
+            TILE_WALLPAPER to R.drawable.tex_wallpaper,
+            TILE_KITCHEN to R.drawable.tex_kitchen_tile,
+            TILE_BATHROOM to R.drawable.tex_cream_marble,
+            TILE_BASEMENT_STONE to R.drawable.tex_basement_stone,
+            TILE_MAHOGANY to R.drawable.tex_mahogany_wood,
+            TILE_RUG_RED to R.drawable.tex_persian_rug,
+            TILE_FABRIC_SOFA to R.drawable.tex_velvet_fabric,
+            TILE_FIREPLACE_BRICK to R.drawable.tex_fireplace_brick,
+            TILE_CEILING to R.drawable.tex_plaster_ceiling,
+            TILE_METAL to R.drawable.tex_brushed_metal,
+            TILE_WHITE_SOLID to R.drawable.tex_porcelain,
+            TILE_GRANITE to R.drawable.tex_dark_granite,
+            TILE_FOLIAGE to R.drawable.tex_foliage_turf
         )
 
-        for (idx in renderers.indices) {
-            renderers[idx](buf, tile)
+        for (idx in 0 until 16) {
+            val resId = drawableTiles[idx]
+            if (resId != null) {
+                val raw = BitmapFactory.decodeResource(context.resources, resId, opts)
+                val scaled = if (raw.width == tile && raw.height == tile) raw else {
+                    Bitmap.createScaledBitmap(raw, tile, tile, true).also { raw.recycle() }
+                }
+                scaled.getPixels(buf, 0, tile, 0, 0, tile, tile)
+                scaled.recycle()
+            } else if (idx == TILE_LAMP_GLOW) {
+                renderLampGlow(buf, tile)
+            } else {
+                renderFallbackPortrait(buf, tile)
+            }
+
             val col = idx % 4
             val row = idx / 4
             val ox = col * tile

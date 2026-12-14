@@ -57,6 +57,7 @@ data class BuiltHouseWorld(
     val staticVertices: FloatArray = FloatArray(0),
     val staticBatches: Map<Int, FloatArray> = emptyMap(),
     val wallAndPropColliders: List<Aabb>,
+    val characterBarrierColliders: List<Aabb> = emptyList(),
     val losBlockingBoxes: List<Aabb>,
     val floorSupports: List<FloorSupport>,
     val stairRamps: List<StairRamp>,
@@ -116,7 +117,8 @@ object HouseLayoutBuilder {
 
     fun build(seed: Long = System.currentTimeMillis()): BuiltHouseWorld {
         val mesh = MultiMaterialMeshBuilder()
-        val colliders = ArrayList<Aabb>(540)
+        val colliders = ArrayList<Aabb>(560)
+        val characterBarriers = ArrayList<Aabb>(16)
         val losBlockers = ArrayList<Aabb>(220)
         val floors = ArrayList<FloorSupport>(44)
         val stairs = ArrayList<StairRamp>(4)
@@ -617,8 +619,10 @@ object HouseLayoutBuilder {
         addBox(-3.2f, 3.92f, 12.42f, 3.2f, 4.04f, 12.60f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = true)
         for (bx in listOf(-3.0f, -2.0f, -1.0f, 0.0f, 1.0f, 2.0f, 3.0f)) {
             mesh.addCylinder(bx, 3.0f, 12.5f, 0.05f, 0.94f, 8, TINT_DARK_WOOD.first, TINT_DARK_WOOD.second, TINT_DARK_WOOD.third, TextureAtlasBuilder.TILE_MAHOGANY)
+            colliders.add(Aabb(bx - 0.05f, 3.0f, 12.45f, bx + 0.05f, 3.92f, 12.55f))
         }
-        colliders.add(Aabb(-3.2f, 3.0f, 12.40f, 3.2f, 4.05f, 12.62f))
+        // Continuous barrier blocks player/AI walking through balcony gaps while projectiles & LOS pass cleanly
+        characterBarriers.add(Aabb(-3.2f, 3.0f, 12.40f, 3.2f, 4.05f, 12.62f))
         addBox(-3.2f, 3.002f, 9.625f, -3.02f, 4.02f, 12.416f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = true)
         addBox(3.02f, 3.002f, 9.625f, 3.2f, 4.02f, 12.416f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = true)
 
@@ -626,7 +630,7 @@ object HouseLayoutBuilder {
         addFloorSlab(-11.6f, 11.6f, -9.1f, 9.6f, 6.25f, 0.22f, TextureAtlasBuilder.TILE_CEILING)
 
         // =========================================================================
-        // 2. CLIMBABLE STAIRCASES & 3-SIDED BALUSTER GUARDRAILS
+        // 2. CLIMBABLE STAIRCASES & 3-SIDED OPEN BALUSTER GUARDRAILS
         // =========================================================================
         for (i in 0 until 15) {
             val z0 = 3.0f - (i.toFloat() / 15f) * 4.6f
@@ -648,17 +652,22 @@ object HouseLayoutBuilder {
         addBox(-1.158f, 0.002f, -1.62f, -1.02f, 2.775f, 2.96f, TextureAtlasBuilder.TILE_WALLPAPER, TINT_WALL, collide = true, blocksLos = true)
         addBox(-2.838f, 0.002f, -1.62f, -1.162f, 1.82f, -1.38f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = true, blocksLos = true)
 
-        addBox(-1.18f, 3.88f, -1.62f, -1.04f, 3.98f, 2.976f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
-        addBox(-2.96f, 3.88f, -1.62f, -2.82f, 3.98f, 2.976f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
-        addBox(-2.96f, 3.88f, 2.98f, -1.04f, 3.98f, 3.12f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
+        // 2nd Floor Foyer stairwell top handrails (physical colliders) & individual baluster posts
+        addBox(-1.18f, 3.88f, -1.62f, -1.04f, 3.98f, 2.976f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = true)
+        addBox(-2.96f, 3.88f, -1.62f, -2.82f, 3.98f, 2.976f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = true)
+        addBox(-2.96f, 3.88f, 2.98f, -1.04f, 3.98f, 3.12f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = true)
         for (bz in listOf(-1.5f, -0.4f, 0.7f, 1.8f, 3.0f)) {
             mesh.addCylinder(-1.11f, 3.0f, bz, 0.045f, 0.90f, 8, TINT_DARK_WOOD.first, TINT_DARK_WOOD.second, TINT_DARK_WOOD.third, TextureAtlasBuilder.TILE_MAHOGANY)
+            colliders.add(Aabb(-1.155f, 3.0f, bz - 0.045f, -1.065f, 3.88f, bz + 0.045f))
             mesh.addCylinder(-2.89f, 3.0f, bz, 0.045f, 0.90f, 8, TINT_DARK_WOOD.first, TINT_DARK_WOOD.second, TINT_DARK_WOOD.third, TextureAtlasBuilder.TILE_MAHOGANY)
+            colliders.add(Aabb(-2.935f, 3.0f, bz - 0.045f, -2.845f, 3.88f, bz + 0.045f))
         }
         mesh.addCylinder(-2.0f, 3.0f, 3.05f, 0.045f, 0.90f, 8, TINT_DARK_WOOD.first, TINT_DARK_WOOD.second, TINT_DARK_WOOD.third, TextureAtlasBuilder.TILE_MAHOGANY)
-        colliders.add(Aabb(-1.18f, 3.0f, -1.62f, -1.04f, 4.02f, 3.12f))
-        colliders.add(Aabb(-2.96f, 3.0f, -1.62f, -2.82f, 4.02f, 3.12f))
-        colliders.add(Aabb(-2.96f, 3.0f, 2.98f, -1.04f, 4.02f, 3.12f))
+        colliders.add(Aabb(-2.045f, 3.0f, 3.005f, -1.955f, 3.88f, 3.095f))
+        // Character-only guardrail barriers: keeps players/AI from walking through gaps while allowing throws & sightlines
+        characterBarriers.add(Aabb(-1.18f, 3.0f, -1.62f, -1.04f, 4.02f, 3.12f))
+        characterBarriers.add(Aabb(-2.96f, 3.0f, -1.62f, -2.82f, 4.02f, 3.12f))
+        characterBarriers.add(Aabb(-2.96f, 3.0f, 2.98f, -1.04f, 4.02f, 3.12f))
 
         for (i in 0 until 15) {
             val z0 = -0.95f - (i.toFloat() / 15f) * 5.1f
@@ -675,9 +684,21 @@ object HouseLayoutBuilder {
                 containMinZ = -6.30f, containMaxZ = -0.72f
             )
         )
-        addBox(1.04f, 0.002f, -6.036f, 1.18f, 0.98f, -1.024f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = true)
-        addBox(2.90f, 0.002f, -6.036f, 3.04f, 0.98f, -1.024f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = true)
-        addBox(1.04f, 0.002f, -6.18f, 3.04f, 0.98f, -6.04f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = true)
+        // Ground Floor Basement stairwell open balustrade (top handrails + balusters; open gaps let throws & LOS pass)
+        addBox(1.04f, 0.88f, -6.036f, 1.18f, 0.98f, -1.024f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = true)
+        addBox(2.90f, 0.88f, -6.036f, 3.04f, 0.98f, -1.024f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = true)
+        addBox(1.04f, 0.88f, -6.18f, 3.04f, 0.98f, -6.04f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = true)
+        for (bz in listOf(-5.9f, -4.9f, -3.9f, -2.9f, -1.9f, -1.1f)) {
+            mesh.addCylinder(1.11f, 0.002f, bz, 0.045f, 0.88f, 8, TINT_DARK_WOOD.first, TINT_DARK_WOOD.second, TINT_DARK_WOOD.third, TextureAtlasBuilder.TILE_MAHOGANY)
+            colliders.add(Aabb(1.065f, 0.002f, bz - 0.045f, 1.155f, 0.88f, bz + 0.045f))
+            mesh.addCylinder(2.97f, 0.002f, bz, 0.045f, 0.88f, 8, TINT_DARK_WOOD.first, TINT_DARK_WOOD.second, TINT_DARK_WOOD.third, TextureAtlasBuilder.TILE_MAHOGANY)
+            colliders.add(Aabb(2.925f, 0.002f, bz - 0.045f, 3.015f, 0.88f, bz + 0.045f))
+        }
+        mesh.addCylinder(2.04f, 0.002f, -6.11f, 0.045f, 0.88f, 8, TINT_DARK_WOOD.first, TINT_DARK_WOOD.second, TINT_DARK_WOOD.third, TextureAtlasBuilder.TILE_MAHOGANY)
+        colliders.add(Aabb(1.995f, 0.002f, -6.155f, 2.085f, 0.88f, -6.065f))
+        characterBarriers.add(Aabb(1.04f, 0.0f, -6.04f, 1.18f, 1.02f, -1.02f))
+        characterBarriers.add(Aabb(2.90f, 0.0f, -6.04f, 3.04f, 1.02f, -1.02f))
+        characterBarriers.add(Aabb(1.04f, 0.0f, -6.18f, 3.04f, 1.02f, -6.04f))
         addBox(1.06f, -2.998f, -6.02f, 1.198f, -0.225f, -1.024f, TextureAtlasBuilder.TILE_BASEMENT_STONE, TINT_WHITE, collide = true, blocksLos = true)
         addBox(2.882f, -2.998f, -6.02f, 3.02f, -0.225f, -1.024f, TextureAtlasBuilder.TILE_BASEMENT_STONE, TINT_WHITE, collide = true, blocksLos = true)
 
@@ -1631,6 +1652,7 @@ object HouseLayoutBuilder {
         return BuiltHouseWorld(
             staticBatches = mesh.toBatchMap(),
             wallAndPropColliders = colliders,
+            characterBarrierColliders = characterBarriers,
             losBlockingBoxes = losBlockers,
             floorSupports = floors,
             stairRamps = stairs,

@@ -22,6 +22,7 @@ import com.example.game.model.PlayerMode
 import com.example.game.model.ThrownItemEntity
 import com.example.game.model.Vec3
 import com.example.game.model.WorldItem
+import com.example.game.model.physicsSpec
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -199,6 +200,8 @@ class HouseEngine(
     var moveInputY = 0f
 
     private var stepDistanceAcc = 0f
+    private var playerVelX = 0f
+    private var playerVelZ = 0f
     private var noiseSeq = 0L
     private var isEscaped = false
     private var propRng = kotlin.random.Random(System.currentTimeMillis())
@@ -224,6 +227,7 @@ class HouseEngine(
                 waypoints = world.waypoints,
                 doors = world.doors,
                 colliders = world.wallAndPropColliders,
+                characterBarriers = world.characterBarrierColliders,
                 floorSupports = world.floorSupports,
                 stairRamps = world.stairRamps,
                 losBlockingBoxes = world.losBlockingBoxes,
@@ -263,6 +267,8 @@ class HouseEngine(
             knockoutFlashAlpha = 0f
             isEscaped = false
             stepDistanceAcc = 0f
+            playerVelX = 0f
+            playerVelZ = 0f
             beginWakeUpAnimation()
             haseebController.onGameStarted(currentDay, difficulty)
             updateRaycastTarget()
@@ -351,35 +357,51 @@ class HouseEngine(
         synchronized(lock) {
             if (isCollapsing || isBalconyCutscene || isWakingUp || playerMode == PlayerMode.HIDING) return false
             val item = heldItem ?: return false
+            val spec = item.physicsSpec()
             val eye = getEyePosition()
             val dir = getLookDirection()
-            var spawnDist = 0.10f
-            for (candidate in floatArrayOf(0.42f, 0.30f, 0.20f, 0.12f)) {
+            var spawnDist = 0.08f
+            for (candidate in floatArrayOf(0.40f, 0.28f, 0.18f, 0.10f)) {
                 val sx = eye.x + dir.x * candidate
-                val sy = (eye.y + dir.y * candidate - 0.05f).coerceAtLeast(playerPos.y + 0.18f)
+                val sy = (eye.y + dir.y * candidate - 0.05f).coerceAtLeast(playerPos.y + spec.restContactRadius + 0.12f)
                 val sz = eye.z + dir.z * candidate
-                if (!collidesAt(sx, sz, 0.11f, sy - 0.06f, sy + 0.08f)) {
+                if (!collidesAt(
+                        x = sx,
+                        z = sz,
+                        radius = spec.projRadius,
+                        bottomY = sy - spec.projRadius,
+                        topY = sy + spec.projRadius,
+                        includeCharacterBarriers = false
+                    )
+                ) {
                     spawnDist = candidate
                     break
                 }
             }
             val spawn = Vec3(
                 eye.x + dir.x * spawnDist,
-                (eye.y + dir.y * spawnDist - 0.05f).coerceAtLeast(playerPos.y + 0.18f),
+                (eye.y + dir.y * spawnDist - 0.05f).coerceAtLeast(playerPos.y + spec.restContactRadius + 0.12f),
                 eye.z + dir.z * spawnDist
             )
+            // Compact natural throw arc + inherited player movement momentum
+            val throwSpeed = 4.65f
             val velocity = Vec3(
-                dir.x * 5.2f,
-                (dir.y * 5.2f + 0.95f).coerceIn(-5.5f, 6.2f),
-                dir.z * 5.2f
+                dir.x * throwSpeed + playerVelX * 0.42f,
+                (dir.y * 4.35f + 1.15f).coerceIn(-5.5f, 6.0f),
+                dir.z * throwSpeed + playerVelZ * 0.42f
             )
+            val initYaw = Math.toDegrees(atan2(velocity.x.toDouble(), velocity.z.toDouble())).toFloat()
             thrownItems.add(
                 ThrownItemEntity(
                     id = "thrown_${item.name}_${System.nanoTime()}",
                     type = item,
                     pos = spawn,
                     vel = velocity,
-                    chargesRemaining = heldItemCharges.takeIf { it > 0 } ?: item.maxCharges
+                    chargesRemaining = heldItemCharges.takeIf { it > 0 } ?: item.maxCharges,
+                    yawDeg = ((initYaw % 360f) + 360f) % 360f,
+                    pitchDeg = 0f,
+                    rollDeg = 0f,
+                    sideSign = if (propRng.nextBoolean()) 1f else -1f
                 )
             )
             heldItem = null
@@ -675,9 +697,17 @@ class HouseEngine(
         }
     }
 
-    private fun knockOverProp(prop: NoisePropEntity) {
+    private fun knockOverProp(prop: NoisePropEntity, impulseX: Float = 0f, impulseZ: Float = 0f) {
         if (prop.isKnockedOver) return
         prop.isKnockedOver = true
+        val dx = if (impulseX != 0f || impulseZ != 0f) impulseX else (prop.pos.x - playerPos.x)
+        val dz = if (impulseX != 0f || impulseZ != 0f) impulseZ else (prop.pos.z - playerPos.z)
+        val len = sqrt(dx * dx + dz * dz).coerceAtLeast(0.001f)
+        val nx = dx / len
+        val nz = dz / len
+        prop.velX = nx * 1.65f
+        prop.velZ = nz * 1.65f
+        prop.knockYawDeg = Math.toDegrees(atan2(nx.toDouble(), nz.toDouble())).toFloat()
         audioEngine.playNoiseClatter(label = prop.label)
         emitNoise(prop.pos, radius = 14.0f, intensity = 0.98f, label = prop.label)
     }
@@ -808,6 +838,8 @@ class HouseEngine(
 
             if (playerMode != PlayerMode.HIDING && !isWakingUp) {
                 if (trappedTimer > 0f) {
+                    playerVelX = 0f
+                    playerVelZ = 0f
                     trappedTimer = (trappedTimer - dt).coerceAtLeast(0f)
                     if (trappedTimer <= 0f) {
                         audioEngine.playUnlock()
@@ -837,10 +869,11 @@ class HouseEngine(
                         val oldZ = playerPos.z
                         moveWithCollision(dx, dz)
 
-                        val moved = sqrt(
-                            (playerPos.x - oldX) * (playerPos.x - oldX) +
-                                (playerPos.z - oldZ) * (playerPos.z - oldZ)
-                        )
+                        val actualDx = playerPos.x - oldX
+                        val actualDz = playerPos.z - oldZ
+                        playerVelX = actualDx / dt
+                        playerVelZ = actualDz / dt
+                        val moved = sqrt(actualDx * actualDx + actualDz * actualDz)
                         if (moved > 0.001f) {
                             walkBobPhase += moved * (if (isChasedByHaseeb) 4.6f else 3.8f)
                             stepDistanceAcc += moved
@@ -858,9 +891,15 @@ class HouseEngine(
                                 }
                             }
                         }
+                    } else {
+                        playerVelX = 0f
+                        playerVelZ = 0f
                     }
                 }
                 checkPropBumps(dt)
+            } else {
+                playerVelX = 0f
+                playerVelZ = 0f
             }
 
             stepThrownItems(dt)
@@ -1068,13 +1107,29 @@ class HouseEngine(
         playerPos = Vec3(nextX, nextY, nextZ)
     }
 
-    private fun collidesAt(x: Float, z: Float, radius: Float, bottomY: Float, topY: Float): Boolean {
+    private fun collidesAt(
+        x: Float,
+        z: Float,
+        radius: Float,
+        bottomY: Float,
+        topY: Float,
+        includeCharacterBarriers: Boolean = true
+    ): Boolean {
         for (box in world.wallAndPropColliders) {
             if (!box.overlapsY(bottomY, topY)) continue
             val closestX = x.coerceIn(box.minX, box.maxX)
             val closestZ = z.coerceIn(box.minZ, box.maxZ)
             val distSq = (x - closestX) * (x - closestX) + (z - closestZ) * (z - closestZ)
             if (distSq < radius * radius) return true
+        }
+        if (includeCharacterBarriers) {
+            for (box in world.characterBarrierColliders) {
+                if (!box.overlapsY(bottomY, topY)) continue
+                val closestX = x.coerceIn(box.minX, box.maxX)
+                val closestZ = z.coerceIn(box.minZ, box.maxZ)
+                val distSq = (x - closestX) * (x - closestX) + (z - closestZ) * (z - closestZ)
+                if (distSq < radius * radius) return true
+            }
         }
         for (door in world.doors) {
             if (DoorGeometryHelper.collidesCircle(door, x, z, radius, bottomY, topY, door.currentYawDeg)) {
@@ -1174,9 +1229,9 @@ class HouseEngine(
         for (box in world.wallAndPropColliders) {
             val h = box.maxY - box.minY
             if (h in 0.16f..1.38f &&
-                x in (box.minX - 0.06f)..(box.maxX + 0.06f) &&
-                z in (box.minZ - 0.06f)..(box.maxZ + 0.06f) &&
-                box.maxY <= curY + 0.14f &&
+                x in (box.minX - 0.02f)..(box.maxX + 0.02f) &&
+                z in (box.minZ - 0.02f)..(box.maxZ + 0.02f) &&
+                box.maxY <= curY + 0.12f &&
                 box.maxY > bestY
             ) {
                 bestY = box.maxY
@@ -1192,104 +1247,334 @@ class HouseEngine(
         return if (bestY < -9f) 0f else bestY
     }
 
+    /**
+     * Exact circle-vs-AABB & swinging-door depenetration for thrown/rolling items.
+     * Excludes characterBarriers so items pass cleanly through open stair & balcony railings.
+     * Returns [resolvedX, resolvedZ, resolvedVx, resolvedVz, hitFlag].
+     */
+    private fun resolveProjectileCollisions(
+        pxIn: Float,
+        py: Float,
+        pzIn: Float,
+        vxIn: Float,
+        vzIn: Float,
+        radius: Float,
+        restContactRadius: Float,
+        bounceWall: Float
+    ): FloatArray {
+        var px = pxIn
+        var pz = pzIn
+        var vx = vxIn
+        var vz = vzIn
+        var hitAny = 0f
+
+        val bottomY = py - restContactRadius + 0.025f
+        val topY = py + maxOf(radius, 0.10f)
+
+        for (box in world.wallAndPropColliders) {
+            if (topY <= box.minY + 0.01f || bottomY >= box.maxY - 0.025f) continue
+            val closestX = px.coerceIn(box.minX, box.maxX)
+            val closestZ = pz.coerceIn(box.minZ, box.maxZ)
+            val dx = px - closestX
+            val dz = pz - closestZ
+            val distSq = dx * dx + dz * dz
+            if (distSq < radius * radius) {
+                hitAny = 1f
+                var nx = 0f
+                var nz = 0f
+                if (distSq > 1e-6f) {
+                    val dist = sqrt(distSq)
+                    nx = dx / dist
+                    nz = dz / dist
+                    px = closestX + nx * (radius + 0.003f)
+                    pz = closestZ + nz * (radius + 0.003f)
+                } else {
+                    val dMinX = abs(px - box.minX)
+                    val dMaxX = abs(box.maxX - px)
+                    val dMinZ = abs(pz - box.minZ)
+                    val dMaxZ = abs(box.maxZ - pz)
+                    when {
+                        dMinX <= dMaxX && dMinX <= dMinZ && dMinX <= dMaxZ -> {
+                            nx = -1f
+                            px = box.minX - radius - 0.003f
+                        }
+                        dMaxX <= dMinZ && dMaxX <= dMaxZ -> {
+                            nx = 1f
+                            px = box.maxX + radius + 0.003f
+                        }
+                        dMinZ <= dMaxZ -> {
+                            nz = -1f
+                            pz = box.minZ - radius - 0.003f
+                        }
+                        else -> {
+                            nz = 1f
+                            pz = box.maxZ + radius + 0.003f
+                        }
+                    }
+                }
+                val vn = vx * nx + vz * nz
+                if (vn < 0f) {
+                    vx -= (1f + bounceWall) * vn * nx
+                    vz -= (1f + bounceWall) * vn * nz
+                    vx *= 0.88f
+                    vz *= 0.88f
+                }
+            }
+        }
+
+        for (door in world.doors) {
+            if (topY <= door.hingePos.y + 0.04f || bottomY >= door.hingePos.y + door.height - 0.04f) continue
+            val (p0, p1) = DoorGeometryHelper.leafEndpoints(door, door.currentYawDeg)
+            val segX = p1.x - p0.x
+            val segZ = p1.z - p0.z
+            val segLenSq = segX * segX + segZ * segZ
+            val t = if (segLenSq > 1e-6f) {
+                (((px - p0.x) * segX + (pz - p0.z) * segZ) / segLenSq).coerceIn(0f, 1f)
+            } else 0f
+            val closestX = p0.x + segX * t
+            val closestZ = p0.z + segZ * t
+            val dx = px - closestX
+            val dz = pz - closestZ
+            val combinedRadius = radius + maxOf(0.045f, door.thickness * 0.5f)
+            val distSq = dx * dx + dz * dz
+            if (distSq < combinedRadius * combinedRadius) {
+                hitAny = 1f
+                val dist = sqrt(distSq).coerceAtLeast(1e-4f)
+                val nx = if (distSq > 1e-6f) dx / dist else 0f
+                val nz = if (distSq > 1e-6f) dz / dist else 1f
+                px = closestX + nx * (combinedRadius + 0.003f)
+                pz = closestZ + nz * (combinedRadius + 0.003f)
+                val vn = vx * nx + vz * nz
+                if (vn < 0f) {
+                    vx -= (1f + bounceWall) * vn * nx
+                    vz -= (1f + bounceWall) * vn * nz
+                    vx *= 0.88f
+                    vz *= 0.88f
+                }
+            }
+        }
+
+        return floatArrayOf(px, pz, vx, vz, hitAny)
+    }
+
     private fun stepThrownItems(dt: Float) {
         if (thrownItems.isEmpty()) return
+        val radToDeg = (180.0 / PI).toFloat()
         val iter = thrownItems.iterator()
         while (iter.hasNext()) {
             val item = iter.next()
+            val spec = item.type.physicsSpec()
             item.ageSec += dt
-            item.spinDeg = (item.spinDeg + dt * 340f) % 360f
 
             var settled = false
-            val subDt = dt * 0.5f
-            for (sub in 0 until 2) {
+            val subSteps = 3
+            val subDt = dt / subSteps
+            for (sub in 0 until subSteps) {
                 var vx = item.vel.x
-                var vy = item.vel.y - 14.5f * subDt
+                var vy = item.vel.y
                 var vz = item.vel.z
+                var nextX = item.pos.x
+                var nextY = item.pos.y
+                var nextZ = item.pos.z
 
-                var nextX = item.pos.x + vx * subDt
-                var nextY = item.pos.y + vy * subDt
-                var nextZ = item.pos.z + vz * subDt
+                if (!item.isGroundedRolling) {
+                    vy -= 13.8f * subDt
+                    nextX += vx * subDt
+                    nextY += vy * subDt
+                    nextZ += vz * subDt
 
-                // Deflect cleanly off ceilings (1st floor ceiling at ~2.86m, 2nd floor ceiling at ~5.86m)
-                val ceilLimit = when {
-                    item.pos.y < -0.15f -> -0.22f
-                    item.pos.y < 2.86f -> 2.80f
-                    else -> 5.80f
-                }
-                if (vy > 0f && nextY > ceilLimit) {
-                    nextY = ceilLimit
-                    vy = -vy * 0.35f
+                    // Deflect cleanly off ceilings (Basement ~-0.22m, 1F ~2.80m, 2F ~5.80m)
+                    val ceilLimit = when {
+                        item.pos.y < -0.15f -> -0.22f
+                        item.pos.y < 2.86f -> 2.80f
+                        else -> 5.80f
+                    }
+                    if (vy > 0f && nextY > ceilLimit) {
+                        nextY = ceilLimit
+                        vy = -vy * 0.35f
+                    }
+                } else {
+                    nextX += vx * subDt
+                    nextZ += vz * subDt
                 }
 
-                // Bounce off walls/props/closed doors cleanly
-                val hitX = collidesAt(nextX, item.pos.z, 0.11f, item.pos.y - 0.06f, item.pos.y + 0.10f)
-                if (hitX) {
-                    nextX = item.pos.x
-                    vx = -vx * 0.36f
-                }
-                val hitZ = collidesAt(nextX, nextZ, 0.11f, item.pos.y - 0.06f, item.pos.y + 0.10f)
-                if (hitZ) {
-                    nextZ = item.pos.z
-                    vz = -vz * 0.36f
-                }
-                if ((hitX || hitZ) && !item.bounced) {
+                // Resolve wall, prop, baluster post, & door impacts without embedding
+                val col = resolveProjectileCollisions(
+                    pxIn = nextX,
+                    py = nextY,
+                    pzIn = nextZ,
+                    vxIn = vx,
+                    vzIn = vz,
+                    radius = spec.projRadius,
+                    restContactRadius = spec.restContactRadius,
+                    bounceWall = (spec.bounciness * 1.15f).coerceIn(0.24f, 0.48f)
+                )
+                nextX = col[0]
+                nextZ = col[1]
+                vx = col[2]
+                vz = col[3]
+                val hitWall = col[4] > 0.5f
+
+                if (hitWall && !item.bounced) {
                     item.bounced = true
                     audioEngine.playDropItem(item.type, lightImpact = true)
-                    emitNoise(Vec3(nextX, item.pos.y, nextZ), radius = 8.0f, intensity = 0.68f, label = "Ricochet")
+                    emitNoise(Vec3(nextX, nextY, nextZ), radius = 7.5f, intensity = 0.65f, label = "Ricochet")
                 }
 
-                // Knock over upright NoiseProps hit mid-flight
+                // Knock over upright NoiseProps hit mid-flight or while rolling
                 for (prop in world.noiseProps) {
                     if (!prop.isKnockedOver &&
-                        abs(nextY - (prop.pos.y + prop.height * 0.5f)) < 0.52f &&
-                        Vec3(nextX, prop.pos.y, nextZ).horizontalDistTo(prop.pos) < 0.48f
+                        abs(nextY - (prop.pos.y + prop.height * 0.5f)) < 0.54f &&
+                        Vec3(nextX, prop.pos.y, nextZ).horizontalDistTo(prop.pos) < 0.44f
                     ) {
-                        knockOverProp(prop)
+                        knockOverProp(prop, vx, vz)
                     }
                 }
 
                 val supportY = solveProjectileSupportY(nextX, nextZ, item.pos.y)
-                val hitGround = (nextY <= supportY + 0.06f && vy <= 0f) || item.ageSec > 3.2f
-                if (hitGround) {
-                    val timedOut = item.ageSec > 3.2f
-                    if (!timedOut && !item.bounced && !item.type.isDecorProp && abs(vy) > 3.8f && item.ageSec < 2.4f) {
-                        item.bounced = true
-                        nextY = supportY + 0.07f
-                        vx *= 0.44f
-                        vy = (-vy * 0.24f).coerceAtMost(2.4f)
-                        vz *= 0.44f
-                        item.pos = Vec3(nextX, nextY, nextZ)
-                        item.vel = Vec3(vx, vy, vz)
-                        audioEngine.playDropItem(item.type, lightImpact = false)
-                        emitNoise(item.pos, radius = 9.0f, intensity = 0.72f, label = "Thrown ${item.type.displayName}")
-                        continue
+                val floorCenterY = supportY + spec.restContactRadius
+                val timedOut = item.ageSec > 2.25f
+
+                if (!item.isGroundedRolling) {
+                    item.spinDeg = (item.spinDeg + subDt * 340f) % 360f
+                    item.pitchDeg = (item.pitchDeg + subDt * 420f * item.sideSign) % 360f
+                    item.rollDeg = (item.rollDeg + subDt * 240f) % 360f
+                    val horizSq = vx * vx + vz * vz
+                    if (horizSq > 0.02f) {
+                        item.yawDeg = (Math.toDegrees(atan2(vx.toDouble(), vz.toDouble())).toFloat() + 360f) % 360f
                     }
 
-                    val (restYOffset, restPitch, restRoll) = computeLandedRestPose(item.type)
-                    val flightYaw = Math.toDegrees(atan2(vx.toDouble(), vz.toDouble())).toFloat()
-                    val restYaw = ((flightYaw + (propRng.nextFloat() - 0.5f) * 84f) % 360f + 360f) % 360f
-                    val landPos = Vec3(nextX, supportY + restYOffset, nextZ)
-                    val breaks = item.type.isDecorProp &&
-                        item.type.breakChanceOnThrow > 0f &&
-                        propRng.nextFloat() < item.type.breakChanceOnThrow
-                    if (breaks) {
-                        audioEngine.playCeramicShatter()
-                        emitNoise(landPos, radius = 16.5f, intensity = 1.0f, label = "Shattered ${item.type.displayName}")
-                    } else {
-                        world.items.add(
-                            WorldItem(
-                                id = item.id,
-                                type = item.type,
-                                position = landPos,
-                                isCollected = false,
-                                containerId = null,
-                                chargesRemaining = item.chargesRemaining,
-                                restYawDeg = restYaw,
-                                restPitchDeg = restPitch,
-                                restRollDeg = restRoll
+                    if ((nextY <= floorCenterY && vy <= 0f) || timedOut) {
+                        // Evaluate 1-in-10 decor break chance once on primary ground impact
+                        if (!item.hasCheckedBreak) {
+                            item.hasCheckedBreak = true
+                            val breaks = item.type.isDecorProp &&
+                                item.type.breakChanceOnThrow > 0f &&
+                                propRng.nextFloat() < item.type.breakChanceOnThrow
+                            if (breaks) {
+                                val shatterPos = Vec3(nextX, floorCenterY, nextZ)
+                                audioEngine.playCeramicShatter()
+                                emitNoise(shatterPos, radius = 16.5f, intensity = 1.0f, label = "Shattered ${item.type.displayName}")
+                                settled = true
+                                break
+                            }
+                        }
+
+                        if (!item.bounced) {
+                            item.bounced = true
+                            audioEngine.playDropItem(item.type, lightImpact = false)
+                            emitNoise(
+                                Vec3(nextX, floorCenterY, nextZ),
+                                radius = if (item.type.isDecorProp) 14.5f else 13.0f,
+                                intensity = if (item.type.isDecorProp) 0.96f else 0.92f,
+                                label = "Thrown ${item.type.displayName}"
                             )
+                        }
+
+                        val bounceVy = (-vy * spec.bounciness).coerceAtMost(2.5f)
+                        if (!timedOut && bounceVy > 0.80f && item.bounceCount < 3) {
+                            item.bounceCount++
+                            nextY = floorCenterY + 0.005f
+                            vy = bounceVy
+                            val horizKeep = 0.58f + spec.rolliness * 0.24f
+                            vx *= horizKeep
+                            vz *= horizKeep
+                            if (item.bounceCount == 1 && !item.type.isDecorProp) {
+                                audioEngine.playDropItem(item.type, lightImpact = true)
+                            }
+                        } else {
+                            // Transition to smooth grounded rolling / sliding
+                            item.isGroundedRolling = true
+                            nextY = floorCenterY
+                            vy = 0f
+                            val horizRetention = 0.62f + spec.rolliness * 0.28f
+                            vx *= horizRetention
+                            vz *= horizRetention
+                            item.pitchDeg = if (spec.staysFlat) 0f else spec.tippedPitchDeg * item.sideSign
+                            item.rollDeg = if (spec.staysFlat) 0f else spec.tippedRollDeg * item.sideSign
+                        }
+                    }
+                } else {
+                    // Grounded rolling/sliding phase
+                    if (!timedOut && item.pos.y > floorCenterY + 0.065f) {
+                        // Rolled off a table, step, or ledge -> drop into airborne fall
+                        item.isGroundedRolling = false
+                        vy = -0.15f
+                    } else {
+                        nextY = floorCenterY
+                        vy = 0f
+                        val horizSpeedBefore = sqrt(vx * vx + vz * vz)
+                        if (horizSpeedBefore > 0.001f) {
+                            val stepDist = horizSpeedBefore * subDt
+                            val travelYaw = (Math.toDegrees(atan2(vx.toDouble(), vz.toDouble())).toFloat() + 360f) % 360f
+                            // Align cylinder axis perpendicular to motion when rolling freely
+                            item.yawDeg = if (!spec.staysFlat && spec.rolliness > 0.35f && spec.tippedPitchDeg != 0f) {
+                                (travelYaw + 90f) % 360f
+                            } else {
+                                travelYaw
+                            }
+                            if (!spec.staysFlat) {
+                                val rEff = spec.restContactRadius.coerceAtLeast(0.03f)
+                                item.barrelSpinDeg = (item.barrelSpinDeg + (stepDist / rEff) * radToDeg * spec.rolliness) % 360f
+                            }
+                        }
+                        // Shape-dependent surface friction: vases/kettles/cans roll smoothly, tools skid briefly
+                        val dampRate = 3.85f * (1f - spec.rolliness * 0.70f)
+                        val scale = (1f - dampRate * subDt).coerceIn(0f, 1f)
+                        vx *= scale
+                        vz *= scale
+                    }
+                }
+
+                val horizSpeedAfter = sqrt(vx * vx + vz * vz)
+                if ((item.isGroundedRolling && horizSpeedAfter < 0.12f) || timedOut) {
+                    val finalCol = resolveProjectileCollisions(
+                        pxIn = nextX,
+                        py = nextY,
+                        pzIn = nextZ,
+                        vxIn = 0f,
+                        vzIn = 0f,
+                        radius = spec.projRadius,
+                        restContactRadius = spec.restContactRadius,
+                        bounceWall = 0.25f
+                    )
+                    val finalX = finalCol[0]
+                    val finalZ = finalCol[1]
+                    val finalSupportY = solveProjectileSupportY(finalX, finalZ, nextY)
+                    val landPos = Vec3(finalX, finalSupportY + spec.restContactRadius, finalZ)
+
+                    if (!item.hasCheckedBreak) {
+                        item.hasCheckedBreak = true
+                        val breaks = item.type.isDecorProp &&
+                            item.type.breakChanceOnThrow > 0f &&
+                            propRng.nextFloat() < item.type.breakChanceOnThrow
+                        if (breaks) {
+                            audioEngine.playCeramicShatter()
+                            emitNoise(landPos, radius = 16.5f, intensity = 1.0f, label = "Shattered ${item.type.displayName}")
+                            settled = true
+                            break
+                        }
+                    }
+
+                    val restPitch = if (spec.staysFlat) 0f else spec.tippedPitchDeg * item.sideSign
+                    val restRoll = if (spec.staysFlat) 0f else spec.tippedRollDeg * item.sideSign
+                    val yawJitter = (propRng.nextFloat() - 0.5f) * 32f
+                    val restYaw = ((item.yawDeg + yawJitter) % 360f + 360f) % 360f
+
+                    world.items.add(
+                        WorldItem(
+                            id = item.id,
+                            type = item.type,
+                            position = landPos,
+                            isCollected = false,
+                            containerId = null,
+                            chargesRemaining = item.chargesRemaining,
+                            restYawDeg = restYaw,
+                            restPitchDeg = restPitch,
+                            restRollDeg = restRoll
                         )
+                    )
+                    if (!item.bounced) {
                         if (item.type.isDecorProp) {
                             audioEngine.playNoiseClatter(itemType = item.type)
                             emitNoise(landPos, radius = 14.5f, intensity = 0.96f, label = "Thrown ${item.type.displayName}")
@@ -1308,29 +1593,6 @@ class HouseEngine(
             if (settled) {
                 iter.remove()
             }
-        }
-    }
-
-    private fun computeLandedRestPose(type: ItemType): Triple<Float, Float, Float> {
-        val sideSign = if (propRng.nextBoolean()) 1f else -1f
-        return when (type) {
-            ItemType.TABLE_LAMP -> Triple(0.105f, 80f * sideSign, 0f)
-            ItemType.CERAMIC_VASE -> Triple(0.115f, 86f * sideSign, 0f)
-            ItemType.METAL_KETTLE -> Triple(0.095f, 84f * sideSign, 0f)
-            ItemType.BRASS_CANDLESTICK -> Triple(0.065f, 84f * sideSign, 0f)
-            ItemType.VINTAGE_RADIO -> Triple(0.072f, 88f * sideSign, 0f)
-            ItemType.ALARM_CLOCK -> Triple(0.032f, 86f * sideSign, 0f)
-            ItemType.PORCELAIN_MUG -> Triple(0.056f, 90f * sideSign, 0f)
-            ItemType.PEPPER_SPRAY -> Triple(0.046f, 88f * sideSign, 0f)
-            ItemType.FUSE -> Triple(0.056f, 90f * sideSign, 0f)
-            ItemType.SHOCK_TASER -> Triple(0.036f, 0f, 90f * sideSign)
-            ItemType.CROWBAR -> Triple(0.024f, 0f, 90f * sideSign)
-            ItemType.WRENCH,
-            ItemType.CUTTING_PLIERS,
-            ItemType.PADLOCK_KEY,
-            ItemType.SAFE_KEY,
-            ItemType.GATE_KEY -> Triple(0.024f, 90f * sideSign, 0f)
-            ItemType.HARDCOVER_BOOK -> Triple(0.005f, 0f, 0f)
         }
     }
 
@@ -1370,7 +1632,17 @@ class HouseEngine(
     private fun animateEntities(dt: Float) {
         for (door in world.doors) {
             val targetYaw = if (door.isOpen) door.openYawDeg else door.closedYawDeg
-            door.currentYawDeg += (targetYaw - door.currentYawDeg) * (dt * 8f).coerceAtMost(1f)
+            val prevClosedDelta = abs(door.currentYawDeg - door.closedYawDeg)
+            val swingRate = if (door.isOpen) 8f else 9f
+            door.currentYawDeg += (targetYaw - door.currentYawDeg) * (dt * swingRate).coerceAtMost(1f)
+            if (!door.isOpen && abs(door.currentYawDeg - door.closedYawDeg) <= 1.5f) {
+                door.currentYawDeg = door.closedYawDeg
+                if (prevClosedDelta > 1.5f) {
+                    val dist = playerPos.horizontalDistTo(door.hingePos) +
+                        abs(playerPos.y - door.hingePos.y) * 1.4f
+                    audioEngine.playDoorCloseImpact(distance = dist)
+                }
+            }
             if (playerMode != PlayerMode.HIDING &&
                 !isCollapsing &&
                 abs(door.currentYawDeg - targetYaw) > 0.6f &&
@@ -1407,7 +1679,26 @@ class HouseEngine(
         }
         for (prop in world.noiseProps) {
             if (prop.isKnockedOver && prop.tiltAngle < 82f) {
-                prop.tiltAngle = (prop.tiltAngle + dt * 360f).coerceAtMost(82f)
+                prop.tiltAngle = (prop.tiltAngle + dt * 340f).coerceAtMost(82f)
+            }
+            if (prop.isKnockedOver && (abs(prop.velX) > 0.03f || abs(prop.velZ) > 0.03f)) {
+                val candX = prop.pos.x + prop.velX * dt
+                val candZ = prop.pos.z + prop.velZ * dt
+                val col = resolveProjectileCollisions(
+                    pxIn = candX,
+                    py = prop.pos.y + 0.14f,
+                    pzIn = candZ,
+                    vxIn = prop.velX,
+                    vzIn = prop.velZ,
+                    radius = prop.radius * 0.75f,
+                    restContactRadius = 0.12f,
+                    bounceWall = 0.28f
+                )
+                val newSupportY = solveProjectileSupportY(col[0], col[1], prop.pos.y + 0.08f)
+                prop.pos = Vec3(col[0], newSupportY, col[1])
+                val damp = (1f - 3.4f * dt).coerceIn(0f, 1f)
+                prop.velX = col[2] * damp
+                prop.velZ = col[3] * damp
             }
         }
         if (world.well.isCranked && world.well.crankProgress < 1f) {
@@ -1760,6 +2051,7 @@ class HouseEngine(
                 waypoints = world.waypoints,
                 doors = world.doors,
                 colliders = world.wallAndPropColliders,
+                characterBarriers = world.characterBarrierColliders,
                 floorSupports = world.floorSupports,
                 stairRamps = world.stairRamps,
                 losBlockingBoxes = world.losBlockingBoxes,

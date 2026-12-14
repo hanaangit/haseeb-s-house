@@ -231,6 +231,82 @@ enum class ItemType(
     )
 }
 
+data class ItemPhysicsSpec(
+    val centerLocalY: Float,
+    val projRadius: Float,
+    val restContactRadius: Float,
+    val bounciness: Float,
+    val rolliness: Float,
+    val tippedPitchDeg: Float,
+    val tippedRollDeg: Float,
+    val staysFlat: Boolean = false
+)
+
+fun ItemType.physicsSpec(): ItemPhysicsSpec = when (this) {
+    ItemType.PADLOCK_KEY,
+    ItemType.SAFE_KEY,
+    ItemType.GATE_KEY -> ItemPhysicsSpec(
+        centerLocalY = 0.144f, projRadius = 0.070f, restContactRadius = 0.020f,
+        bounciness = 0.24f, rolliness = 0.15f, tippedPitchDeg = 90f, tippedRollDeg = 0f
+    )
+    ItemType.CROWBAR -> ItemPhysicsSpec(
+        centerLocalY = 0.224f, projRadius = 0.085f, restContactRadius = 0.024f,
+        bounciness = 0.22f, rolliness = 0.18f, tippedPitchDeg = 0f, tippedRollDeg = 90f
+    )
+    ItemType.WRENCH -> ItemPhysicsSpec(
+        centerLocalY = 0.188f, projRadius = 0.080f, restContactRadius = 0.022f,
+        bounciness = 0.24f, rolliness = 0.16f, tippedPitchDeg = 90f, tippedRollDeg = 0f
+    )
+    ItemType.FUSE -> ItemPhysicsSpec(
+        centerLocalY = 0.122f, projRadius = 0.068f, restContactRadius = 0.056f,
+        bounciness = 0.32f, rolliness = 0.72f, tippedPitchDeg = 90f, tippedRollDeg = 0f
+    )
+    ItemType.CUTTING_PLIERS -> ItemPhysicsSpec(
+        centerLocalY = 0.152f, projRadius = 0.072f, restContactRadius = 0.020f,
+        bounciness = 0.22f, rolliness = 0.15f, tippedPitchDeg = 90f, tippedRollDeg = 0f
+    )
+    ItemType.PEPPER_SPRAY -> ItemPhysicsSpec(
+        centerLocalY = 0.125f, projRadius = 0.065f, restContactRadius = 0.046f,
+        bounciness = 0.34f, rolliness = 0.78f, tippedPitchDeg = 90f, tippedRollDeg = 0f
+    )
+    ItemType.SHOCK_TASER -> ItemPhysicsSpec(
+        centerLocalY = 0.092f, projRadius = 0.075f, restContactRadius = 0.036f,
+        bounciness = 0.25f, rolliness = 0.22f, tippedPitchDeg = 0f, tippedRollDeg = 90f
+    )
+    ItemType.TABLE_LAMP -> ItemPhysicsSpec(
+        centerLocalY = 0.185f, projRadius = 0.115f, restContactRadius = 0.112f,
+        bounciness = 0.26f, rolliness = 0.48f, tippedPitchDeg = 84f, tippedRollDeg = 0f
+    )
+    ItemType.CERAMIC_VASE -> ItemPhysicsSpec(
+        centerLocalY = 0.161f, projRadius = 0.115f, restContactRadius = 0.112f,
+        bounciness = 0.30f, rolliness = 0.78f, tippedPitchDeg = 86f, tippedRollDeg = 0f
+    )
+    ItemType.METAL_KETTLE -> ItemPhysicsSpec(
+        centerLocalY = 0.112f, projRadius = 0.105f, restContactRadius = 0.096f,
+        bounciness = 0.30f, rolliness = 0.62f, tippedPitchDeg = 84f, tippedRollDeg = 0f
+    )
+    ItemType.VINTAGE_RADIO -> ItemPhysicsSpec(
+        centerLocalY = 0.092f, projRadius = 0.095f, restContactRadius = 0.070f,
+        bounciness = 0.22f, rolliness = 0.20f, tippedPitchDeg = 88f, tippedRollDeg = 0f
+    )
+    ItemType.HARDCOVER_BOOK -> ItemPhysicsSpec(
+        centerLocalY = 0.022f, projRadius = 0.080f, restContactRadius = 0.004f,
+        bounciness = 0.18f, rolliness = 0.24f, tippedPitchDeg = 0f, tippedRollDeg = 0f, staysFlat = true
+    )
+    ItemType.BRASS_CANDLESTICK -> ItemPhysicsSpec(
+        centerLocalY = 0.152f, projRadius = 0.075f, restContactRadius = 0.056f,
+        bounciness = 0.28f, rolliness = 0.56f, tippedPitchDeg = 84f, tippedRollDeg = 0f
+    )
+    ItemType.ALARM_CLOCK -> ItemPhysicsSpec(
+        centerLocalY = 0.094f, projRadius = 0.075f, restContactRadius = 0.036f,
+        bounciness = 0.28f, rolliness = 0.34f, tippedPitchDeg = 86f, tippedRollDeg = 0f
+    )
+    ItemType.PORCELAIN_MUG -> ItemPhysicsSpec(
+        centerLocalY = 0.058f, projRadius = 0.068f, restContactRadius = 0.056f,
+        bounciness = 0.26f, rolliness = 0.72f, tippedPitchDeg = 90f, tippedRollDeg = 0f
+    )
+}
+
 data class WorldItem(
     val id: String,
     val type: ItemType,
@@ -252,7 +328,15 @@ data class ThrownItemEntity(
     var spinDeg: Float = 0f,
     var chargesRemaining: Int = type.maxCharges,
     var ageSec: Float = 0f,
-    var bounced: Boolean = false
+    var bounced: Boolean = false,
+    var yawDeg: Float = 0f,
+    var pitchDeg: Float = 0f,
+    var rollDeg: Float = 0f,
+    var barrelSpinDeg: Float = 0f,
+    var sideSign: Float = 1f,
+    var bounceCount: Int = 0,
+    var isGroundedRolling: Boolean = false,
+    var hasCheckedBreak: Boolean = false
 )
 
 enum class DoorLockType {
@@ -393,12 +477,15 @@ data class HideSpotEntity(
 data class NoisePropEntity(
     val id: String,
     val label: String,
-    val pos: Vec3,
+    var pos: Vec3,
     val radius: Float = 0.24f,
     val height: Float = 0.46f,
     var isKnockedOver: Boolean = false,
     var tiltAngle: Float = 0f,
-    val color: Triple<Float, Float, Float>
+    val color: Triple<Float, Float, Float>,
+    var velX: Float = 0f,
+    var velZ: Float = 0f,
+    var knockYawDeg: Float = 0f
 )
 
 enum class BearTrapTarget {
