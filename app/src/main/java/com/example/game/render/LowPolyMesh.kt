@@ -327,6 +327,131 @@ class LowPolyMeshBuilder(
             }
         }
     }
+
+    fun addOrientedBox(
+        cx: Float, cy: Float, cz: Float,
+        hx: Float, hy: Float, hz: Float,
+        yawDeg: Float = 0f,
+        pitchDeg: Float = 0f,
+        rollDeg: Float = 0f,
+        r: Float, g: Float, b: Float,
+        tileIndex: Int = TextureAtlasBuilder.TILE_WHITE_SOLID
+    ) {
+        val uv = tileUvRect(tileIndex)
+        val cyaw = cos(Math.toRadians(yawDeg.toDouble())).toFloat()
+        val syaw = sin(Math.toRadians(yawDeg.toDouble())).toFloat()
+        val cp = cos(Math.toRadians(pitchDeg.toDouble())).toFloat()
+        val sp = sin(Math.toRadians(pitchDeg.toDouble())).toFloat()
+        val cr = cos(Math.toRadians(rollDeg.toDouble())).toFloat()
+        val sr = sin(Math.toRadians(rollDeg.toDouble())).toFloat()
+
+        fun xform(lx: Float, ly: Float, lz: Float): Triple<Float, Float, Float> {
+            // Roll (Z) -> Pitch (X) -> Yaw (Y)
+            val rx = lx * cr - ly * sr
+            val ry = lx * sr + ly * cr
+            val py = ry * cp - lz * sp
+            val pz = ry * sp + lz * cp
+            val wx = rx * cyaw + pz * syaw
+            val wz = -rx * syaw + pz * cyaw
+            return Triple(cx + wx, cy + py, cz + wz)
+        }
+
+        fun xformN(nx: Float, ny: Float, nz: Float): Triple<Float, Float, Float> {
+            val rx = nx * cr - ny * sr
+            val ry = nx * sr + ny * cr
+            val py = ry * cp - nz * sp
+            val pz = ry * sp + nz * cp
+            val wx = rx * cyaw + pz * syaw
+            val wz = -rx * syaw + pz * cyaw
+            return Triple(wx, py, wz)
+        }
+
+        fun emitFace(
+            p0: Triple<Float, Float, Float>,
+            p1: Triple<Float, Float, Float>,
+            p2: Triple<Float, Float, Float>,
+            p3: Triple<Float, Float, Float>,
+            n: Triple<Float, Float, Float>,
+            shade: Float
+        ) {
+            val crf = (r * shade).coerceIn(0f, 1f)
+            val cgf = (g * shade).coerceIn(0f, 1f)
+            val cbf = (b * shade).coerceIn(0f, 1f)
+            addQuad(
+                p0.first, p0.second, p0.third, uv[0], uv[3],
+                p1.first, p1.second, p1.third, uv[2], uv[3],
+                p2.first, p2.second, p2.third, uv[2], uv[1],
+                p3.first, p3.second, p3.third, uv[0], uv[1],
+                n.first, n.second, n.third, crf, cgf, cbf
+            )
+        }
+
+        val c000 = xform(-hx, -hy, -hz)
+        val c100 = xform(hx, -hy, -hz)
+        val c110 = xform(hx, hy, -hz)
+        val c010 = xform(-hx, hy, -hz)
+        val c001 = xform(-hx, -hy, hz)
+        val c101 = xform(hx, -hy, hz)
+        val c111 = xform(hx, hy, hz)
+        val c011 = xform(-hx, hy, hz)
+
+        emitFace(c011, c111, c110, c010, xformN(0f, 1f, 0f), 1.05f)   // +Y
+        emitFace(c000, c100, c101, c001, xformN(0f, -1f, 0f), 0.80f)  // -Y
+        emitFace(c001, c101, c111, c011, xformN(0f, 0f, 1f), 1.0f)    // +Z
+        emitFace(c100, c000, c010, c110, xformN(0f, 0f, -1f), 0.96f)  // -Z
+        emitFace(c101, c100, c110, c111, xformN(1f, 0f, 0f), 0.92f)   // +X
+        emitFace(c000, c001, c011, c010, xformN(-1f, 0f, 0f), 0.92f)  // -X
+    }
+
+    fun addPyramidTooth(
+        bx: Float, by: Float, bz: Float,
+        halfW: Float, halfD: Float,
+        tipX: Float, tipY: Float, tipZ: Float,
+        r: Float, g: Float, b: Float,
+        tileIndex: Int = TextureAtlasBuilder.TILE_METAL
+    ) {
+        val uv = tileUvRect(tileIndex)
+        val uMid = (uv[0] + uv[2]) * 0.5f
+        val vTop = uv[1]
+        val vBot = uv[3]
+
+        val p0 = Triple(bx - halfW, by, bz + halfD)
+        val p1 = Triple(bx + halfW, by, bz + halfD)
+        val p2 = Triple(bx + halfW, by, bz - halfD)
+        val p3 = Triple(bx - halfW, by, bz - halfD)
+
+        fun triNorm(a: Triple<Float, Float, Float>, c: Triple<Float, Float, Float>): Triple<Float, Float, Float> {
+            val ux = c.first - a.first
+            val uy = c.second - a.second
+            val uz = c.third - a.third
+            val vx = tipX - a.first
+            val vy = tipY - a.second
+            val vz = tipZ - a.third
+            val nx = uy * vz - uz * vy
+            val ny = uz * vx - ux * vz
+            val nz = ux * vy - uy * vx
+            val len = sqrt(nx * nx + ny * ny + nz * nz).coerceAtLeast(1e-4f)
+            return Triple(nx / len, ny / len, nz / len)
+        }
+
+        fun emitSide(a: Triple<Float, Float, Float>, c: Triple<Float, Float, Float>, shade: Float) {
+            val n = triNorm(a, c)
+            addTri(
+                a.first, a.second, a.third, uv[0], vBot,
+                c.first, c.second, c.third, uv[2], vBot,
+                tipX, tipY, tipZ, uMid, vTop,
+                n.first, n.second, n.third,
+                (r * shade).coerceIn(0f, 1f),
+                (g * shade).coerceIn(0f, 1f),
+                (b * shade).coerceIn(0f, 1f)
+            )
+        }
+
+        emitSide(p0, p1, 1.0f)
+        emitSide(p1, p2, 0.92f)
+        emitSide(p2, p3, 0.88f)
+        emitSide(p3, p0, 0.94f)
+    }
 }
 
 /**

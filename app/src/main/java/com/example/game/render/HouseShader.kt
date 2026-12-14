@@ -95,12 +95,18 @@ class HouseShader {
 
             vec3 calcPointLight(vec3 lightPos, vec3 lightColor, float radius, vec3 n, vec3 pos, vec3 viewDir) {
                 vec3 toLight = lightPos - pos;
-                float d = length(toLight);
-                if (d > radius) return vec3(0.0);
-                vec3 l = toLight / max(d, 0.001);
+                float distSq = dot(toLight, toLight);
+                float radSq = radius * radius;
+                if (distSq >= radSq) return vec3(0.0);
+                float invD = inversesqrt(max(distSq, 0.0001));
+                float d = distSq * invD;
+                vec3 l = toLight * invD;
                 float diff = max(dot(n, l), 0.16);
                 vec3 h = normalize(l + viewDir);
-                float spec = pow(max(dot(n, h), 0.0), 18.0) * 0.22;
+                float nh = max(dot(n, h), 0.0);
+                float nh2 = nh * nh;
+                float nh4 = nh2 * nh2;
+                float spec = (nh4 * nh4 * nh2) * 0.22;
                 float att = 1.0 - (d / radius);
                 att = att * att;
                 return lightColor * (diff + spec) * att;
@@ -112,8 +118,10 @@ class HouseShader {
                 vec3 baseColor = texSample * vColor * uTint;
 
                 vec3 toFrag = vWorldPos - uCameraPos;
-                float camDist = length(toFrag);
-                vec3 viewDir = normalize(-toFrag);
+                float camDistSq = dot(toFrag, toFrag);
+                float invCamDist = inversesqrt(max(camDistSq, 0.0001));
+                float camDist = camDistSq * invCamDist;
+                vec3 viewDir = -toFrag * invCamDist;
 
                 // Animated flickering for candle/fireplace/bulb horror ambiance
                 float fireFlicker = 0.88 + 0.12 * sin(uTime * 11.3) * cos(uTime * 6.7);

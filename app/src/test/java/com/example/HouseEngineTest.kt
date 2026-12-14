@@ -1235,6 +1235,14 @@ class HouseEngineTest {
     }
 
     @Test
+    fun grannyBatMeshHasValidStrideAndGeometry() {
+        val batVerts = com.example.game.render.HaseebCharacterMesh.buildGrannyBat()
+        assertTrue(batVerts.isNotEmpty())
+        assertEquals(0, batVerts.size % 11)
+        assertTrue(batVerts.size / 11 > 100)
+    }
+
+    @Test
     fun thrownLampTipsOverAndBalancedSpeedsSaveRestPose() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val audio = GameAudioEngine(context)

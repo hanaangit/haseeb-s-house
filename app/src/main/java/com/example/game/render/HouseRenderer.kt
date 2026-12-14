@@ -90,6 +90,7 @@ class HouseRenderer(
     private var haseebLeftShinVbo = 0 to 0
     private var haseebRightThighVbo = 0 to 0
     private var haseebRightShinVbo = 0 to 0
+    private var haseebBatVbo = 0 to 0
 
     // Pre-allocated scratch matrices to eliminate per-frame GC churn
     private val projMatrix = FloatArray(16)
@@ -100,9 +101,22 @@ class HouseRenderer(
     private val jointMatrix = FloatArray(16)
     private val mvpMatrix = FloatArray(16)
 
+    // Pre-indexed world container maps for O(1) zero-alloc item visibility checks
+    private val drawerById = HashMap<String, com.example.game.model.DrawerEntity>(32)
+    private val doorById = HashMap<String, DoorEntity>(32)
+    private val cabinetById = HashMap<String, DoorEntity>(32)
+
     private var lastTimeNs = System.nanoTime()
+    private var smoothedDt = 0f
     private var animTimeSec = 0f
     private var builtWorldRef: Any? = null
+    private var renderCamInit = false
+    private var renderYawDeg = 0f
+    private var renderPitchDeg = 0f
+
+    private var lastTintR = -1f
+    private var lastTintG = -1f
+    private var lastTintB = -1f
 
     private val allocatedVboIds = ArrayList<Int>(64)
     private val allocatedTextureIds = ArrayList<Int>(32)
@@ -134,6 +148,8 @@ class HouseRenderer(
         uploadItemMeshes()
         uploadHaseebMeshes()
         lastTimeNs = System.nanoTime()
+        smoothedDt = 0f
+        renderCamInit = false
     }
 
     private fun releaseGlResources() {
@@ -149,6 +165,9 @@ class HouseRenderer(
             GLES20.glDeleteProgram(shader.programId)
         }
         staticBatchVbos.clear()
+        drawerById.clear()
+        doorById.clear()
+        cabinetById.clear()
         doorPanelBoxVboId = 0
         mahoganyBoxVboId = 0
         solidBoxVboId = 0
@@ -158,6 +177,7 @@ class HouseRenderer(
         materialTextures = emptyMap()
         itemVbos.clear()
         builtWorldRef = null
+        renderCamInit = false
     }
 
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
@@ -166,10 +186,21 @@ class HouseRenderer(
         Matrix.perspectiveM(projMatrix, 0, 68f, aspect, 0.10f, 48f)
     }
 
+    private fun setTint(r: Float, g: Float, b: Float) {
+        if (r != lastTintR || g != lastTintG || b != lastTintB) {
+            lastTintR = r
+            lastTintG = g
+            lastTintB = b
+            GLES20.glUniform3f(shader.uTintLoc, r, g, b)
+        }
+    }
+
     override fun onDrawFrame(gl: GL10?) {
         val now = System.nanoTime()
-        val dt = ((now - lastTimeNs) / 1_000_000_000.0f).coerceIn(0.001f, 0.05f)
+        val rawDt = ((now - lastTimeNs) / 1_000_000_000.0f).coerceIn(0.001f, 0.05f)
         lastTimeNs = now
+        smoothedDt = if (smoothedDt <= 0f) rawDt else (smoothedDt * 0.55f + rawDt * 0.45f)
+        val dt = smoothedDt.coerceIn(0.001f, 0.05f)
         animTimeSec = (animTimeSec + dt) % 3600f
 
         onTickFrame(dt)
@@ -179,7 +210,9 @@ class HouseRenderer(
         }
 
         val eye: Vec3
-        val lookDir: Vec3
+        val targetYawDeg: Float
+        val targetPitchDeg: Float
+        val instantCam: Boolean
         val isDarkMode: Boolean
         val flashOn: Boolean
         val heldItem: ItemType?
@@ -193,7 +226,9 @@ class HouseRenderer(
 
         synchronized(engine.lock) {
             eye = engine.getEyePosition()
-            lookDir = engine.getLookDirection()
+            targetYawDeg = engine.yawDeg
+            targetPitchDeg = engine.pitchDeg
+            instantCam = engine.isWakingUp || engine.isCollapsing || engine.isBalconyCutscene
             isDarkMode = engine.darkMode
             flashOn = isDarkMode && engine.isFlashlightOn && engine.playerMode != PlayerMode.HIDING && !engine.isBalconyCutscene
             heldItem = engine.heldItem
@@ -204,6 +239,28 @@ class HouseRenderer(
             hideViewmodel = engine.playerMode == PlayerMode.HIDING || engine.isCollapsing || engine.isBalconyCutscene || engine.isWakingUp
         }
 
+        // Smooth camera orientation interpolation eliminates touch-sampling quantization jitter
+        var yawDiff = targetYawDeg - renderYawDeg
+        while (yawDiff > 180f) yawDiff -= 360f
+        while (yawDiff < -180f) yawDiff += 360f
+        val pitchDiff = targetPitchDeg - renderPitchDeg
+        if (!renderCamInit || instantCam || abs(yawDiff) > 28f || abs(pitchDiff) > 22f) {
+            renderYawDeg = targetYawDeg
+            renderPitchDeg = targetPitchDeg
+            renderCamInit = true
+        } else {
+            val camAlpha = (dt * 38f).coerceAtMost(1f)
+            renderYawDeg = ((renderYawDeg + yawDiff * camAlpha) % 360f + 360f) % 360f
+            renderPitchDeg += pitchDiff * camAlpha
+        }
+
+        val yawRad = Math.toRadians(renderYawDeg.toDouble())
+        val pitchRad = Math.toRadians(renderPitchDeg.toDouble())
+        val cosP = cos(pitchRad)
+        val lookX = (-sin(yawRad) * cosP).toFloat()
+        val lookY = sin(pitchRad).toFloat()
+        val lookZ = (-cos(yawRad) * cosP).toFloat()
+
         if (isDarkMode) {
             GLES20.glClearColor(0.022f, 0.026f, 0.044f, 1.0f)
         } else {
@@ -213,6 +270,11 @@ class HouseRenderer(
         GLES20.glUseProgram(shader.programId)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glUniform1i(shader.uTextureLoc, 0)
+        GLES20.glEnableVertexAttribArray(shader.aPosLoc)
+        GLES20.glEnableVertexAttribArray(shader.aNormalLoc)
+        GLES20.glEnableVertexAttribArray(shader.aUvLoc)
+        GLES20.glEnableVertexAttribArray(shader.aColorLoc)
+        lastTintR = -1f
 
         // Apply camera roll during wake-up / collapse / balcony throw animations
         val rollRad = Math.toRadians(rollDeg.toDouble())
@@ -221,20 +283,20 @@ class HouseRenderer(
         Matrix.setLookAtM(
             viewMatrix, 0,
             eye.x, eye.y, eye.z,
-            eye.x + lookDir.x, eye.y + lookDir.y, eye.z + lookDir.z,
+            eye.x + lookX, eye.y + lookY, eye.z + lookZ,
             upX, upY, 0f
         )
         Matrix.multiplyMM(vpMatrix, 0, projMatrix, 0, viewMatrix, 0)
 
         GLES20.glUniform3f(shader.uCameraPosLoc, eye.x, eye.y, eye.z)
-        GLES20.glUniform3f(shader.uFlashDirLoc, lookDir.x, lookDir.y, lookDir.z)
+        GLES20.glUniform3f(shader.uFlashDirLoc, lookX, lookY, lookZ)
         GLES20.glUniform1f(shader.uFlashOnLoc, if (flashOn) 1f else 0f)
         GLES20.glUniform1f(shader.uDarkModeLoc, if (isDarkMode) 1f else 0f)
         GLES20.glUniform1f(shader.uTimeLoc, animTimeSec)
 
         // 1. Render Multi-Material Static Manor Architecture, Furnishings, Rugs & Framed Paintings
         Matrix.setIdentityM(modelMatrix, 0)
-        GLES20.glUniform3f(shader.uTintLoc, 1f, 1f, 1f)
+        setTint(1f, 1f, 1f)
         var boundTexId = -1
         for (i in 0 until staticBatchVbos.size) {
             val batch = staticBatchVbos[i]
@@ -253,8 +315,9 @@ class HouseRenderer(
         val walnutTex = materialTextures[TextureAtlasBuilder.TILE_MAHOGANY] ?: houseAtlasTextureId
 
         synchronized(engine.lock) {
-            // 2. Doors (Carved 6-Panel Wood & Riveted Iron Gate/Safe Doors) + Brass Knobs
-            for (door in doorsCopy) {
+            // 2. Doors (Pass A: panels, Pass B: batched brass knobs)
+            for (i in 0 until doorsCopy.size) {
+                val door = doorsCopy[i]
                 Matrix.setIdentityM(modelMatrix, 0)
                 Matrix.translateM(modelMatrix, 0, door.hingePos.x, door.hingePos.y, door.hingePos.z)
                 Matrix.rotateM(modelMatrix, 0, door.currentYawDeg, 0f, 1f, 0f)
@@ -265,67 +328,77 @@ class HouseRenderer(
                     GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, doorTex)
                     boundTexId = doorTex
                 }
-                System.arraycopy(modelMatrix, 0, subMatrix, 0, 16)
                 val revealX = if (door.lockType == DoorLockType.SAFE_DOOR) 0.006f else 0.022f
                 val revealBottom = if (door.lockType == DoorLockType.SAFE_DOOR) 0.004f else 0.008f
                 val revealTop = if (door.lockType == DoorLockType.SAFE_DOOR) 0.008f else 0.022f
-                Matrix.translateM(subMatrix, 0, revealX, revealBottom, -door.thickness * 0.5f)
+                Matrix.translateM(modelMatrix, 0, revealX, revealBottom, -door.thickness * 0.5f)
                 Matrix.scaleM(
-                    subMatrix, 0,
+                    modelMatrix, 0,
                     (door.width - revealX * 2f).coerceAtLeast(0.1f),
                     (door.height - revealBottom - revealTop).coerceAtLeast(0.1f),
                     door.thickness
                 )
                 if (isIronDoor) {
-                    GLES20.glUniform3f(shader.uTintLoc, 0.96f, 0.97f, 1.0f)
+                    setTint(0.96f, 0.97f, 1.0f)
                 } else {
-                    GLES20.glUniform3f(shader.uTintLoc, door.woodColor.first, door.woodColor.second, door.woodColor.third)
+                    setTint(door.woodColor.first, door.woodColor.second, door.woodColor.third)
                 }
-                drawVbo(doorPanelBoxVboId, unitBoxVertexCount, subMatrix)
+                drawVbo(doorPanelBoxVboId, unitBoxVertexCount, modelMatrix)
+            }
 
-                if (houseAtlasTextureId != boundTexId) {
-                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, houseAtlasTextureId)
-                    boundTexId = houseAtlasTextureId
-                }
-                // Front brass sphere-like knob
+            if (houseAtlasTextureId != boundTexId) {
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, houseAtlasTextureId)
+                boundTexId = houseAtlasTextureId
+            }
+            setTint(0.92f, 0.76f, 0.28f)
+            for (i in 0 until doorsCopy.size) {
+                val door = doorsCopy[i]
+                Matrix.setIdentityM(modelMatrix, 0)
+                Matrix.translateM(modelMatrix, 0, door.hingePos.x, door.hingePos.y, door.hingePos.z)
+                Matrix.rotateM(modelMatrix, 0, door.currentYawDeg, 0f, 1f, 0f)
+
                 System.arraycopy(modelMatrix, 0, subMatrix, 0, 16)
                 Matrix.translateM(subMatrix, 0, door.width * 0.86f, door.height * 0.46f, door.thickness * 0.5f)
                 Matrix.rotateM(subMatrix, 0, 90f, 1f, 0f, 0f)
-                GLES20.glUniform3f(shader.uTintLoc, 0.92f, 0.76f, 0.28f)
                 drawVbo(unitKnobVbo.first, unitKnobVbo.second, subMatrix)
 
-                // Back brass knob
                 System.arraycopy(modelMatrix, 0, subMatrix, 0, 16)
                 Matrix.translateM(subMatrix, 0, door.width * 0.86f, door.height * 0.46f, -door.thickness * 0.5f)
                 Matrix.rotateM(subMatrix, 0, -90f, 1f, 0f, 0f)
                 drawVbo(unitKnobVbo.first, unitKnobVbo.second, subMatrix)
             }
 
-            // 3. Openable Hinged Cabinets (Carved Wood Panels + Brass Knobs)
-            for (cab in cabinetsCopy) {
+            // 3. Openable Hinged Cabinets (Pass A: wood panels, Pass B: batched brass knobs)
+            if (doorWoodTex != boundTexId) {
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, doorWoodTex)
+                boundTexId = doorWoodTex
+            }
+            for (i in 0 until cabinetsCopy.size) {
+                val cab = cabinetsCopy[i]
+                Matrix.setIdentityM(modelMatrix, 0)
+                Matrix.translateM(modelMatrix, 0, cab.hingePos.x, cab.hingePos.y, cab.hingePos.z)
+                Matrix.rotateM(modelMatrix, 0, cab.currentYawDeg, 0f, 1f, 0f)
+                Matrix.translateM(modelMatrix, 0, 0f, 0f, -cab.thickness * 0.5f)
+                Matrix.scaleM(modelMatrix, 0, cab.width, cab.height, cab.thickness)
+                setTint(cab.woodColor.first, cab.woodColor.second, cab.woodColor.third)
+                drawVbo(doorPanelBoxVboId, unitBoxVertexCount, modelMatrix)
+            }
+
+            if (houseAtlasTextureId != boundTexId) {
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, houseAtlasTextureId)
+                boundTexId = houseAtlasTextureId
+            }
+            setTint(0.92f, 0.76f, 0.28f)
+            for (i in 0 until cabinetsCopy.size) {
+                val cab = cabinetsCopy[i]
                 Matrix.setIdentityM(modelMatrix, 0)
                 Matrix.translateM(modelMatrix, 0, cab.hingePos.x, cab.hingePos.y, cab.hingePos.z)
                 Matrix.rotateM(modelMatrix, 0, cab.currentYawDeg, 0f, 1f, 0f)
 
-                if (doorWoodTex != boundTexId) {
-                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, doorWoodTex)
-                    boundTexId = doorWoodTex
-                }
-                System.arraycopy(modelMatrix, 0, subMatrix, 0, 16)
-                Matrix.translateM(subMatrix, 0, 0f, 0f, -cab.thickness * 0.5f)
-                Matrix.scaleM(subMatrix, 0, cab.width, cab.height, cab.thickness)
-                GLES20.glUniform3f(shader.uTintLoc, cab.woodColor.first, cab.woodColor.second, cab.woodColor.third)
-                drawVbo(doorPanelBoxVboId, unitBoxVertexCount, subMatrix)
-
-                if (houseAtlasTextureId != boundTexId) {
-                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, houseAtlasTextureId)
-                    boundTexId = houseAtlasTextureId
-                }
                 System.arraycopy(modelMatrix, 0, subMatrix, 0, 16)
                 Matrix.translateM(subMatrix, 0, cab.width * 0.84f, cab.height * 0.52f, cab.thickness * 0.5f)
                 Matrix.rotateM(subMatrix, 0, 90f, 1f, 0f, 0f)
                 Matrix.scaleM(subMatrix, 0, 0.76f, 0.76f, 0.76f)
-                GLES20.glUniform3f(shader.uTintLoc, 0.92f, 0.76f, 0.28f)
                 drawVbo(unitKnobVbo.first, unitKnobVbo.second, subMatrix)
 
                 System.arraycopy(modelMatrix, 0, subMatrix, 0, 16)
@@ -335,8 +408,10 @@ class HouseRenderer(
                 drawVbo(unitKnobVbo.first, unitKnobVbo.second, subMatrix)
             }
 
-            // 4. Sculpted Deep 5-Part Carpenter Drawers + Dark Interior Bed + Proud Front Fascia + Brass Knobs
-            for (drawer in engine.world.drawers) {
+            // 4. Sculpted Deep 5-Part Carpenter Drawers (Pass A: wooden boxes, Pass B: brass plates, Pass C: brass knobs)
+            val drawersList = engine.world.drawers
+            for (i in 0 until drawersList.size) {
+                val drawer = drawersList[i]
                 val offset = drawer.slideDir * drawer.currentSlide
                 val cx = drawer.basePos.x + offset.x
                 val cy = drawer.basePos.y + offset.y
@@ -360,15 +435,14 @@ class HouseRenderer(
 
                 // Bottom plank
                 drawCenteredBox(cx, cy - h * 0.5f + botT * 0.5f, cz, w - 0.008f, botT, d - 0.008f, cr * 0.88f, cg * 0.86f, cb * 0.84f)
-                // Dark recessed interior floor bed (tucked slightly into bottom plank to prevent coplanar z-fighting)
+                // Dark recessed interior floor bed
                 drawCenteredBox(cx, cy - h * 0.5f + botT + 0.002f, cz, w - wallT * 2.15f, 0.010f, d - wallT * 2.15f, cr * 0.42f, cg * 0.36f, cb * 0.32f)
-                // Perimeter side walls (West, East, North, South — trimmed cleanly at corners & bottom seam)
+                // Perimeter side walls
                 drawCenteredBox(cx - w * 0.5f + wallT * 0.5f, sideCenterY, cz, wallT, sideH + 0.004f, d, cr * 0.94f, cg * 0.92f, cb * 0.90f)
                 drawCenteredBox(cx + w * 0.5f - wallT * 0.5f, sideCenterY, cz, wallT, sideH + 0.004f, d, cr * 0.94f, cg * 0.92f, cb * 0.90f)
                 drawCenteredBox(cx, sideCenterY, cz - d * 0.5f + wallT * 0.5f, w - wallT * 2.04f, sideH + 0.004f, wallT, cr, cg, cb)
                 drawCenteredBox(cx, sideCenterY, cz + d * 0.5f - wallT * 0.5f, w - wallT * 2.04f, sideH + 0.004f, wallT, cr, cg, cb)
 
-                // Proud beveled faceplate + recessed non-overlapping dark groove molding along slideDir
                 val frontThick = 0.032f
                 val trimR = cr * 0.58f
                 val trimG = cg * 0.52f
@@ -408,29 +482,43 @@ class HouseRenderer(
                         drawCenteredBox(cx - w * 0.40f, cy, fz - 0.015f, 0.014f, vertTrimH, 0.006f, trimR, trimG, trimB)
                     }
                 }
+            }
 
-                // Brass escutcheon plate + turned brass pull knob
-                if (metalTex != boundTexId) {
-                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, metalTex)
-                    boundTexId = metalTex
-                }
+            if (metalTex != boundTexId) {
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, metalTex)
+                boundTexId = metalTex
+            }
+            for (i in 0 until drawersList.size) {
+                val drawer = drawersList[i]
+                val offset = drawer.slideDir * drawer.currentSlide
+                val cx = drawer.basePos.x + offset.x
+                val cy = drawer.basePos.y + offset.y
+                val cz = drawer.basePos.z + offset.z
                 when {
                     abs(drawer.slideDir.x) > 0.5f ->
-                        drawCenteredBox(cx + drawer.slideDir.x * (w * 0.5f + 0.015f), cy, cz, 0.006f, 0.044f, 0.14f, 0.78f, 0.62f, 0.24f)
+                        drawCenteredBox(cx + drawer.slideDir.x * (drawer.width * 0.5f + 0.015f), cy, cz, 0.006f, 0.044f, 0.14f, 0.78f, 0.62f, 0.24f)
                     else ->
-                        drawCenteredBox(cx, cy, cz + drawer.slideDir.z * (d * 0.5f + 0.015f), 0.14f, 0.044f, 0.006f, 0.78f, 0.62f, 0.24f)
+                        drawCenteredBox(cx, cy, cz + drawer.slideDir.z * (drawer.depth * 0.5f + 0.015f), 0.14f, 0.044f, 0.006f, 0.78f, 0.62f, 0.24f)
                 }
+            }
 
-                if (houseAtlasTextureId != boundTexId) {
-                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, houseAtlasTextureId)
-                    boundTexId = houseAtlasTextureId
-                }
+            if (houseAtlasTextureId != boundTexId) {
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, houseAtlasTextureId)
+                boundTexId = houseAtlasTextureId
+            }
+            setTint(0.94f, 0.78f, 0.30f)
+            for (i in 0 until drawersList.size) {
+                val drawer = drawersList[i]
+                val offset = drawer.slideDir * drawer.currentSlide
+                val cx = drawer.basePos.x + offset.x
+                val cy = drawer.basePos.y + offset.y
+                val cz = drawer.basePos.z + offset.z
                 Matrix.setIdentityM(modelMatrix, 0)
                 Matrix.translateM(
                     modelMatrix, 0,
-                    cx + drawer.slideDir.x * (w * 0.5f + 0.016f),
+                    cx + drawer.slideDir.x * (drawer.width * 0.5f + 0.016f),
                     cy,
-                    cz + drawer.slideDir.z * (d * 0.5f + 0.016f)
+                    cz + drawer.slideDir.z * (drawer.depth * 0.5f + 0.016f)
                 )
                 when {
                     drawer.slideDir.x > 0.5f -> Matrix.rotateM(modelMatrix, 0, -90f, 0f, 0f, 1f)
@@ -439,7 +527,6 @@ class HouseRenderer(
                     drawer.slideDir.z < -0.5f -> Matrix.rotateM(modelMatrix, 0, -90f, 1f, 0f, 0f)
                 }
                 Matrix.scaleM(modelMatrix, 0, 0.72f, 0.72f, 0.72f)
-                GLES20.glUniform3f(shader.uTintLoc, 0.94f, 0.78f, 0.30f)
                 drawVbo(unitKnobVbo.first, unitKnobVbo.second, modelMatrix)
             }
 
@@ -578,13 +665,23 @@ class HouseRenderer(
                 drawVbo(wellBucketVbo.first, wellBucketVbo.second, modelMatrix)
             }
 
-            // Armed / Snapped Bear Traps
-            for (trap in engine.world.bearTraps) {
-                Matrix.setIdentityM(modelMatrix, 0)
-                Matrix.translateM(modelMatrix, 0, trap.pos.x, trap.pos.y + 0.015f, trap.pos.z)
-                GLES20.glUniform3f(shader.uTintLoc, 0.72f, 0.75f, 0.80f)
-                val (tVbo, tCount) = if (trap.isTriggered) bearTrapClosedVbo else bearTrapOpenVbo
-                drawVbo(tVbo, tCount, modelMatrix)
+            // Armed / Snapped Detailed Bear Traps (using 512x512 brushed weathered metal texture)
+            if (engine.world.bearTraps.isNotEmpty()) {
+                if (metalTex != boundTexId) {
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, metalTex)
+                    boundTexId = metalTex
+                }
+                setTint(0.96f, 0.96f, 0.98f)
+                for (trap in engine.world.bearTraps) {
+                    Matrix.setIdentityM(modelMatrix, 0)
+                    Matrix.translateM(modelMatrix, 0, trap.pos.x, trap.pos.y + 0.004f, trap.pos.z)
+                    val (tVbo, tCount) = if (trap.isTriggered) bearTrapClosedVbo else bearTrapOpenVbo
+                    drawVbo(tVbo, tCount, modelMatrix)
+                }
+                if (houseAtlasTextureId != boundTexId) {
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, houseAtlasTextureId)
+                    boundTexId = houseAtlasTextureId
+                }
             }
 
             // Sculpted Rounded Noise Props (Ceramic Vase, Steel Kettle, Vintage Radio)
@@ -602,7 +699,7 @@ class HouseRenderer(
                     Matrix.rotateM(modelMatrix, 0, prop.tiltAngle, 1f, 0f, 0.22f)
                     Matrix.translateM(modelMatrix, 0, 0f, -tiltFrac * 0.15f, 0f)
                 }
-                GLES20.glUniform3f(shader.uTintLoc, prop.color.first, prop.color.second, prop.color.third)
+                setTint(prop.color.first, prop.color.second, prop.color.third)
                 val (pVbo, pCount) = when {
                     prop.label.contains("Vase", ignoreCase = true) -> vaseVbo
                     prop.label.contains("Kettle", ignoreCase = true) -> kettleVbo
@@ -611,22 +708,21 @@ class HouseRenderer(
                 drawVbo(pVbo, pCount, modelMatrix)
             }
 
-            // Collectible Items (hidden cleanly until parent container is opened)
-            for (item in engine.world.items) {
+            // Collectible Items (hidden cleanly until parent container is opened, O(1) lookup)
+            setTint(1f, 1f, 1f)
+            val itemsList = engine.world.items
+            for (i in 0 until itemsList.size) {
+                val item = itemsList[i]
                 if (item.isCollected) continue
                 val cid = item.containerId
                 if (cid != null) {
                     if (cid == "well_bucket" && !engine.world.well.isCranked) continue
-                    val drawerSlide = engine.world.drawers.find { it.id == cid }?.currentSlide
-                    if (drawerSlide != null && drawerSlide < 0.04f) continue
-                    val doorDelta = engine.world.doors.find { it.id == cid }?.let {
-                        abs(it.currentYawDeg - it.closedYawDeg)
-                    }
-                    if (doorDelta != null && doorDelta < 6f) continue
-                    val cabDelta = engine.world.cabinets.find { it.id == cid }?.let {
-                        abs(it.currentYawDeg - it.closedYawDeg)
-                    }
-                    if (cabDelta != null && cabDelta < 6f) continue
+                    val drawer = drawerById[cid]
+                    if (drawer != null && drawer.currentSlide < 0.04f) continue
+                    val door = doorById[cid]
+                    if (door != null && abs(door.currentYawDeg - door.closedYawDeg) < 6f) continue
+                    val cab = cabinetById[cid]
+                    if (cab != null && abs(cab.currentYawDeg - cab.closedYawDeg) < 6f) continue
                 }
                 val (vbo, vCount) = itemVbos[item.type] ?: continue
                 val spec = item.type.physicsSpec()
@@ -639,7 +735,6 @@ class HouseRenderer(
                 if (isTipped) {
                     Matrix.translateM(modelMatrix, 0, 0f, -spec.centerLocalY, 0f)
                 }
-                GLES20.glUniform3f(shader.uTintLoc, 1f, 1f, 1f)
                 drawVbo(vbo, vCount, modelMatrix)
             }
 
@@ -693,6 +788,7 @@ class HouseRenderer(
         if (firstFrameReported.compareAndSet(false, true)) {
             mainHandler.post { onFirstFrameRendered() }
         }
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
     }
 
     private fun drawCenteredBox(
@@ -709,7 +805,7 @@ class HouseRenderer(
         Matrix.setIdentityM(modelMatrix, 0)
         Matrix.translateM(modelMatrix, 0, cx, cy, cz)
         Matrix.scaleM(modelMatrix, 0, sx, sy, sz)
-        GLES20.glUniform3f(shader.uTintLoc, r, g, b)
+        setTint(r, g, b)
         drawVbo(centeredBoxVboId, centeredBoxVertexCount, modelMatrix)
     }
 
@@ -832,8 +928,8 @@ class HouseRenderer(
             }
             else -> {
                 val pushPitch = push * -68f
-                Matrix.rotateM(subMatrix, 0, (-armSwing) * (1f - push) + pushPitch, 1f, 0f, 0f)
-                rElbow = -16f - maxOf(0f, armSwing) * 0.45f - push * 8f
+                Matrix.rotateM(subMatrix, 0, (-armSwing * 0.45f - 14f) * (1f - push) + pushPitch, 1f, 0f, 0f)
+                rElbow = -28f - maxOf(0f, armSwing) * 0.35f - push * 8f
             }
         }
         drawVbo(haseebRightUpperArmVbo.first, haseebRightUpperArmVbo.second, subMatrix)
@@ -841,6 +937,22 @@ class HouseRenderer(
         Matrix.translateM(jointMatrix, 0, 0f, -0.29f, 0f)
         Matrix.rotateM(jointMatrix, 0, rElbow, 1f, 0f, 0f)
         drawVbo(haseebRightForearmVbo.first, haseebRightForearmVbo.second, jointMatrix)
+
+        // Granny-style Weathered Baseball Bat gripped in Haseeb's right hand
+        Matrix.translateM(jointMatrix, 0, 0f, -0.33f, 0.018f)
+        Matrix.rotateM(jointMatrix, 0, 78f, 1f, 0f, 0f)
+        Matrix.rotateM(jointMatrix, 0, 8f, 0f, 0f, 1f)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, houseAtlasTextureId)
+        setTint(1.0f, 0.98f, 0.96f)
+        drawVbo(haseebBatVbo.first, haseebBatVbo.second, jointMatrix)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, haseebTextureId)
+        lastTintR = -1f
+        if (snap.aiState == HaseebAiState.STUNNED) {
+            val pulse = 0.85f + 0.15f * sin(animTimeSec * 16f)
+            setTint(0.82f * pulse, 1.05f * pulse, 1.18f)
+        } else {
+            setTint(1.02f, 0.99f, 0.98f)
+        }
 
         // Articulated Left Leg (Thigh + Knee Joint + Shin/Foot)
         System.arraycopy(modelMatrix, 0, subMatrix, 0, 16)
@@ -871,26 +983,24 @@ class HouseRenderer(
 
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, vboId)
         val stride = 11 * 4
-
-        GLES20.glEnableVertexAttribArray(shader.aPosLoc)
         GLES20.glVertexAttribPointer(shader.aPosLoc, 3, GLES20.GL_FLOAT, false, stride, 0)
-
-        GLES20.glEnableVertexAttribArray(shader.aNormalLoc)
         GLES20.glVertexAttribPointer(shader.aNormalLoc, 3, GLES20.GL_FLOAT, false, stride, 3 * 4)
-
-        GLES20.glEnableVertexAttribArray(shader.aUvLoc)
         GLES20.glVertexAttribPointer(shader.aUvLoc, 2, GLES20.GL_FLOAT, false, stride, 6 * 4)
-
-        GLES20.glEnableVertexAttribArray(shader.aColorLoc)
         GLES20.glVertexAttribPointer(shader.aColorLoc, 3, GLES20.GL_FLOAT, false, stride, 8 * 4)
 
         GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, vertexCount)
-        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
     }
 
     private fun uploadStaticHouseMesh() {
         val currentWorld = engine.world
         builtWorldRef = currentWorld
+
+        drawerById.clear()
+        for (d in currentWorld.drawers) drawerById[d.id] = d
+        doorById.clear()
+        for (d in currentWorld.doors) doorById[d.id] = d
+        cabinetById.clear()
+        for (c in currentWorld.cabinets) cabinetById[c.id] = c
 
         if (staticBatchVbos.isNotEmpty()) {
             val oldIds = IntArray(staticBatchVbos.size) { staticBatchVbos[it].vboId }
@@ -1054,20 +1164,139 @@ class HouseRenderer(
         }
         radioVbo = createVbo(radio.toFloatArray()) to radio.vertexCount
 
-        // Bear Trap Open
-        val trapOpen = LowPolyMeshBuilder().apply {
-            addCylinder(0f, 0f, 0f, 0.28f, 0.024f, 12, 0.34f, 0.36f, 0.40f, TextureAtlasBuilder.TILE_METAL)
-            addCylinder(0f, 0.024f, 0f, 0.10f, 0.015f, 10, 0.65f, 0.22f, 0.20f, TextureAtlasBuilder.TILE_METAL)
-            addBox(-0.28f, 0.02f, -0.26f, 0.28f, 0.06f, -0.20f, 0.62f, 0.65f, 0.70f, TextureAtlasBuilder.TILE_METAL)
-            addBox(-0.28f, 0.02f, 0.20f, 0.28f, 0.06f, 0.26f, 0.62f, 0.65f, 0.70f, TextureAtlasBuilder.TILE_METAL)
+        // Detailed Bear Traps (Forged iron frame, hinge lugs, dual leaf springs, chain, pan & serrated blood-tipped teeth)
+        fun buildDetailedBearTrap(snapped: Boolean): LowPolyMeshBuilder = LowPolyMeshBuilder(fullTextureUvMode = true).apply {
+            // Forged iron octagonal outer frame ring
+            val frameSegs = 10
+            val ringR = 0.255f
+            for (i in 0 until frameSegs) {
+                val a0 = (2.0 * Math.PI * i / frameSegs).toFloat()
+                val a1 = (2.0 * Math.PI * (i + 1) / frameSegs).toFloat()
+                val midA = (a0 + a1) * 0.5f
+                val cx = cos(midA) * ringR
+                val cz = sin(midA) * ringR
+                val segLen = (2.0 * Math.PI * ringR / frameSegs).toFloat() * 0.56f
+                addOrientedBox(
+                    cx = cx, cy = 0.011f, cz = cz,
+                    hx = 0.017f, hy = 0.011f, hz = segLen,
+                    yawDeg = -Math.toDegrees(midA.toDouble()).toFloat(),
+                    r = 0.28f, g = 0.30f, b = 0.33f
+                )
+            }
+            // Central cross-spine base beam + hinge lugs & brass pivot pins
+            addBox(-0.34f, 0.0f, -0.026f, 0.34f, 0.022f, 0.026f, 0.25f, 0.27f, 0.30f)
+            for (side in floatArrayOf(-1f, 1f)) {
+                val hx = side * 0.265f
+                addBox(hx - 0.024f, 0.018f, -0.036f, hx + 0.024f, 0.056f, 0.036f, 0.34f, 0.36f, 0.40f)
+                addCylinder(hx, 0.038f, -0.044f, 0.011f, 0.088f, 8, 0.72f, 0.62f, 0.32f)
+                // Curved dual leaf-springs extending outward + spring tension eye rings
+                addOrientedBox(
+                    cx = side * 0.335f, cy = 0.036f, cz = 0f,
+                    hx = 0.075f, hy = 0.009f, hz = 0.028f,
+                    rollDeg = side * 14f,
+                    r = 0.42f, g = 0.44f, b = 0.48f
+                )
+                addOrientedBox(
+                    cx = side * 0.335f, cy = 0.018f, cz = 0f,
+                    hx = 0.075f, hy = 0.008f, hz = 0.028f,
+                    rollDeg = -side * 10f,
+                    r = 0.34f, g = 0.36f, b = 0.40f
+                )
+                addCylinder(side * 0.415f, 0.012f, 0f, 0.036f, 0.034f, 10, 0.44f, 0.46f, 0.50f)
+            }
+
+            // Heavy rusted anchor chain trailing off left spring eye
+            for (link in 0 until 5) {
+                val lx = -0.455f - link * 0.046f
+                val lz = sin(link * 0.65f) * 0.036f + link * 0.018f
+                val tilt = if (link % 2 == 0) 22f else -68f
+                addOrientedBox(
+                    cx = lx, cy = 0.014f, cz = lz,
+                    hx = 0.028f, hy = 0.010f, hz = 0.015f,
+                    yawDeg = -18f + link * 6f, rollDeg = tilt,
+                    r = 0.44f - link * 0.02f, g = 0.35f, b = 0.31f
+                )
+            }
+
+            // Central circular pressure pan + trigger dog latch + rim bolts
+            val panY = if (snapped) 0.020f else 0.030f
+            addCylinder(0f, panY, 0f, 0.092f, 0.012f, 14, 0.54f, 0.22f, 0.20f)
+            addCylinder(0f, 0.014f, 0f, 0.024f, panY, 8, 0.36f, 0.38f, 0.42f)
+            addBox(-0.016f, 0.018f, 0.085f, 0.016f, panY + 0.014f, 0.145f, 0.66f, 0.68f, 0.72f)
+            for (bIdx in 0 until 4) {
+                val ang = (Math.PI * 0.5 * bIdx + 0.4).toFloat()
+                addCylinder(cos(ang) * 0.068f, panY + 0.011f, sin(ang) * 0.068f, 0.008f, 0.006f, 6, 0.76f, 0.78f, 0.82f)
+            }
+
+            // Arched curved steel jaws (-Z & +Z) + sharp serrated triangular teeth with blood-stained tips
+            val jawLiftDeg = if (snapped) 74f else 12f
+            val liftRad = Math.toRadians(jawLiftDeg.toDouble())
+            val cosL = cos(liftRad).toFloat()
+            val sinL = sin(liftRad).toFloat()
+            val jawPivotY = 0.038f
+            val jawSpanX = 0.258f
+            val jawReachZ = 0.238f
+            val jawSegments = 7
+
+            for (jawSide in floatArrayOf(-1f, 1f)) {
+                for (s in 0 until jawSegments) {
+                    val t0 = s.toFloat() / jawSegments
+                    val t1 = (s + 1).toFloat() / jawSegments
+                    val a0 = (t0 * Math.PI).toFloat()
+                    val a1 = (t1 * Math.PI).toFloat()
+                    val x0 = -cos(a0) * jawSpanX
+                    val x1 = -cos(a1) * jawSpanX
+                    val r0 = sin(a0) * jawReachZ
+                    val r1 = sin(a1) * jawReachZ
+
+                    val xm = (x0 + x1) * 0.5f
+                    val rm = (r0 + r1) * 0.5f
+                    val wy = jawPivotY + rm * sinL
+                    val wz = jawSide * (0.012f + rm * cosL)
+
+                    val dx = x1 - x0
+                    val dz = jawSide * (r1 - r0) * cosL
+                    val dy = (r1 - r0) * sinL
+                    val segLen = kotlin.math.sqrt(dx * dx + dy * dy + dz * dz).coerceAtLeast(0.01f)
+                    val yaw = -Math.toDegrees(kotlin.math.atan2(dz.toDouble(), dx.toDouble())).toFloat()
+                    val pitch = Math.toDegrees(kotlin.math.atan2(dy.toDouble(), kotlin.math.sqrt((dx * dx + dz * dz).toDouble()))).toFloat()
+
+                    val jR = if (snapped) 0.56f else 0.58f
+                    val jG = if (snapped) 0.36f else 0.60f
+                    val jB = if (snapped) 0.36f else 0.65f
+                    addOrientedBox(
+                        cx = xm, cy = wy, cz = wz,
+                        hx = segLen * 0.55f, hy = 0.014f, hz = 0.016f,
+                        yawDeg = yaw, pitchDeg = 0f, rollDeg = pitch,
+                        r = jR, g = jG, b = jB
+                    )
+
+                    // Triangular serrated steel teeth on middle 5 segments (interlocked when snapped!)
+                    if (s in 1..5) {
+                        val toothOffset = if (snapped && jawSide > 0f) 0.016f else 0f
+                        val bx = xm + toothOffset
+                        val by = wy + 0.010f
+                        val bz = wz - jawSide * 0.008f
+                        val tipInwardZ = -jawSide * (if (snapped) 0.036f else 0.022f)
+                        val tipUpY = if (snapped) 0.032f else 0.052f
+                        val toothR = if (snapped) 0.72f else 0.78f
+                        val toothG = if (snapped) 0.24f else 0.56f
+                        val toothB = if (snapped) 0.24f else 0.58f
+                        addPyramidTooth(
+                            bx = bx, by = by, bz = bz,
+                            halfW = 0.015f, halfD = 0.010f,
+                            tipX = bx, tipY = by + tipUpY, tipZ = bz + tipInwardZ,
+                            r = toothR, g = toothG, b = toothB
+                        )
+                    }
+                }
+            }
         }
+
+        val trapOpen = buildDetailedBearTrap(snapped = false)
         bearTrapOpenVbo = createVbo(trapOpen.toFloatArray()) to trapOpen.vertexCount
 
-        // Bear Trap Snapped Shut
-        val trapClosed = LowPolyMeshBuilder().apply {
-            addCylinder(0f, 0f, 0f, 0.24f, 0.024f, 12, 0.30f, 0.32f, 0.35f, TextureAtlasBuilder.TILE_METAL)
-            addBox(-0.24f, 0.024f, -0.06f, 0.24f, 0.14f, 0.06f, 0.72f, 0.28f, 0.26f, TextureAtlasBuilder.TILE_METAL)
-        }
+        val trapClosed = buildDetailedBearTrap(snapped = true)
         bearTrapClosedVbo = createVbo(trapClosed.toFloatArray()) to trapClosed.vertexCount
 
         // Wishing Well Bucket + Rope
@@ -1206,6 +1435,8 @@ class HouseRenderer(
         haseebLeftShinVbo = createVbo(parts.leftShin) to (parts.leftShin.size / 11)
         haseebRightThighVbo = createVbo(parts.rightThigh) to (parts.rightThigh.size / 11)
         haseebRightShinVbo = createVbo(parts.rightShin) to (parts.rightShin.size / 11)
+        val batVerts = HaseebCharacterMesh.buildGrannyBat()
+        haseebBatVbo = createVbo(batVerts) to (batVerts.size / 11)
     }
 
     private fun createVbo(data: FloatArray): Int {

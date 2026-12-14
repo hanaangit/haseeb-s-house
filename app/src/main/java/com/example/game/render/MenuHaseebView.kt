@@ -64,6 +64,7 @@ private class MenuHaseebRenderer(
     private var haseebRightArmVbo = 0 to 0
     private var haseebLeftLegVbo = 0 to 0
     private var haseebRightLegVbo = 0 to 0
+    private var haseebBatVbo = 0 to 0
 
     private val allocatedVboIds = ArrayList<Int>(16)
     private val allocatedTextureIds = ArrayList<Int>(4)
@@ -200,12 +201,21 @@ private class MenuHaseebRenderer(
         Matrix.rotateM(subMatrix, 0, -5f, 0f, 0f, 1f)
         drawVbo(haseebLeftArmVbo.first, haseebLeftArmVbo.second, subMatrix)
 
-        // Right Arm
+        // Right Arm + Granny-style Baseball Bat gripped in hand
         System.arraycopy(modelMatrix, 0, subMatrix, 0, 16)
         Matrix.translateM(subMatrix, 0, 0.25f, 1.38f, headOffsetZ)
         Matrix.rotateM(subMatrix, 0, -32f - breath * 3.5f, 1f, 0f, 0f)
         Matrix.rotateM(subMatrix, 0, 6f, 0f, 0f, 1f)
         drawVbo(haseebRightArmVbo.first, haseebRightArmVbo.second, subMatrix)
+
+        Matrix.translateM(subMatrix, 0, 0f, -0.58f, 0.018f)
+        Matrix.rotateM(subMatrix, 0, 74f, 1f, 0f, 0f)
+        Matrix.rotateM(subMatrix, 0, 10f, 0f, 0f, 1f)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, houseTextureId)
+        GLES20.glUniform3f(shader.uTintLoc, 1.04f, 0.98f, 0.94f)
+        drawVbo(haseebBatVbo.first, haseebBatVbo.second, subMatrix)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, haseebTextureId)
+        GLES20.glUniform3f(shader.uTintLoc, 1.12f, 1.06f, 1.04f)
 
         // Legs
         System.arraycopy(modelMatrix, 0, subMatrix, 0, 16)
@@ -258,6 +268,8 @@ private class MenuHaseebRenderer(
         haseebRightArmVbo = createVbo(parts.rightArm) to (parts.rightArm.size / 11)
         haseebLeftLegVbo = createVbo(parts.leftLeg) to (parts.leftLeg.size / 11)
         haseebRightLegVbo = createVbo(parts.rightLeg) to (parts.rightLeg.size / 11)
+        val batVerts = HaseebCharacterMesh.buildGrannyBat()
+        haseebBatVbo = createVbo(batVerts) to (batVerts.size / 11)
     }
 
     private fun drawVbo(vboId: Int, vertexCount: Int, model: FloatArray) {

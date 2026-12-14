@@ -467,7 +467,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         hudSyncAccumulator += dt
-        if (hudSyncAccumulator >= 0.045f) {
+        if (hudSyncAccumulator >= 0.065f) {
             hudSyncAccumulator = 0f
             syncHudNow()
         }
@@ -567,8 +567,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             else -> _uiState.value.screenState
         }
 
-        _uiState.update {
-            it.copy(
+        _uiState.update { cur ->
+            val next = cur.copy(
                 screenState = nextScreen,
                 difficulty = engine.difficulty,
                 darkMode = engine.darkMode,
@@ -604,6 +604,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 balconyCutsceneCaption = engine.balconyCutsceneCaption,
                 escapeRouteLabel = engine.escapeRouteLabel
             )
+            if (next == cur) cur else next
         }
     }
 

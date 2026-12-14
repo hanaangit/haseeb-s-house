@@ -204,6 +204,7 @@ class HouseEngine(
     private var playerVelZ = 0f
     private var noiseSeq = 0L
     private var isEscaped = false
+    private var raycastTimer = 0f
     private var propRng = kotlin.random.Random(System.currentTimeMillis())
     private val bumpCooldowns = HashMap<String, Float>()
 
@@ -269,6 +270,7 @@ class HouseEngine(
             stepDistanceAcc = 0f
             playerVelX = 0f
             playerVelZ = 0f
+            raycastTimer = 0f
             beginWakeUpAnimation()
             haseebController.onGameStarted(currentDay, difficulty)
             updateRaycastTarget()
@@ -597,15 +599,17 @@ class HouseEngine(
         when (door.lockType) {
             DoorLockType.NONE -> {
                 door.isOpen = !door.isOpen
-                if (door.isOpen) doorsOpenedCount++
-                audioEngine.playDoorCreak(door.isOpen)
+                if (door.isOpen) {
+                    doorsOpenedCount++
+                    audioEngine.playDoorCreak(true)
+                }
                 emitNoise(door.hingePos, radius = 6.0f, intensity = 0.40f, label = door.label)
             }
 
             DoorLockType.SAFE_DOOR -> {
                 if (door.isUnlocked) {
                     door.isOpen = !door.isOpen
-                    audioEngine.playDoorCreak(door.isOpen)
+                    if (door.isOpen) audioEngine.playDoorCreak(true)
                 } else if (heldItem == ItemType.SAFE_KEY) {
                     heldItem = null
                     heldItemCharges = 0
@@ -622,7 +626,7 @@ class HouseEngine(
                 if (frontLocks.allUnlocked) {
                     door.isUnlocked = true
                     door.isOpen = !door.isOpen
-                    audioEngine.playDoorCreak(door.isOpen)
+                    if (door.isOpen) audioEngine.playDoorCreak(true)
                 } else {
                     when (heldItem) {
                         ItemType.PADLOCK_KEY if !frontLocks.padlockUnlocked -> {
@@ -650,7 +654,7 @@ class HouseEngine(
                 if (backyardLocks.allUnlocked) {
                     door.isUnlocked = true
                     door.isOpen = !door.isOpen
-                    audioEngine.playDoorCreak(door.isOpen)
+                    if (door.isOpen) audioEngine.playDoorCreak(true)
                 } else {
                     when (heldItem) {
                         ItemType.WRENCH if !backyardLocks.wrenchUnbolted -> {
@@ -986,7 +990,11 @@ class HouseEngine(
             }
 
             tickBearTraps(dt)
-            updateRaycastTarget()
+            raycastTimer += dt
+            if (raycastTimer >= 0.055f) {
+                raycastTimer = 0f
+                updateRaycastTarget()
+            }
 
             val frontVictory = frontLocks.allUnlocked && world.frontExitZone.containsXZ(playerPos.x, playerPos.z)
             val gateVictory = backyardLocks.allUnlocked && world.backyardGateZone.containsXZ(playerPos.x, playerPos.z)
@@ -1795,6 +1803,11 @@ class HouseEngine(
 
         for (item in world.items) {
             if (item.isCollected) continue
+            val p = item.position
+            val dx = p.x - origin.x
+            val dy = p.y - origin.y
+            val dz = p.z - origin.z
+            if (dx * dx + dy * dy + dz * dz > 11.5f) continue
             val containerId = item.containerId
             if (containerId != null) {
                 if (containerId == "well_bucket" && !world.well.isCranked) continue
@@ -1803,7 +1816,6 @@ class HouseEngine(
                 val cabOpen = world.cabinets.find { it.id == containerId }?.isOpen
                 if (drawerOpen == false || safeOpen == false || cabOpen == false) continue
             }
-            val p = item.position
             val itemBox = Aabb(p.x - 0.24f, p.y - 0.18f, p.z - 0.24f, p.x + 0.24f, p.y + 0.30f, p.z + 0.24f)
             val hit = itemBox.rayIntersect(origin, dir, bestDist)
             if (hit != null && hit < bestDist && !isTargetOccluded(origin, dir, hit, p)) {
@@ -1813,6 +1825,9 @@ class HouseEngine(
         }
 
         for (door in world.doors) {
+            val dx = door.hingePos.x - origin.x
+            val dz = door.hingePos.z - origin.z
+            if (dx * dx + dz * dz > 16.5f) continue
             val hit = DoorGeometryHelper.rayIntersectOriented(door, origin, dir, bestDist, door.currentYawDeg)
             if (hit != null && hit < bestDist) {
                 val center = Vec3(door.hingePos.x, door.hingePos.y + door.height * 0.5f, door.hingePos.z)
@@ -1825,6 +1840,9 @@ class HouseEngine(
         }
 
         for (cab in world.cabinets) {
+            val dx = cab.hingePos.x - origin.x
+            val dz = cab.hingePos.z - origin.z
+            if (dx * dx + dz * dz > 14.5f) continue
             val hit = DoorGeometryHelper.rayIntersectOriented(cab, origin, dir, bestDist, cab.currentYawDeg)
             if (hit != null && hit < bestDist) {
                 val center = Vec3(cab.hingePos.x, cab.hingePos.y + cab.height * 0.5f, cab.hingePos.z)
@@ -1837,6 +1855,9 @@ class HouseEngine(
         }
 
         for (drawer in world.drawers) {
+            val dx = drawer.basePos.x - origin.x
+            val dz = drawer.basePos.z - origin.z
+            if (dx * dx + dz * dz > 13.0f) continue
             val offset = drawer.slideDir * drawer.currentSlide
             val cx = drawer.basePos.x + offset.x
             val cy = drawer.basePos.y + offset.y

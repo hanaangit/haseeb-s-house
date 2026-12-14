@@ -1757,8 +1757,6 @@ class HaseebAiController(
                     doorCloseCooldown = 14f + rng.nextFloat() * 8f
                     if (rng.nextFloat() < 0.45f) {
                         door.isOpen = false
-                        val dist = if (hasLastPlayerPos) dist3dWeighted(posX, posY, posZ, lastPlayerX, lastPlayerY, lastPlayerZ) else 0f
-                        audioEngine.playDoorCreak(false, distance = dist)
                     }
                     return
                 }

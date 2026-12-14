@@ -352,4 +352,44 @@ object HaseebCharacterMesh {
             rightShin = buildShin()
         )
     }
+
+    /**
+     * Granny-style weathered wooden baseball bat gripped at y = 0f,
+     * with dark cloth handle tape, tapered oak/mahogany barrel, dried bloodstains,
+     * rusted steel ferrule band, and protruding nails near the striking head.
+     */
+    fun buildGrannyBat(): FloatArray = LowPolyMeshBuilder().apply {
+        // Pommel knob at base of handle
+        addTaperedCylinder(0f, -0.105f, 0f, 0.032f, 0.020f, 0.032f, 12, 0.42f, 0.28f, 0.18f, TextureAtlasBuilder.TILE_MAHOGANY)
+        // Dark cloth-taped grip section (hand holds around y = 0)
+        addTaperedCylinder(0f, -0.073f, 0f, 0.019f, 0.022f, 0.233f, 12, 0.18f, 0.15f, 0.14f, TextureAtlasBuilder.TILE_FABRIC_SOFA)
+        // Rusted grip-to-wood collar ring
+        addCylinder(0f, 0.155f, 0f, 0.0235f, 0.014f, 12, 0.38f, 0.34f, 0.32f, TextureAtlasBuilder.TILE_METAL)
+        // Smoothly tapered hardwood shaft -> barrel
+        addTaperedCylinder(0f, 0.169f, 0f, 0.022f, 0.036f, 0.220f, 12, 0.68f, 0.46f, 0.26f, TextureAtlasBuilder.TILE_OAK_FLOOR)
+        addTaperedCylinder(0f, 0.389f, 0f, 0.036f, 0.047f, 0.175f, 12, 0.62f, 0.40f, 0.22f, TextureAtlasBuilder.TILE_MAHOGANY)
+        // Bloodstained upper striking barrel + iron reinforcement band
+        addTaperedCylinder(0f, 0.564f, 0f, 0.047f, 0.049f, 0.165f, 12, 0.48f, 0.18f, 0.14f, TextureAtlasBuilder.TILE_MAHOGANY)
+        addCylinder(0f, 0.640f, 0f, 0.0505f, 0.024f, 12, 0.34f, 0.32f, 0.34f, TextureAtlasBuilder.TILE_METAL)
+        addRoundedDome(0f, 0.729f, 0f, 0.049f, 0.026f, 0.049f, 3, 12, 0.44f, 0.16f, 0.13f, TextureAtlasBuilder.TILE_MAHOGANY)
+
+        // Grim rusted nails protruding from the upper barrel
+        val nailAngles = floatArrayOf(22f, 118f, 210f, 305f)
+        val nailHeights = floatArrayOf(0.58f, 0.67f, 0.61f, 0.70f)
+        for (i in nailAngles.indices) {
+            val rad = Math.toRadians(nailAngles[i].toDouble())
+            val dx = cos(rad).toFloat()
+            val dz = sin(rad).toFloat()
+            val ny = nailHeights[i]
+            val bx = dx * 0.044f
+            val bz = dz * 0.044f
+            addPyramidTooth(
+                bx = bx, by = ny, bz = bz,
+                halfW = 0.0055f, halfD = 0.0055f,
+                tipX = dx * 0.088f, tipY = ny + 0.010f, tipZ = dz * 0.088f,
+                r = 0.62f, g = 0.58f, b = 0.56f,
+                tileIndex = TextureAtlasBuilder.TILE_METAL
+            )
+        }
+    }.toFloatArray()
 }
