@@ -2,7 +2,6 @@ package com.example.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -189,10 +188,11 @@ fun LoadingManorScreen(
         if (isStartup) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
                 modifier = Modifier
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .padding(horizontal = 32.dp, vertical = 20.dp)
+                    .align(Alignment.Center)
+                    .fillMaxWidth()
+                    .padding(horizontal = 32.dp)
                     .testTag("startup_ahtmg_splash")
             ) {
                 Text(
@@ -200,27 +200,30 @@ fun LoadingManorScreen(
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Medium,
-                        letterSpacing = 4.sp
+                        letterSpacing = 3.sp
                     ),
                     color = AgedParchment.copy(alpha = 0.88f),
-                    textAlign = TextAlign.Center
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
                 )
 
                 val letters = listOf("A", "H", "T", "M", "G")
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier.height(68.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(68.dp)
                 ) {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.animateContentSize(animationSpec = tween(180))
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         letters.forEachIndexed { index, ch ->
                             AnimatedVisibility(
                                 visible = index < startupLettersCount,
                                 enter = fadeIn(tween(150)) + scaleIn(
-                                    initialScale = 0.70f,
+                                    initialScale = 0.72f,
                                     animationSpec = tween(190, easing = FastOutSlowInEasing)
                                 ),
                                 exit = fadeOut(tween(120))
@@ -233,6 +236,7 @@ fun LoadingManorScreen(
                                         fontWeight = FontWeight.Bold
                                     ),
                                     color = BoneParchment,
+                                    textAlign = TextAlign.Center,
                                     modifier = Modifier.testTag("startup_letter_${ch.lowercase()}")
                                 )
                             }
@@ -242,7 +246,9 @@ fun LoadingManorScreen(
 
                 Box(
                     contentAlignment = Alignment.TopCenter,
-                    modifier = Modifier.height(46.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
                 ) {
                     androidx.compose.animation.AnimatedVisibility(
                         visible = startupShowEnjoy,
@@ -251,7 +257,8 @@ fun LoadingManorScreen(
                     ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
                             HorizontalDivider(
                                 modifier = Modifier.width(116.dp),
@@ -262,11 +269,13 @@ fun LoadingManorScreen(
                                 text = "enjoy!",
                                 style = MaterialTheme.typography.headlineSmall.copy(
                                     fontSize = 21.sp,
-                                    letterSpacing = 3.5.sp
+                                    letterSpacing = 3.sp
                                 ),
                                 color = AmberGlow,
                                 textAlign = TextAlign.Center,
-                                modifier = Modifier.testTag("startup_enjoy_text")
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("startup_enjoy_text")
                             )
                         }
                     }

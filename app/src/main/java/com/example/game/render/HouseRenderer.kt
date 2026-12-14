@@ -162,7 +162,7 @@ class HouseRenderer(
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
         GLES20.glViewport(0, 0, width, height)
         val aspect = width.toFloat() / maxOf(1, height).toFloat()
-        Matrix.perspectiveM(projMatrix, 0, 68f, aspect, 0.08f, 48f)
+        Matrix.perspectiveM(projMatrix, 0, 68f, aspect, 0.10f, 48f)
     }
 
     override fun onDrawFrame(gl: GL10?) {
@@ -265,9 +265,9 @@ class HouseRenderer(
                     boundTexId = doorTex
                 }
                 System.arraycopy(modelMatrix, 0, subMatrix, 0, 16)
-                val revealX = if (door.lockType == DoorLockType.SAFE_DOOR) 0.005f else 0.021f
+                val revealX = if (door.lockType == DoorLockType.SAFE_DOOR) 0.006f else 0.022f
                 val revealBottom = if (door.lockType == DoorLockType.SAFE_DOOR) 0.004f else 0.008f
-                val revealTop = if (door.lockType == DoorLockType.SAFE_DOOR) 0.008f else 0.018f
+                val revealTop = if (door.lockType == DoorLockType.SAFE_DOOR) 0.008f else 0.022f
                 Matrix.translateM(subMatrix, 0, revealX, revealBottom, -door.thickness * 0.5f)
                 Matrix.scaleM(
                     subMatrix, 0,
@@ -346,7 +346,7 @@ class HouseRenderer(
                 val wallT = 0.024f
                 val botT = 0.028f
                 val sideH = (h - botT).coerceAtLeast(0.06f)
-                val sideCenterY = cy + botT * 0.5f
+                val sideCenterY = cy + botT * 0.5f - 0.002f
                 val cr = drawer.woodColor.first
                 val cg = drawer.woodColor.second
                 val cb = drawer.woodColor.third
@@ -358,52 +358,53 @@ class HouseRenderer(
                 }
 
                 // Bottom plank
-                drawCenteredBox(cx, cy - h * 0.5f + botT * 0.5f, cz, w - 0.006f, botT, d - 0.006f, cr * 0.88f, cg * 0.86f, cb * 0.84f)
-                // Dark recessed interior floor bed
-                drawCenteredBox(cx, cy - h * 0.5f + botT + 0.004f, cz, w - wallT * 2.1f, 0.008f, d - wallT * 2.1f, cr * 0.42f, cg * 0.36f, cb * 0.32f)
-                // Perimeter side walls (West, East, North, South)
-                drawCenteredBox(cx - w * 0.5f + wallT * 0.5f, sideCenterY, cz, wallT, sideH, d, cr * 0.94f, cg * 0.92f, cb * 0.90f)
-                drawCenteredBox(cx + w * 0.5f - wallT * 0.5f, sideCenterY, cz, wallT, sideH, d, cr * 0.94f, cg * 0.92f, cb * 0.90f)
-                drawCenteredBox(cx, sideCenterY, cz - d * 0.5f + wallT * 0.5f, w - wallT * 2f, sideH, wallT, cr, cg, cb)
-                drawCenteredBox(cx, sideCenterY, cz + d * 0.5f - wallT * 0.5f, w - wallT * 2f, sideH, wallT, cr, cg, cb)
+                drawCenteredBox(cx, cy - h * 0.5f + botT * 0.5f, cz, w - 0.008f, botT, d - 0.008f, cr * 0.88f, cg * 0.86f, cb * 0.84f)
+                // Dark recessed interior floor bed (tucked slightly into bottom plank to prevent coplanar z-fighting)
+                drawCenteredBox(cx, cy - h * 0.5f + botT + 0.002f, cz, w - wallT * 2.15f, 0.010f, d - wallT * 2.15f, cr * 0.42f, cg * 0.36f, cb * 0.32f)
+                // Perimeter side walls (West, East, North, South — trimmed cleanly at corners & bottom seam)
+                drawCenteredBox(cx - w * 0.5f + wallT * 0.5f, sideCenterY, cz, wallT, sideH + 0.004f, d, cr * 0.94f, cg * 0.92f, cb * 0.90f)
+                drawCenteredBox(cx + w * 0.5f - wallT * 0.5f, sideCenterY, cz, wallT, sideH + 0.004f, d, cr * 0.94f, cg * 0.92f, cb * 0.90f)
+                drawCenteredBox(cx, sideCenterY, cz - d * 0.5f + wallT * 0.5f, w - wallT * 2.04f, sideH + 0.004f, wallT, cr, cg, cb)
+                drawCenteredBox(cx, sideCenterY, cz + d * 0.5f - wallT * 0.5f, w - wallT * 2.04f, sideH + 0.004f, wallT, cr, cg, cb)
 
-                // Proud beveled faceplate + recessed dark groove molding along slideDir
+                // Proud beveled faceplate + recessed non-overlapping dark groove molding along slideDir
                 val frontThick = 0.032f
                 val trimR = cr * 0.58f
                 val trimG = cg * 0.52f
                 val trimB = cb * 0.46f
+                val vertTrimH = (h * 0.72f - 0.016f).coerceAtLeast(0.02f)
                 when {
                     drawer.slideDir.x > 0.5f -> {
                         val fx = cx + w * 0.5f - 0.006f
                         drawCenteredBox(fx, cy, cz, frontThick, h + 0.018f, d + 0.022f, minOf(1f, cr * 1.06f), minOf(1f, cg * 1.05f), minOf(1f, cb * 1.04f))
-                        drawCenteredBox(fx + 0.014f, cy + h * 0.36f, cz, 0.008f, 0.014f, d - 0.06f, trimR, trimG, trimB)
-                        drawCenteredBox(fx + 0.014f, cy - h * 0.36f, cz, 0.008f, 0.014f, d - 0.06f, trimR, trimG, trimB)
-                        drawCenteredBox(fx + 0.014f, cy, cz + d * 0.40f, 0.008f, h * 0.74f, 0.014f, trimR, trimG, trimB)
-                        drawCenteredBox(fx + 0.014f, cy, cz - d * 0.40f, 0.008f, h * 0.74f, 0.014f, trimR, trimG, trimB)
+                        drawCenteredBox(fx + 0.015f, cy + h * 0.36f, cz, 0.006f, 0.014f, d - 0.056f, trimR, trimG, trimB)
+                        drawCenteredBox(fx + 0.015f, cy - h * 0.36f, cz, 0.006f, 0.014f, d - 0.056f, trimR, trimG, trimB)
+                        drawCenteredBox(fx + 0.015f, cy, cz + d * 0.40f, 0.006f, vertTrimH, 0.014f, trimR, trimG, trimB)
+                        drawCenteredBox(fx + 0.015f, cy, cz - d * 0.40f, 0.006f, vertTrimH, 0.014f, trimR, trimG, trimB)
                     }
                     drawer.slideDir.x < -0.5f -> {
                         val fx = cx - w * 0.5f + 0.006f
                         drawCenteredBox(fx, cy, cz, frontThick, h + 0.018f, d + 0.022f, minOf(1f, cr * 1.06f), minOf(1f, cg * 1.05f), minOf(1f, cb * 1.04f))
-                        drawCenteredBox(fx - 0.014f, cy + h * 0.36f, cz, 0.008f, 0.014f, d - 0.06f, trimR, trimG, trimB)
-                        drawCenteredBox(fx - 0.014f, cy - h * 0.36f, cz, 0.008f, 0.014f, d - 0.06f, trimR, trimG, trimB)
-                        drawCenteredBox(fx - 0.014f, cy, cz + d * 0.40f, 0.008f, h * 0.74f, 0.014f, trimR, trimG, trimB)
-                        drawCenteredBox(fx - 0.014f, cy, cz - d * 0.40f, 0.008f, h * 0.74f, 0.014f, trimR, trimG, trimB)
+                        drawCenteredBox(fx - 0.015f, cy + h * 0.36f, cz, 0.006f, 0.014f, d - 0.056f, trimR, trimG, trimB)
+                        drawCenteredBox(fx - 0.015f, cy - h * 0.36f, cz, 0.006f, 0.014f, d - 0.056f, trimR, trimG, trimB)
+                        drawCenteredBox(fx - 0.015f, cy, cz + d * 0.40f, 0.006f, vertTrimH, 0.014f, trimR, trimG, trimB)
+                        drawCenteredBox(fx - 0.015f, cy, cz - d * 0.40f, 0.006f, vertTrimH, 0.014f, trimR, trimG, trimB)
                     }
                     drawer.slideDir.z > 0.5f -> {
                         val fz = cz + d * 0.5f - 0.006f
                         drawCenteredBox(cx, cy, fz, w + 0.022f, h + 0.018f, frontThick, minOf(1f, cr * 1.06f), minOf(1f, cg * 1.05f), minOf(1f, cb * 1.04f))
-                        drawCenteredBox(cx, cy + h * 0.36f, fz + 0.014f, w - 0.06f, 0.014f, 0.008f, trimR, trimG, trimB)
-                        drawCenteredBox(cx, cy - h * 0.36f, fz + 0.014f, w - 0.06f, 0.014f, 0.008f, trimR, trimG, trimB)
-                        drawCenteredBox(cx + w * 0.40f, cy, fz + 0.014f, 0.014f, h * 0.74f, 0.008f, trimR, trimG, trimB)
-                        drawCenteredBox(cx - w * 0.40f, cy, fz + 0.014f, 0.014f, h * 0.74f, 0.008f, trimR, trimG, trimB)
+                        drawCenteredBox(cx, cy + h * 0.36f, fz + 0.015f, w - 0.056f, 0.014f, 0.006f, trimR, trimG, trimB)
+                        drawCenteredBox(cx, cy - h * 0.36f, fz + 0.015f, w - 0.056f, 0.014f, 0.006f, trimR, trimG, trimB)
+                        drawCenteredBox(cx + w * 0.40f, cy, fz + 0.015f, 0.014f, vertTrimH, 0.006f, trimR, trimG, trimB)
+                        drawCenteredBox(cx - w * 0.40f, cy, fz + 0.015f, 0.014f, vertTrimH, 0.006f, trimR, trimG, trimB)
                     }
                     else -> {
                         val fz = cz - d * 0.5f + 0.006f
                         drawCenteredBox(cx, cy, fz, w + 0.022f, h + 0.018f, frontThick, minOf(1f, cr * 1.06f), minOf(1f, cg * 1.05f), minOf(1f, cb * 1.04f))
-                        drawCenteredBox(cx, cy + h * 0.36f, fz - 0.014f, w - 0.06f, 0.014f, 0.008f, trimR, trimG, trimB)
-                        drawCenteredBox(cx, cy - h * 0.36f, fz - 0.014f, w - 0.06f, 0.014f, 0.008f, trimR, trimG, trimB)
-                        drawCenteredBox(cx + w * 0.40f, cy, fz - 0.014f, 0.014f, h * 0.74f, 0.008f, trimR, trimG, trimB)
-                        drawCenteredBox(cx - w * 0.40f, cy, fz - 0.014f, 0.014f, h * 0.74f, 0.008f, trimR, trimG, trimB)
+                        drawCenteredBox(cx, cy + h * 0.36f, fz - 0.015f, w - 0.056f, 0.014f, 0.006f, trimR, trimG, trimB)
+                        drawCenteredBox(cx, cy - h * 0.36f, fz - 0.015f, w - 0.056f, 0.014f, 0.006f, trimR, trimG, trimB)
+                        drawCenteredBox(cx + w * 0.40f, cy, fz - 0.015f, 0.014f, vertTrimH, 0.006f, trimR, trimG, trimB)
+                        drawCenteredBox(cx - w * 0.40f, cy, fz - 0.015f, 0.014f, vertTrimH, 0.006f, trimR, trimG, trimB)
                     }
                 }
 
@@ -414,9 +415,9 @@ class HouseRenderer(
                 }
                 when {
                     abs(drawer.slideDir.x) > 0.5f ->
-                        drawCenteredBox(cx + drawer.slideDir.x * (w * 0.5f + 0.012f), cy, cz, 0.008f, 0.044f, 0.14f, 0.78f, 0.62f, 0.24f)
+                        drawCenteredBox(cx + drawer.slideDir.x * (w * 0.5f + 0.015f), cy, cz, 0.006f, 0.044f, 0.14f, 0.78f, 0.62f, 0.24f)
                     else ->
-                        drawCenteredBox(cx, cy, cz + drawer.slideDir.z * (d * 0.5f + 0.012f), 0.14f, 0.044f, 0.008f, 0.78f, 0.62f, 0.24f)
+                        drawCenteredBox(cx, cy, cz + drawer.slideDir.z * (d * 0.5f + 0.015f), 0.14f, 0.044f, 0.006f, 0.78f, 0.62f, 0.24f)
                 }
 
                 if (houseAtlasTextureId != boundTexId) {
@@ -426,9 +427,9 @@ class HouseRenderer(
                 Matrix.setIdentityM(modelMatrix, 0)
                 Matrix.translateM(
                     modelMatrix, 0,
-                    cx + drawer.slideDir.x * (w * 0.5f + 0.012f),
+                    cx + drawer.slideDir.x * (w * 0.5f + 0.016f),
                     cy,
-                    cz + drawer.slideDir.z * (d * 0.5f + 0.012f)
+                    cz + drawer.slideDir.z * (d * 0.5f + 0.016f)
                 )
                 when {
                     drawer.slideDir.x > 0.5f -> Matrix.rotateM(modelMatrix, 0, -90f, 0f, 0f, 1f)

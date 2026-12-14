@@ -71,12 +71,15 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     init {
         audioEngine.sfxVolume = _uiState.value.sfxVolume
         audioEngine.musicVolume = _uiState.value.musicVolume
-        audioEngine.playStartupAhtmgVoice()
         startAppStartupLoading()
     }
 
     private fun startAppStartupLoading() {
         viewModelScope.launch {
+            delay(140)
+            if (_uiState.value.screenState == GameScreenState.STARTUP_LOADING) {
+                audioEngine.playStartupAhtmgVoice()
+            }
             val letterThresholdsMs = intArrayOf(390, 1440, 2530, 3540, 4530)
             val enjoyThresholdMs = 5020
             val startWallMs = System.currentTimeMillis()
