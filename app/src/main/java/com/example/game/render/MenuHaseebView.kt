@@ -288,6 +288,8 @@ private class MenuHaseebRenderer(
         GLES20.glVertexAttribPointer(shader.aUvLoc, 2, GLES20.GL_FLOAT, false, stride, 24)
         GLES20.glEnableVertexAttribArray(shader.aColorLoc)
         GLES20.glVertexAttribPointer(shader.aColorLoc, 3, GLES20.GL_FLOAT, false, stride, 32)
+        GLES20.glDisableVertexAttribArray(shader.aAlphaLoc)
+        GLES20.glVertexAttrib1f(shader.aAlphaLoc, 1.0f)
 
         GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, vertexCount)
     }

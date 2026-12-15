@@ -15,11 +15,16 @@ import com.example.game.model.NoiseEvent
 import com.example.game.model.TargetFps
 import com.example.game.model.Vec3
 import com.example.game.model.WaypointNode
+import com.example.game.render.MeshShapes
+import com.example.game.render.ObjMeshLoader
+import com.example.game.render.TextureAtlasBuilder
+import com.example.game.world.BackyardTerrain
 import com.example.game.world.HouseEngine
 import com.example.game.world.HouseLayoutBuilder
 import com.example.ui.GameViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -1580,12 +1585,180 @@ class HouseEngineTest {
             R.drawable.tex_roof_shingle,
             R.drawable.tex_pine_bark,
             R.drawable.tex_door_wood,
-            R.drawable.tex_iron_gate
+            R.drawable.tex_iron_gate,
+            R.drawable.tex_gravel_path,
+            R.drawable.tex_mud_soil
         )
         for (resId in drawables) {
             val bmp = android.graphics.BitmapFactory.decodeResource(context.resources, resId)
             assertTrue("Bundled CC0 texture resId=$resId must decode cleanly", bmp != null && bmp.width > 0 && bmp.height > 0)
             bmp?.recycle()
         }
+    }
+
+    @Test
+    fun backyardTerrainBlendAndConcertinaRazorWireAreBuiltSmoothly() {
+        val world = HouseLayoutBuilder.build(seed = 77L)
+
+        // Organic terrain height modulation & flattening under foundations
+        val doorApronH = BackyardTerrain.heightAt(0.0f, -9.2f)
+        assertTrue("Back door apron must flatten cleanly near 0m (got $doorApronH)", kotlin.math.abs(doorApronH) < 0.01f)
+        val lawnHeights = listOf(
+            BackyardTerrain.heightAt(-4.2f, -12.5f),
+            BackyardTerrain.heightAt(4.6f, -11.8f),
+            BackyardTerrain.heightAt(8.5f, -15.5f)
+        )
+        assertTrue(
+            "Backyard lawn should undulate naturally instead of being flat",
+            lawnHeights.max() - lawnHeights.min() > 0.01f || lawnHeights.any { kotlin.math.abs(it) > 0.015f }
+        )
+
+        // Blend batches (12-float stride: pos3, nrm3, uv2, col3, alpha1) for mud/gravel melts & rug fringes
+        val gravelVerts = world.blendBatches[TextureAtlasBuilder.MAT_GRAVEL_PATH]
+        val mudVerts = world.blendBatches[TextureAtlasBuilder.MAT_MUD_SOIL]
+        val fringeVerts = world.blendBatches[TextureAtlasBuilder.MAT_BED_LINEN]
+        assertNotNull("MAT_GRAVEL_PATH blendBatch must exist", gravelVerts)
+        assertNotNull("MAT_MUD_SOIL blendBatch must exist", mudVerts)
+        assertNotNull("Woven rug fringe blendBatch must exist", fringeVerts)
+        assertTrue(gravelVerts!!.isNotEmpty() && gravelVerts.size % 12 == 0)
+        assertTrue(mudVerts!!.isNotEmpty() && mudVerts.size % 12 == 0)
+        assertTrue(fringeVerts!!.isNotEmpty() && fringeVerts.size % 12 == 0)
+
+        // Military concertina razor wire atop brick walls (y > 2.65 along z=-18.5 & x=±11.5)
+        val metalVerts = world.staticBatches[TextureAtlasBuilder.TILE_METAL]
+        assertNotNull("TILE_METAL static batch must include razor wire", metalVerts)
+        var razorWireVerticesHighWest = 0
+        var razorWireVerticesHighNorth = 0
+        var idx = 0
+        while (idx + 10 < metalVerts!!.size) {
+            val vx = metalVerts[idx]
+            val vy = metalVerts[idx + 1]
+            val vz = metalVerts[idx + 2]
+            if (vy in 2.62f..3.35f && vz in -18.8f..-9.0f) {
+                if (vx < -11.0f) razorWireVerticesHighWest++
+                if (vz < -18.1f && kotlin.math.abs(vx) > 1.5f) razorWireVerticesHighNorth++
+            }
+            idx += 11
+        }
+        assertTrue("West backyard perimeter wall must carry 3D razor wire", razorWireVerticesHighWest > 200)
+        assertTrue("North backyard perimeter wall must carry 3D razor wire", razorWireVerticesHighNorth > 200)
+        assertTrue("Workbench static hammer anchors must be populated", world.staticPropAnchors.size >= 2)
+    }
+
+    @Test
+    fun bundledObjModelsAndSculptedMeshShapesParseCleanly() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val objPaths = listOf(
+            "models/ceramic_vase.obj" to 0.34f,
+            "models/crowbar.obj" to 0.45f,
+            "models/adjustable_wrench.obj" to 0.375f,
+            "models/cross_pein_hammer.obj" to 0.34f
+        )
+        for ((path, h) in objPaths) {
+            val verts = ObjMeshLoader.loadAsset(context, path, targetHeight = h)
+            assertNotNull("OBJ asset $path must load", verts)
+            assertTrue("OBJ asset $path must have >100 triangles", verts!!.size >= 11 * 300)
+            assertEquals("OBJ stride must be 11 floats", 0, verts.size % 11)
+        }
+
+        val sculptedMeshes = listOf(
+            MeshShapes.buildSculptedWoodDoorLeaf(),
+            MeshShapes.buildSculptedIronGateLeaf(),
+            MeshShapes.buildSculptedSafeDoorLeaf(),
+            MeshShapes.buildDoorLeverHandle(),
+            MeshShapes.buildShockTaser(),
+            MeshShapes.buildPepperSpray(),
+            MeshShapes.buildCuttingPliers(),
+            MeshShapes.buildFuse(),
+            MeshShapes.buildKeyMesh(0.95f, 0.78f, 0.24f),
+            MeshShapes.buildTableLamp(),
+            MeshShapes.buildBrassCandlestick(),
+            MeshShapes.buildMetalKettle(),
+            MeshShapes.buildVintageRadio(),
+            MeshShapes.buildHardcoverBook(),
+            MeshShapes.buildAlarmClock(),
+            MeshShapes.buildPorcelainMug()
+        )
+        for ((idx, mesh) in sculptedMeshes.withIndex()) {
+            assertTrue("Sculpted mesh #$idx must be non-empty", mesh.isNotEmpty())
+            assertEquals("Sculpted mesh #$idx stride must be 11", 0, mesh.size % 11)
+        }
+    }
+
+    @Test
+    fun haseebChasesSmoothlyAroundBackyardWellAndTreesWithoutFreezingOrFlipFlopping() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val audio = GameAudioEngine(context)
+        val world = HouseLayoutBuilder.build(seed = 55L)
+        val haseeb = HaseebAiController(audio)
+        val engine = HouseEngine(audio, haseeb)
+        engine.newGame(difficulty = DifficultyLevel.NORMAL, darkMode = false, seed = 55L)
+
+        haseeb.configureWorld(
+            waypoints = world.waypoints,
+            doors = world.doors,
+            colliders = world.wallAndPropColliders,
+            characterBarriers = world.characterBarrierColliders,
+            floorSupports = world.floorSupports,
+            stairRamps = world.stairRamps,
+            losBlockingBoxes = world.losBlockingBoxes,
+            hideSpots = world.hideSpots
+        ) { a, b -> engine.hasLineOfSight(a, b) }
+
+        // Place Haseeb on gravel spine facing East toward Wishing Well & player standing just East-North of the Well
+        haseeb.onGameStarted(1, DifficultyLevel.NORMAL)
+        haseeb.restoreFromSave(Vec3(0.4f, 0.02f, -12.6f), yawDeg = 120f, aiState = HaseebAiState.PATROL, stunRemainingSec = 0f)
+        // Alert Haseeb right at the backyard well corner so he actively chases around it
+        haseeb.onNoiseEmitted(NoiseEvent(10L, Vec3(6.8f, 0.02f, -15.6f), radius = 18f, intensity = 0.95f, sourceLabel = "Test"))
+
+        val playerTarget = Vec3(6.8f, 0.02f, -15.6f)
+        var prevPos = haseeb.snapshot.position
+        var totalPathTravel = 0f
+        var caught = false
+        var minDist = prevPos.horizontalDistTo(playerTarget)
+
+        repeat(240) {
+            if (!caught) {
+                haseeb.onTick(0.05f, playerPos = playerTarget, isPlayerHidden = false, isPlayerCrouching = false) {
+                    caught = true
+                }
+                val cur = haseeb.snapshot.position
+                val stepD = cur.horizontalDistTo(prevPos)
+                totalPathTravel += stepD
+                val dToTarget = cur.horizontalDistTo(playerTarget)
+                if (dToTarget < minDist) minDist = dToTarget
+                assertTrue(
+                    "Haseeb Y (${cur.y}) must remain cleanly seated on backyard terrain",
+                    cur.y in -0.15f..0.45f
+                )
+                prevPos = cur
+            }
+        }
+
+        assertTrue(
+            "Haseeb must travel smoothly around the Wishing Well instead of freezing (travel=$totalPathTravel, minDist=$minDist, caught=$caught)",
+            caught || minDist < 1.65f
+        )
+
+        // Second check: player crouched behind West pine tree (-4.9, -16.8) -> Haseeb steers cleanly around tree trunk
+        haseeb.restoreFromSave(Vec3(-1.4f, 0.02f, -15.6f), yawDeg = -110f, aiState = HaseebAiState.PATROL, stunRemainingSec = 0f)
+        haseeb.onNoiseEmitted(NoiseEvent(11L, Vec3(-4.9f, 0.02f, -16.8f), radius = 16f, intensity = 0.95f, sourceLabel = "TreeTest"))
+        val treePlayer = Vec3(-4.9f, 0.02f, -16.8f)
+        var caughtBehindTree = false
+        var minDistTree = Float.MAX_VALUE
+        repeat(180) {
+            if (!caughtBehindTree) {
+                haseeb.onTick(0.05f, playerPos = treePlayer, isPlayerHidden = false, isPlayerCrouching = false) {
+                    caughtBehindTree = true
+                }
+                val d = haseeb.snapshot.position.horizontalDistTo(treePlayer)
+                if (d < minDistTree) minDistTree = d
+            }
+        }
+        assertTrue(
+            "Haseeb must steer around backyard trees to reach player (minDist=$minDistTree, caught=$caughtBehindTree)",
+            caughtBehindTree || minDistTree < 1.65f
+        )
+        audio.release()
     }
 }

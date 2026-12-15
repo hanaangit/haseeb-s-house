@@ -49,12 +49,17 @@ class HouseRenderer(
     private var materialTextures: Map<Int, Int> = emptyMap()
 
     private val staticBatchVbos = ArrayList<StaticBatchVbo>(24)
+    private val blendBatchVbos = ArrayList<StaticBatchVbo>(8)
 
-    // 0..1 cornered box meshes (for hinged doors, cabinets, and lock bars)
+    // 0..1 cornered box meshes (for plank / bolt bar / sculpted doors)
     private var unitBoxVertexCount = 0
     private var doorPanelBoxVboId = 0
     private var mahoganyBoxVboId = 0
     private var solidBoxVboId = 0
+    private var sculptedWoodDoorVbo = 0 to 0
+    private var sculptedIronGateVbo = 0 to 0
+    private var sculptedSafeDoorVbo = 0 to 0
+    private var leverHandleVbo = 0 to 0
 
     // -0.5..0.5 centered unit box mesh (for multi-part sculpted drawers)
     private var centeredBoxVboId = 0
@@ -65,6 +70,7 @@ class HouseRenderer(
     private var vaseVbo = 0 to 0
     private var kettleVbo = 0 to 0
     private var radioVbo = 0 to 0
+    private var hammerPropVbo = 0 to 0
     private var padlockVbo = 0 to 0
     private var bearTrapOpenVbo = 0 to 0
     private var bearTrapClosedVbo = 0 to 0
@@ -165,12 +171,18 @@ class HouseRenderer(
             GLES20.glDeleteProgram(shader.programId)
         }
         staticBatchVbos.clear()
+        blendBatchVbos.clear()
         drawerById.clear()
         doorById.clear()
         cabinetById.clear()
         doorPanelBoxVboId = 0
         mahoganyBoxVboId = 0
         solidBoxVboId = 0
+        sculptedWoodDoorVbo = 0 to 0
+        sculptedIronGateVbo = 0 to 0
+        sculptedSafeDoorVbo = 0 to 0
+        leverHandleVbo = 0 to 0
+        hammerPropVbo = 0 to 0
         centeredBoxVboId = 0
         houseAtlasTextureId = 0
         haseebTextureId = 0
@@ -274,6 +286,8 @@ class HouseRenderer(
         GLES20.glEnableVertexAttribArray(shader.aNormalLoc)
         GLES20.glEnableVertexAttribArray(shader.aUvLoc)
         GLES20.glEnableVertexAttribArray(shader.aColorLoc)
+        GLES20.glDisableVertexAttribArray(shader.aAlphaLoc)
+        GLES20.glVertexAttrib1f(shader.aAlphaLoc, 1.0f)
         lastTintR = -1f
 
         // Apply camera roll during wake-up / collapse / balcony throw animations
@@ -294,7 +308,7 @@ class HouseRenderer(
         GLES20.glUniform1f(shader.uDarkModeLoc, if (isDarkMode) 1f else 0f)
         GLES20.glUniform1f(shader.uTimeLoc, animTimeSec)
 
-        // 1. Render Multi-Material Static Manor Architecture, Furnishings, Rugs & Framed Paintings
+        // 1. Render Multi-Material Static Manor Architecture, Contoured Terrain, Razor Wire & Paintings
         Matrix.setIdentityM(modelMatrix, 0)
         setTint(1f, 1f, 1f)
         var boundTexId = -1
@@ -308,22 +322,50 @@ class HouseRenderer(
             drawVbo(batch.vboId, batch.vertexCount, modelMatrix)
         }
 
+        // 1B. Render Alpha-Feathered Organic Terrain Melts (Mud & Gravel) and Woven Rug Fringes
+        if (blendBatchVbos.isNotEmpty()) {
+            GLES20.glEnable(GLES20.GL_BLEND)
+            GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+            GLES20.glDepthMask(false)
+            GLES20.glEnable(GLES20.GL_POLYGON_OFFSET_FILL)
+            GLES20.glPolygonOffset(-1.0f, -1.0f)
+            GLES20.glEnableVertexAttribArray(shader.aAlphaLoc)
+            for (i in 0 until blendBatchVbos.size) {
+                val batch = blendBatchVbos[i]
+                val texId = materialTextures[batch.materialId] ?: houseAtlasTextureId
+                if (texId != boundTexId) {
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
+                    boundTexId = texId
+                }
+                drawBlendVbo(batch.vboId, batch.vertexCount, modelMatrix)
+            }
+            GLES20.glDisableVertexAttribArray(shader.aAlphaLoc)
+            GLES20.glVertexAttrib1f(shader.aAlphaLoc, 1.0f)
+            GLES20.glDisable(GLES20.GL_POLYGON_OFFSET_FILL)
+            GLES20.glDepthMask(true)
+            GLES20.glDisable(GLES20.GL_BLEND)
+        }
+
         val doorWoodTex = materialTextures[TextureAtlasBuilder.MAT_DOOR_WOOD] ?: houseAtlasTextureId
         val doorGateTex = materialTextures[TextureAtlasBuilder.MAT_DOOR_GATE] ?: houseAtlasTextureId
         val metalTex = materialTextures[TextureAtlasBuilder.TILE_METAL] ?: houseAtlasTextureId
         val oakTex = materialTextures[TextureAtlasBuilder.MAT_OAK_FURNITURE] ?: houseAtlasTextureId
         val walnutTex = materialTextures[TextureAtlasBuilder.TILE_MAHOGANY] ?: houseAtlasTextureId
+        val whiteTex = materialTextures[TextureAtlasBuilder.TILE_WHITE_SOLID] ?: houseAtlasTextureId
 
         synchronized(engine.lock) {
-            // 2. Doors (Pass A: panels, Pass B: batched brass knobs)
+            // 2. Sculpted Doors, Open-Bar Courtyard Gate & Vault Safe Door (Pass A: panels, Pass B: lever handles)
             for (i in 0 until doorsCopy.size) {
                 val door = doorsCopy[i]
                 Matrix.setIdentityM(modelMatrix, 0)
                 Matrix.translateM(modelMatrix, 0, door.hingePos.x, door.hingePos.y, door.hingePos.z)
                 Matrix.rotateM(modelMatrix, 0, door.currentYawDeg, 0f, 1f, 0f)
 
-                val isIronDoor = door.lockType == DoorLockType.BACKYARD_GATE || door.lockType == DoorLockType.SAFE_DOOR
-                val doorTex = if (isIronDoor) doorGateTex else doorWoodTex
+                val doorTex = when (door.lockType) {
+                    DoorLockType.BACKYARD_GATE -> doorGateTex
+                    DoorLockType.SAFE_DOOR -> metalTex
+                    else -> doorWoodTex
+                }
                 if (doorTex != boundTexId) {
                     GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, doorTex)
                     boundTexId = doorTex
@@ -338,43 +380,57 @@ class HouseRenderer(
                     (door.height - revealBottom - revealTop).coerceAtLeast(0.1f),
                     door.thickness
                 )
-                if (isIronDoor) {
-                    setTint(0.96f, 0.97f, 1.0f)
-                } else {
-                    setTint(door.woodColor.first, door.woodColor.second, door.woodColor.third)
+                val leafVbo = when (door.lockType) {
+                    DoorLockType.BACKYARD_GATE -> {
+                        setTint(0.96f, 0.97f, 1.0f)
+                        sculptedIronGateVbo
+                    }
+                    DoorLockType.SAFE_DOOR -> {
+                        setTint(0.94f, 0.96f, 0.99f)
+                        sculptedSafeDoorVbo
+                    }
+                    else -> {
+                        setTint(door.woodColor.first, door.woodColor.second, door.woodColor.third)
+                        sculptedWoodDoorVbo
+                    }
                 }
-                drawVbo(doorPanelBoxVboId, unitBoxVertexCount, modelMatrix)
+                drawVbo(leafVbo.first, leafVbo.second, modelMatrix)
             }
 
-            if (houseAtlasTextureId != boundTexId) {
-                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, houseAtlasTextureId)
-                boundTexId = houseAtlasTextureId
+            if (metalTex != boundTexId) {
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, metalTex)
+                boundTexId = metalTex
             }
-            setTint(0.92f, 0.76f, 0.28f)
             for (i in 0 until doorsCopy.size) {
                 val door = doorsCopy[i]
+                if (door.lockType == DoorLockType.SAFE_DOOR) continue
+                if (door.lockType == DoorLockType.BACKYARD_GATE) {
+                    setTint(0.76f, 0.66f, 0.34f)
+                } else {
+                    setTint(0.95f, 0.80f, 0.34f)
+                }
                 Matrix.setIdentityM(modelMatrix, 0)
                 Matrix.translateM(modelMatrix, 0, door.hingePos.x, door.hingePos.y, door.hingePos.z)
                 Matrix.rotateM(modelMatrix, 0, door.currentYawDeg, 0f, 1f, 0f)
 
                 System.arraycopy(modelMatrix, 0, subMatrix, 0, 16)
-                Matrix.translateM(subMatrix, 0, door.width * 0.86f, door.height * 0.46f, door.thickness * 0.5f)
-                Matrix.rotateM(subMatrix, 0, 90f, 1f, 0f, 0f)
-                drawVbo(unitKnobVbo.first, unitKnobVbo.second, subMatrix)
+                Matrix.translateM(subMatrix, 0, door.width * 0.86f, door.height * 0.45f, door.thickness * 0.5f)
+                drawVbo(leverHandleVbo.first, leverHandleVbo.second, subMatrix)
 
                 System.arraycopy(modelMatrix, 0, subMatrix, 0, 16)
-                Matrix.translateM(subMatrix, 0, door.width * 0.86f, door.height * 0.46f, -door.thickness * 0.5f)
-                Matrix.rotateM(subMatrix, 0, -90f, 1f, 0f, 0f)
-                drawVbo(unitKnobVbo.first, unitKnobVbo.second, subMatrix)
+                Matrix.translateM(subMatrix, 0, door.width * 0.86f, door.height * 0.45f, -door.thickness * 0.5f)
+                Matrix.rotateM(subMatrix, 0, 180f, 1f, 0f, 0f)
+                drawVbo(leverHandleVbo.first, leverHandleVbo.second, subMatrix)
             }
 
-            // 3. Openable Hinged Cabinets (Pass A: wood panels, Pass B: batched brass knobs)
-            if (doorWoodTex != boundTexId) {
-                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, doorWoodTex)
-                boundTexId = doorWoodTex
-            }
+            // 3. Openable Hinged Cabinets (Pass A: oak/walnut wood panels, Pass B: batched brass knobs)
             for (i in 0 until cabinetsCopy.size) {
                 val cab = cabinetsCopy[i]
+                val cabTex = if (cab.woodColor.first > 0.84f && cab.woodColor.second > 0.66f) oakTex else walnutTex
+                if (cabTex != boundTexId) {
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, cabTex)
+                    boundTexId = cabTex
+                }
                 Matrix.setIdentityM(modelMatrix, 0)
                 Matrix.translateM(modelMatrix, 0, cab.hingePos.x, cab.hingePos.y, cab.hingePos.z)
                 Matrix.rotateM(modelMatrix, 0, cab.currentYawDeg, 0f, 1f, 0f)
@@ -684,8 +740,14 @@ class HouseRenderer(
                 }
             }
 
-            // Sculpted Rounded Noise Props (Ceramic Vase, Steel Kettle, Vintage Radio)
+            // Sculpted Rounded & Bundled .obj Noise Props (Ceramic Vase, Steel Kettle, Vintage Radio)
             for (prop in engine.world.noiseProps) {
+                val isVase = prop.label.contains("Vase", ignoreCase = true)
+                val targetTex = if (isVase) whiteTex else houseAtlasTextureId
+                if (targetTex != boundTexId) {
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, targetTex)
+                    boundTexId = targetTex
+                }
                 val tiltFrac = (prop.tiltAngle / 82f).coerceIn(0f, 1f)
                 Matrix.setIdentityM(modelMatrix, 0)
                 Matrix.translateM(
@@ -701,14 +763,36 @@ class HouseRenderer(
                 }
                 setTint(prop.color.first, prop.color.second, prop.color.third)
                 val (pVbo, pCount) = when {
-                    prop.label.contains("Vase", ignoreCase = true) -> vaseVbo
+                    isVase -> vaseVbo
                     prop.label.contains("Kettle", ignoreCase = true) -> kettleVbo
                     else -> radioVbo
                 }
                 drawVbo(pVbo, pCount, modelMatrix)
             }
 
+            // Static Workbench Cross-Pein Hammers (.obj assets)
+            if (engine.world.staticPropAnchors.isNotEmpty()) {
+                if (whiteTex != boundTexId) {
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, whiteTex)
+                    boundTexId = whiteTex
+                }
+                setTint(1f, 1f, 1f)
+                for (anchor in engine.world.staticPropAnchors) {
+                    Matrix.setIdentityM(modelMatrix, 0)
+                    Matrix.translateM(modelMatrix, 0, anchor.pos.x, anchor.pos.y, anchor.pos.z)
+                    if (anchor.yawDeg != 0f) Matrix.rotateM(modelMatrix, 0, anchor.yawDeg, 0f, 1f, 0f)
+                    if (anchor.pitchDeg != 0f) Matrix.rotateM(modelMatrix, 0, anchor.pitchDeg, 1f, 0f, 0f)
+                    if (anchor.rollDeg != 0f) Matrix.rotateM(modelMatrix, 0, anchor.rollDeg, 0f, 0f, 1f)
+                    if (anchor.scale != 1f) Matrix.scaleM(modelMatrix, 0, anchor.scale, anchor.scale, anchor.scale)
+                    drawVbo(hammerPropVbo.first, hammerPropVbo.second, modelMatrix)
+                }
+            }
+
             // Collectible Items (hidden cleanly until parent container is opened, O(1) lookup)
+            if (whiteTex != boundTexId) {
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, whiteTex)
+                boundTexId = whiteTex
+            }
             setTint(1f, 1f, 1f)
             val itemsList = engine.world.items
             for (i in 0 until itemsList.size) {
@@ -751,7 +835,7 @@ class HouseRenderer(
                     Matrix.rotateM(modelMatrix, 0, thrown.barrelSpinDeg, 0f, 1f, 0f)
                 }
                 Matrix.translateM(modelMatrix, 0, 0f, -spec.centerLocalY, 0f)
-                GLES20.glUniform3f(shader.uTintLoc, 1.08f, 1.08f, 1.08f)
+                setTint(1.08f, 1.08f, 1.08f)
                 drawVbo(vbo, vCount, modelMatrix)
             }
         }
@@ -764,7 +848,7 @@ class HouseRenderer(
         // 7. Render Held Item Viewmodel
         if (heldItem != null && !hideViewmodel) {
             itemVbos[heldItem]?.let { (vbo, vCount) ->
-                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, houseAtlasTextureId)
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, whiteTex)
                 GLES20.glClear(GLES20.GL_DEPTH_BUFFER_BIT)
                 Matrix.setIdentityM(viewMatrix, 0)
                 Matrix.multiplyMM(vpMatrix, 0, projMatrix, 0, viewMatrix, 0)
@@ -776,11 +860,25 @@ class HouseRenderer(
                 Matrix.setIdentityM(modelMatrix, 0)
                 val swayX = cos(engine.walkBobPhase * 0.5f) * 0.014f
                 val swayY = sin(engine.walkBobPhase) * 0.012f
-                Matrix.translateM(modelMatrix, 0, 0.25f + swayX, -0.22f + swayY, -0.52f)
-                Matrix.rotateM(modelMatrix, 0, -28f, 0f, 1f, 0f)
-                Matrix.rotateM(modelMatrix, 0, 18f, 1f, 0f, 0f)
-                Matrix.scaleM(modelMatrix, 0, 0.72f, 0.72f, 0.72f)
-                GLES20.glUniform3f(shader.uTintLoc, 1.1f, 1.1f, 1.1f)
+                Matrix.translateM(modelMatrix, 0, 0.24f + swayX, -0.22f + swayY, -0.50f)
+                when (heldItem) {
+                    ItemType.SHOCK_TASER -> {
+                        Matrix.rotateM(modelMatrix, 0, 162f, 0f, 1f, 0f)
+                        Matrix.rotateM(modelMatrix, 0, -8f, 1f, 0f, 0f)
+                    }
+                    ItemType.VINTAGE_RADIO,
+                    ItemType.ALARM_CLOCK,
+                    ItemType.HARDCOVER_BOOK -> {
+                        Matrix.rotateM(modelMatrix, 0, -32f, 0f, 1f, 0f)
+                        Matrix.rotateM(modelMatrix, 0, 16f, 1f, 0f, 0f)
+                    }
+                    else -> {
+                        Matrix.rotateM(modelMatrix, 0, -24f, 0f, 1f, 0f)
+                        Matrix.rotateM(modelMatrix, 0, -14f, 1f, 0f, 0f)
+                    }
+                }
+                Matrix.scaleM(modelMatrix, 0, 0.74f, 0.74f, 0.74f)
+                setTint(1.08f, 1.08f, 1.08f)
                 drawVbo(vbo, vCount, modelMatrix)
             }
         }
@@ -991,6 +1089,23 @@ class HouseRenderer(
         GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, vertexCount)
     }
 
+    private fun drawBlendVbo(vboId: Int, vertexCount: Int, model: FloatArray) {
+        if (vboId == 0 || vertexCount == 0) return
+        Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, model, 0)
+        GLES20.glUniformMatrix4fv(shader.uModelLoc, 1, false, model, 0)
+        GLES20.glUniformMatrix4fv(shader.uMvpLoc, 1, false, mvpMatrix, 0)
+
+        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, vboId)
+        val stride = 12 * 4
+        GLES20.glVertexAttribPointer(shader.aPosLoc, 3, GLES20.GL_FLOAT, false, stride, 0)
+        GLES20.glVertexAttribPointer(shader.aNormalLoc, 3, GLES20.GL_FLOAT, false, stride, 3 * 4)
+        GLES20.glVertexAttribPointer(shader.aUvLoc, 2, GLES20.GL_FLOAT, false, stride, 6 * 4)
+        GLES20.glVertexAttribPointer(shader.aColorLoc, 3, GLES20.GL_FLOAT, false, stride, 8 * 4)
+        GLES20.glVertexAttribPointer(shader.aAlphaLoc, 1, GLES20.GL_FLOAT, false, stride, 11 * 4)
+
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, vertexCount)
+    }
+
     private fun uploadStaticHouseMesh() {
         val currentWorld = engine.world
         builtWorldRef = currentWorld
@@ -1008,6 +1123,12 @@ class HouseRenderer(
             for (id in oldIds) allocatedVboIds.remove(id)
             staticBatchVbos.clear()
         }
+        if (blendBatchVbos.isNotEmpty()) {
+            val oldBlendIds = IntArray(blendBatchVbos.size) { blendBatchVbos[it].vboId }
+            GLES20.glDeleteBuffers(oldBlendIds.size, oldBlendIds, 0)
+            for (id in oldBlendIds) allocatedVboIds.remove(id)
+            blendBatchVbos.clear()
+        }
 
         val sortedIds = currentWorld.staticBatches.keys.sorted()
         for (matId in sortedIds) {
@@ -1015,6 +1136,14 @@ class HouseRenderer(
             if (verts.isEmpty()) continue
             val vboId = createVbo(verts)
             staticBatchVbos.add(StaticBatchVbo(matId, vboId, verts.size / 11))
+        }
+
+        val sortedBlendIds = currentWorld.blendBatches.keys.sorted()
+        for (matId in sortedBlendIds) {
+            val verts = currentWorld.blendBatches[matId] ?: continue
+            if (verts.isEmpty()) continue
+            val vboId = createVbo(verts)
+            blendBatchVbos.add(StaticBatchVbo(matId, vboId, verts.size / 12))
         }
     }
 
@@ -1032,6 +1161,16 @@ class HouseRenderer(
             )
         }
         doorPanelBoxVboId = createVbo(doorPanel.toFloatArray())
+
+        // Sculpted 3D Doors, Wrought-Iron Courtyard Gate, Vault Safe Door & Brass Lever Handle
+        val woodDoorVerts = MeshShapes.buildSculptedWoodDoorLeaf()
+        sculptedWoodDoorVbo = createVbo(woodDoorVerts) to (woodDoorVerts.size / 11)
+        val ironGateVerts = MeshShapes.buildSculptedIronGateLeaf()
+        sculptedIronGateVbo = createVbo(ironGateVerts) to (ironGateVerts.size / 11)
+        val safeDoorVerts = MeshShapes.buildSculptedSafeDoorLeaf()
+        sculptedSafeDoorVbo = createVbo(safeDoorVerts) to (safeDoorVerts.size / 11)
+        val leverVerts = MeshShapes.buildDoorLeverHandle()
+        leverHandleVbo = createVbo(leverVerts) to (leverVerts.size / 11)
 
         // 0..1 cornered unit boxes for plank / bolt bar (uses dedicated single texture [0..1] UVs)
         val mahog = LowPolyMeshBuilder(fullTextureUvMode = true).apply {
@@ -1138,13 +1277,14 @@ class HouseRenderer(
         }
         wireCutVbo = createVbo(wCut.toFloatArray()) to wCut.vertexCount
 
-        // Sculpted Ceramic Vase
-        val vase = LowPolyMeshBuilder().apply {
-            addTaperedCylinder(0f, 0.0f, 0f, 0.09f, 0.16f, 0.20f, 12, 0.95f, 0.93f, 0.90f, TextureAtlasBuilder.TILE_WHITE_SOLID)
-            addTaperedCylinder(0f, 0.20f, 0f, 0.16f, 0.07f, 0.18f, 12, 0.92f, 0.90f, 0.86f, TextureAtlasBuilder.TILE_WHITE_SOLID)
-            addTaperedCylinder(0f, 0.38f, 0f, 0.07f, 0.095f, 0.10f, 12, 0.96f, 0.94f, 0.90f, TextureAtlasBuilder.TILE_WHITE_SOLID)
-        }
-        vaseVbo = createVbo(vase.toFloatArray()) to vase.vertexCount
+        // Real Bundled Poly Haven CC0 Ceramic Vase & Cross-Pein Hammer Props
+        val vaseVerts = ObjMeshLoader.loadAsset(context, "models/ceramic_vase.obj", targetHeight = 0.36f)
+            ?: MeshShapes.buildCeramicVaseFallback()
+        vaseVbo = createVbo(vaseVerts) to (vaseVerts.size / 11)
+
+        val hammerVerts = ObjMeshLoader.loadAsset(context, "models/cross_pein_hammer.obj", targetHeight = 0.34f)
+            ?: MeshShapes.buildCrossPeinHammerFallback()
+        hammerPropVbo = createVbo(hammerVerts) to (hammerVerts.size / 11)
 
         // Rounded Kitchen Kettle
         val kettle = LowPolyMeshBuilder().apply {
@@ -1318,108 +1458,33 @@ class HouseRenderer(
 
     private fun uploadItemMeshes() {
         for (type in ItemType.entries) {
-            val b = LowPolyMeshBuilder()
             val (r, g, bl) = type.colorRgb
-            when (type) {
-                ItemType.PADLOCK_KEY, ItemType.SAFE_KEY, ItemType.GATE_KEY -> {
-                    b.addEllipticalTapered(0f, 0.0f, 0f, 0.062f, 0.018f, 0.062f, 0.018f, 0.045f, 12, r, g, bl, TextureAtlasBuilder.TILE_METAL)
-                    b.addCylinder(0f, 0.045f, 0f, 0.024f, 0.022f, 10, r * 0.9f, g * 0.9f, bl * 0.9f, TextureAtlasBuilder.TILE_METAL)
-                    b.addCylinder(0f, 0.067f, 0f, 0.014f, 0.22f, 8, r, g, bl, TextureAtlasBuilder.TILE_METAL)
-                    b.addBox(0.014f, 0.20f, -0.010f, 0.056f, 0.225f, 0.010f, r, g, bl, TextureAtlasBuilder.TILE_METAL)
-                    b.addBox(0.014f, 0.238f, -0.010f, 0.046f, 0.258f, 0.010f, r, g, bl, TextureAtlasBuilder.TILE_METAL)
-                    b.addBox(0.014f, 0.268f, -0.010f, 0.066f, 0.288f, 0.010f, r, g, bl, TextureAtlasBuilder.TILE_METAL)
-                }
-                ItemType.CROWBAR -> {
-                    b.addCylinder(0f, 0.0f, 0f, 0.020f, 0.40f, 6, r, g, bl, TextureAtlasBuilder.TILE_METAL)
-                    b.addBox(-0.022f, -0.03f, -0.016f, 0.022f, 0.01f, 0.016f, 0.72f, 0.74f, 0.78f, TextureAtlasBuilder.TILE_METAL)
-                    b.addTaperedCylinder(0f, 0.40f, -0.02f, 0.020f, 0.018f, 0.065f, 6, r, g, bl, TextureAtlasBuilder.TILE_METAL)
-                    b.addBox(-0.019f, 0.445f, -0.075f, 0.019f, 0.478f, -0.012f, 0.72f, 0.74f, 0.78f, TextureAtlasBuilder.TILE_METAL)
-                    b.addBox(-0.018f, 0.395f, -0.105f, 0.018f, 0.455f, -0.068f, 0.76f, 0.78f, 0.82f, TextureAtlasBuilder.TILE_METAL)
-                }
-                ItemType.WRENCH -> {
-                    b.addBox(-0.022f, 0.0f, -0.010f, 0.022f, 0.28f, 0.010f, r, g, bl, TextureAtlasBuilder.TILE_METAL)
-                    b.addBox(-0.014f, 0.04f, -0.013f, 0.014f, 0.22f, 0.013f, 0.46f, 0.50f, 0.56f, TextureAtlasBuilder.TILE_METAL)
-                    b.addCylinder(0f, 0.29f, -0.012f, 0.052f, 0.024f, 10, r, g, bl, TextureAtlasBuilder.TILE_METAL)
-                    b.addBox(-0.056f, 0.29f, -0.014f, -0.022f, 0.375f, 0.014f, r, g, bl, TextureAtlasBuilder.TILE_METAL)
-                    b.addBox(0.022f, 0.29f, -0.014f, 0.056f, 0.375f, 0.014f, r, g, bl, TextureAtlasBuilder.TILE_METAL)
-                }
-                ItemType.FUSE -> {
-                    b.addCylinder(0f, 0.00f, 0f, 0.056f, 0.048f, 12, 0.90f, 0.74f, 0.28f, TextureAtlasBuilder.TILE_METAL)
-                    b.addCylinder(0f, 0.048f, 0f, 0.050f, 0.016f, 12, 0.92f, 0.90f, 0.86f, TextureAtlasBuilder.TILE_WHITE_SOLID)
-                    b.addCylinder(0f, 0.064f, 0f, 0.042f, 0.115f, 12, r, g, bl, TextureAtlasBuilder.TILE_LAMP_GLOW)
-                    b.addCylinder(0f, 0.064f, 0f, 0.011f, 0.115f, 6, 0.98f, 0.70f, 0.24f, TextureAtlasBuilder.TILE_METAL)
-                    b.addCylinder(0f, 0.179f, 0f, 0.050f, 0.016f, 12, 0.92f, 0.90f, 0.86f, TextureAtlasBuilder.TILE_WHITE_SOLID)
-                    b.addCylinder(0f, 0.195f, 0f, 0.056f, 0.048f, 12, 0.90f, 0.74f, 0.28f, TextureAtlasBuilder.TILE_METAL)
-                }
-                ItemType.CUTTING_PLIERS -> {
-                    b.addTaperedCylinder(-0.042f, 0.0f, 0f, 0.016f, 0.018f, 0.16f, 8, r, g, bl, TextureAtlasBuilder.TILE_METAL)
-                    b.addTaperedCylinder(0.042f, 0.0f, 0f, 0.016f, 0.018f, 0.16f, 8, r, g, bl, TextureAtlasBuilder.TILE_METAL)
-                    b.addBox(-0.045f, 0.15f, -0.014f, -0.012f, 0.19f, 0.014f, 0.65f, 0.68f, 0.74f, TextureAtlasBuilder.TILE_METAL)
-                    b.addBox(0.012f, 0.15f, -0.014f, 0.045f, 0.19f, 0.014f, 0.65f, 0.68f, 0.74f, TextureAtlasBuilder.TILE_METAL)
-                    b.addCylinder(0f, 0.185f, -0.018f, 0.034f, 0.036f, 10, 0.76f, 0.78f, 0.84f, TextureAtlasBuilder.TILE_METAL)
-                    b.addBox(-0.026f, 0.215f, -0.012f, -0.004f, 0.305f, 0.012f, 0.82f, 0.84f, 0.90f, TextureAtlasBuilder.TILE_METAL)
-                    b.addBox(0.004f, 0.215f, -0.012f, 0.026f, 0.305f, 0.012f, 0.82f, 0.84f, 0.90f, TextureAtlasBuilder.TILE_METAL)
-                }
-                ItemType.PEPPER_SPRAY -> {
-                    b.addCylinder(0f, 0.0f, 0f, 0.044f, 0.18f, 12, r, g, bl, TextureAtlasBuilder.TILE_METAL)
-                    b.addCylinder(0f, 0.04f, 0f, 0.0455f, 0.09f, 12, 0.16f, 0.16f, 0.18f, TextureAtlasBuilder.TILE_METAL)
-                    b.addTaperedCylinder(0f, 0.18f, 0f, 0.044f, 0.032f, 0.035f, 10, 0.20f, 0.20f, 0.22f, TextureAtlasBuilder.TILE_METAL)
-                    b.addBox(-0.022f, 0.215f, -0.022f, 0.022f, 0.25f, 0.032f, 0.94f, 0.34f, 0.14f, TextureAtlasBuilder.TILE_METAL)
-                }
-                ItemType.SHOCK_TASER -> {
-                    b.addBox(-0.030f, 0.0f, -0.038f, 0.030f, 0.13f, 0.024f, 0.18f, 0.20f, 0.26f, TextureAtlasBuilder.TILE_METAL)
-                    b.addBox(-0.034f, 0.11f, -0.14f, 0.034f, 0.185f, 0.042f, r, g, bl, TextureAtlasBuilder.TILE_METAL)
-                    b.addCylinder(-0.018f, 0.148f, -0.185f, 0.008f, 0.05f, 6, 0.84f, 0.88f, 0.92f, TextureAtlasBuilder.TILE_METAL)
-                    b.addCylinder(0.018f, 0.148f, -0.185f, 0.008f, 0.05f, 6, 0.84f, 0.88f, 0.92f, TextureAtlasBuilder.TILE_METAL)
-                    b.addRoundedDome(0f, 0.15f, -0.185f, 0.018f, 0.014f, 0.014f, 2, 8, 0.45f, 0.95f, 1.0f, TextureAtlasBuilder.TILE_LAMP_GLOW)
-                }
-                ItemType.TABLE_LAMP -> {
-                    b.addTaperedCylinder(0f, 0.0f, 0f, 0.105f, 0.072f, 0.042f, 12, 0.86f, 0.70f, 0.28f, TextureAtlasBuilder.TILE_METAL)
-                    b.addTaperedCylinder(0f, 0.042f, 0f, 0.026f, 0.018f, 0.165f, 10, 0.86f, 0.70f, 0.28f, TextureAtlasBuilder.TILE_METAL)
-                    b.addTaperedCylinder(0f, 0.195f, 0f, 0.155f, 0.088f, 0.175f, 12, r, g, bl, TextureAtlasBuilder.TILE_LAMP_GLOW)
-                }
-                ItemType.CERAMIC_VASE -> {
-                    b.addTaperedCylinder(0f, 0.0f, 0f, 0.068f, 0.118f, 0.135f, 12, r, g, bl, TextureAtlasBuilder.TILE_WHITE_SOLID)
-                    b.addTaperedCylinder(0f, 0.135f, 0f, 0.118f, 0.048f, 0.115f, 12, r * 0.95f, g * 0.95f, bl * 0.95f, TextureAtlasBuilder.TILE_WHITE_SOLID)
-                    b.addTaperedCylinder(0f, 0.25f, 0f, 0.048f, 0.070f, 0.072f, 12, 0.94f, 0.90f, 0.84f, TextureAtlasBuilder.TILE_WHITE_SOLID)
-                }
-                ItemType.METAL_KETTLE -> {
-                    b.addTaperedCylinder(0f, 0.0f, 0f, 0.105f, 0.076f, 0.155f, 12, r, g, bl, TextureAtlasBuilder.TILE_METAL)
-                    b.addRoundedDome(0f, 0.155f, 0f, 0.076f, 0.044f, 0.076f, 3, 10, r * 1.05f, g * 1.05f, bl * 1.05f, TextureAtlasBuilder.TILE_METAL)
-                    b.addCylinder(0f, 0.20f, 0f, 0.018f, 0.024f, 8, 0.18f, 0.18f, 0.20f, TextureAtlasBuilder.TILE_METAL)
-                    b.addTaperedCylinder(0.086f, 0.095f, 0f, 0.020f, 0.012f, 0.072f, 6, r, g, bl, TextureAtlasBuilder.TILE_METAL)
-                }
-                ItemType.VINTAGE_RADIO -> {
-                    b.addBox(-0.125f, 0f, -0.068f, 0.125f, 0.175f, 0.068f, r, g, bl, TextureAtlasBuilder.TILE_MAHOGANY)
-                    b.addCylinder(-0.052f, 0.088f, 0.070f, 0.042f, 0.012f, 10, 0.90f, 0.82f, 0.56f, TextureAtlasBuilder.TILE_LAMP_GLOW)
-                    b.addCylinder(0.062f, 0.065f, 0.070f, 0.019f, 0.014f, 8, 0.84f, 0.72f, 0.30f, TextureAtlasBuilder.TILE_METAL)
-                    b.addCylinder(0.088f, 0.175f, -0.038f, 0.006f, 0.145f, 6, 0.78f, 0.80f, 0.84f, TextureAtlasBuilder.TILE_METAL)
-                }
-                ItemType.HARDCOVER_BOOK -> {
-                    b.addBox(-0.105f, 0f, -0.078f, 0.105f, 0.044f, 0.078f, r, g, bl, TextureAtlasBuilder.TILE_FABRIC_SOFA)
-                    b.addBox(-0.098f, 0.008f, -0.070f, 0.102f, 0.036f, 0.070f, 0.92f, 0.88f, 0.78f, TextureAtlasBuilder.TILE_WHITE_SOLID)
-                    b.addBox(-0.108f, 0.002f, -0.079f, -0.096f, 0.042f, 0.079f, 0.88f, 0.72f, 0.28f, TextureAtlasBuilder.TILE_METAL)
-                }
-                ItemType.BRASS_CANDLESTICK -> {
-                    b.addTaperedCylinder(0f, 0.0f, 0f, 0.072f, 0.022f, 0.036f, 10, r, g, bl, TextureAtlasBuilder.TILE_METAL)
-                    b.addTaperedCylinder(0f, 0.036f, 0f, 0.018f, 0.030f, 0.145f, 10, r, g, bl, TextureAtlasBuilder.TILE_METAL)
-                    b.addCylinder(0f, 0.18f, 0f, 0.017f, 0.095f, 8, 0.95f, 0.92f, 0.82f, TextureAtlasBuilder.TILE_WHITE_SOLID)
-                    b.addRoundedDome(0f, 0.282f, 0f, 0.011f, 0.022f, 0.011f, 2, 6, 1.0f, 0.78f, 0.28f, TextureAtlasBuilder.TILE_LAMP_GLOW)
-                }
-                ItemType.ALARM_CLOCK -> {
-                    b.addCylinder(0f, 0.088f, 0f, 0.072f, 0.038f, 12, 0.24f, 0.26f, 0.30f, TextureAtlasBuilder.TILE_METAL)
-                    b.addCylinder(0f, 0.088f, 0.012f, 0.056f, 0.022f, 12, 0.94f, 0.92f, 0.84f, TextureAtlasBuilder.TILE_WHITE_SOLID)
-                    b.addRoundedDome(-0.048f, 0.165f, 0f, 0.026f, 0.022f, 0.026f, 2, 8, 0.88f, 0.72f, 0.28f, TextureAtlasBuilder.TILE_METAL)
-                    b.addRoundedDome(0.048f, 0.165f, 0f, 0.026f, 0.022f, 0.026f, 2, 8, 0.88f, 0.72f, 0.28f, TextureAtlasBuilder.TILE_METAL)
-                    b.addCylinder(-0.042f, 0.0f, 0f, 0.009f, 0.026f, 6, 0.82f, 0.72f, 0.30f, TextureAtlasBuilder.TILE_METAL)
-                    b.addCylinder(0.042f, 0.0f, 0f, 0.009f, 0.026f, 6, 0.82f, 0.72f, 0.30f, TextureAtlasBuilder.TILE_METAL)
-                }
-                ItemType.PORCELAIN_MUG -> {
-                    b.addTaperedCylinder(0f, 0.0f, 0f, 0.048f, 0.056f, 0.115f, 12, r, g, bl, TextureAtlasBuilder.TILE_WHITE_SOLID)
-                    b.addBox(0.052f, 0.026f, -0.010f, 0.082f, 0.092f, 0.010f, r * 0.92f, g * 0.92f, bl * 0.92f, TextureAtlasBuilder.TILE_WHITE_SOLID)
-                }
+            val verts: FloatArray = when (type) {
+                ItemType.PADLOCK_KEY,
+                ItemType.SAFE_KEY,
+                ItemType.GATE_KEY -> MeshShapes.buildKeyMesh(r, g, bl)
+                ItemType.CROWBAR ->
+                    ObjMeshLoader.loadAsset(context, "models/crowbar.obj", targetHeight = 0.45f)
+                        ?: MeshShapes.buildCrowbarFallback()
+                ItemType.WRENCH ->
+                    ObjMeshLoader.loadAsset(context, "models/adjustable_wrench.obj", targetHeight = 0.375f)
+                        ?: MeshShapes.buildWrenchFallback()
+                ItemType.FUSE -> MeshShapes.buildFuse()
+                ItemType.CUTTING_PLIERS -> MeshShapes.buildCuttingPliers()
+                ItemType.PEPPER_SPRAY -> MeshShapes.buildPepperSpray()
+                ItemType.SHOCK_TASER -> MeshShapes.buildShockTaser()
+                ItemType.TABLE_LAMP -> MeshShapes.buildTableLamp()
+                ItemType.CERAMIC_VASE ->
+                    ObjMeshLoader.loadAsset(context, "models/ceramic_vase.obj", targetHeight = 0.322f)
+                        ?: MeshShapes.buildCeramicVaseFallback()
+                ItemType.METAL_KETTLE -> MeshShapes.buildMetalKettle()
+                ItemType.VINTAGE_RADIO -> MeshShapes.buildVintageRadio()
+                ItemType.HARDCOVER_BOOK -> MeshShapes.buildHardcoverBook()
+                ItemType.BRASS_CANDLESTICK -> MeshShapes.buildBrassCandlestick()
+                ItemType.ALARM_CLOCK -> MeshShapes.buildAlarmClock()
+                ItemType.PORCELAIN_MUG -> MeshShapes.buildPorcelainMug()
             }
-            itemVbos[type] = createVbo(b.toFloatArray()) to b.vertexCount
+            itemVbos[type] = createVbo(verts) to (verts.size / 11)
         }
     }
 

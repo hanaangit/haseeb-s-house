@@ -9,6 +9,7 @@ class HouseShader {
     val aNormalLoc: Int
     val aUvLoc: Int
     val aColorLoc: Int
+    val aAlphaLoc: Int
 
     val uMvpLoc: Int
     val uModelLoc: Int
@@ -35,6 +36,7 @@ class HouseShader {
         aNormalLoc = GLES20.glGetAttribLocation(programId, "aNormal")
         aUvLoc = GLES20.glGetAttribLocation(programId, "aUv")
         aColorLoc = GLES20.glGetAttribLocation(programId, "aColor")
+        aAlphaLoc = GLES20.glGetAttribLocation(programId, "aAlpha")
 
         uMvpLoc = GLES20.glGetUniformLocation(programId, "uMvp")
         uModelLoc = GLES20.glGetUniformLocation(programId, "uModel")
@@ -62,11 +64,13 @@ class HouseShader {
             attribute vec3 aNormal;
             attribute vec2 aUv;
             attribute vec3 aColor;
+            attribute float aAlpha;
 
             varying vec3 vWorldPos;
             varying vec3 vNormal;
             varying vec2 vUv;
             varying vec3 vColor;
+            varying float vAlpha;
 
             void main() {
                 vec4 worldPos = uModel * vec4(aPos, 1.0);
@@ -74,6 +78,7 @@ class HouseShader {
                 vNormal = normalize(mat3(uModel) * aNormal);
                 vUv = aUv;
                 vColor = aColor;
+                vAlpha = aAlpha;
                 gl_Position = uMvp * vec4(aPos, 1.0);
             }
         """
@@ -92,6 +97,7 @@ class HouseShader {
             varying vec3 vNormal;
             varying vec2 vUv;
             varying vec3 vColor;
+            varying float vAlpha;
 
             vec3 calcPointLight(vec3 lightPos, vec3 lightColor, float radius, vec3 n, vec3 pos, vec3 viewDir) {
                 vec3 toLight = lightPos - pos;
@@ -200,7 +206,7 @@ class HouseShader {
                 float fogFactor = exp(-camDist * fogDensity);
                 vec3 finalColor = mix(fogColor, litColor, max(clamp(fogFactor, 0.0, 1.0), isSkyBackdrop * 0.92));
 
-                gl_FragColor = vec4(finalColor, 1.0);
+                gl_FragColor = vec4(finalColor, clamp(vAlpha, 0.0, 1.0));
             }
         """
     }

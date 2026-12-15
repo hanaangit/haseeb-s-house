@@ -1165,6 +1165,13 @@ class HouseEngine(
                 }
             }
         }
+        if (BackyardTerrain.isInsideBackyardWalkArea(x, z) &&
+            !BackyardTerrain.isInsideShed(x, z) &&
+            abs(bestY) <= 0.04f &&
+            currentY in -0.5f..0.95f
+        ) {
+            return BackyardTerrain.heightAt(x, z)
+        }
         return bestY
     }
 
@@ -1252,7 +1259,16 @@ class HouseEngine(
                 }
             }
         }
-        return if (bestY < -9f) 0f else bestY
+        val resolvedY = if (bestY < -9f) 0f else bestY
+        if (BackyardTerrain.isInsideBackyardWalkArea(x, z) &&
+            !BackyardTerrain.isInsideShed(x, z) &&
+            resolvedY <= 0.02f &&
+            curY in -0.5f..0.95f
+        ) {
+            val terrainY = BackyardTerrain.heightAt(x, z)
+            if (terrainY <= curY + 0.25f) return terrainY
+        }
+        return resolvedY
     }
 
     /**

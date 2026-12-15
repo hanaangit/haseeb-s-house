@@ -54,13 +54,15 @@ object TextureAtlasBuilder {
     const val MAT_MOON_DISC = 28
     const val MAT_PAINTING_STARRY = 29
     const val MAT_PAINTING_NIGHT_WATCH = 30
+    const val MAT_GRAVEL_PATH = 31
+    const val MAT_MUD_SOIL = 32
 
     /**
      * Uploads dedicated high-resolution GL textures (bundled CC0 photo maps + paintings)
      * for HouseRenderer static geometry, doors, props, items, and wall-mounted artwork.
      */
     fun uploadMaterialTextures(context: Context): Map<Int, Int> {
-        val map = HashMap<Int, Int>(32)
+        val map = HashMap<Int, Int>(36)
 
         fun gen(matId: Int, size: Int, repeat: Boolean, builder: (IntArray, Int) -> Unit) {
             val px = IntArray(size * size)
@@ -77,7 +79,7 @@ object TextureAtlasBuilder {
         map[TILE_BATHROOM] = uploadDrawableTexture(context, R.drawable.tex_cream_marble, repeat = true)
         map[TILE_BASEMENT_STONE] = uploadDrawableTexture(context, R.drawable.tex_basement_stone, repeat = true)
         map[TILE_MAHOGANY] = uploadDrawableTexture(context, R.drawable.tex_mahogany_wood, repeat = true)
-        map[TILE_RUG_RED] = uploadDrawableTexture(context, R.drawable.tex_persian_rug, repeat = true)
+        map[TILE_RUG_RED] = uploadDrawableTexture(context, R.drawable.tex_persian_rug, repeat = false)
         map[TILE_FABRIC_SOFA] = uploadDrawableTexture(context, R.drawable.tex_velvet_fabric, repeat = true)
         map[TILE_FIREPLACE_BRICK] = uploadDrawableTexture(context, R.drawable.tex_fireplace_brick, repeat = true)
         map[TILE_CEILING] = uploadDrawableTexture(context, R.drawable.tex_plaster_ceiling, repeat = true)
@@ -90,8 +92,8 @@ object TextureAtlasBuilder {
 
         map[MAT_WASHROOM_SLATE] = uploadDrawableTexture(context, R.drawable.tex_washroom_slate, repeat = true)
         map[MAT_OAK_FURNITURE] = uploadDrawableTexture(context, R.drawable.tex_oak_furniture, repeat = true)
-        map[MAT_DOOR_WOOD] = uploadDrawableTexture(context, R.drawable.tex_door_wood, repeat = false)
-        map[MAT_DOOR_GATE] = uploadDrawableTexture(context, R.drawable.tex_iron_gate, repeat = false)
+        map[MAT_DOOR_WOOD] = uploadDrawableTexture(context, R.drawable.tex_door_wood, repeat = true)
+        map[MAT_DOOR_GATE] = uploadDrawableTexture(context, R.drawable.tex_iron_gate, repeat = true)
         map[MAT_BED_LINEN] = uploadDrawableTexture(context, R.drawable.tex_bed_linen, repeat = true)
         map[MAT_ROOF_SHINGLE] = uploadDrawableTexture(context, R.drawable.tex_roof_shingle, repeat = true)
         map[MAT_BARK_PINE] = uploadDrawableTexture(context, R.drawable.tex_pine_bark, repeat = true)
@@ -104,6 +106,8 @@ object TextureAtlasBuilder {
         map[MAT_PAINTING_SCREAM] = uploadDrawableTexture(context, R.drawable.painting_the_scream, repeat = false)
         map[MAT_PAINTING_STARRY] = uploadDrawableTexture(context, R.drawable.painting_starry_night, repeat = false)
         map[MAT_PAINTING_NIGHT_WATCH] = uploadDrawableTexture(context, R.drawable.painting_night_watch, repeat = false)
+        map[MAT_GRAVEL_PATH] = uploadDrawableTexture(context, R.drawable.tex_gravel_path, repeat = true)
+        map[MAT_MUD_SOIL] = uploadDrawableTexture(context, R.drawable.tex_mud_soil, repeat = true)
 
         return map
     }

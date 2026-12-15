@@ -8,6 +8,7 @@ import com.example.game.model.HideSpotEntity
 import com.example.game.model.NoiseEvent
 import com.example.game.model.Vec3
 import com.example.game.model.WaypointNode
+import com.example.game.world.BackyardTerrain
 import com.example.game.world.FloorSupport
 import com.example.game.world.HouseLayoutBuilder
 import com.example.game.world.StairRamp
@@ -23,8 +24,8 @@ import kotlin.random.Random
  * Granny-inspired relentless 3D AI controller for Haseeb:
  * - True 3D pitch-aware 3-point vision (head/chest/shin) across multi-floor stairwells & guardrails
  * - Close-proximity 2.1m rear/side body sense when player is not crouching silently
- * - Preallocated primitive-buffer 3D Euclidean A* + funnel string-pulling (zero per-tick allocations)
- * - Continuous wall-slide normal projection + doorway centering + 0.75s sliding progress monitor
+ * - Preallocated primitive-buffer 3D multi-start/multi-goal A* + funnel string-pulling & hysteresis
+ * - Continuous wall-slide normal projection + tangent obstacle steering + doorway centering
  * - Timestamped sound-urgency hierarchy, momentum LKP extrapolation, hide-spot peering, patrol door closing
  */
 class HaseebAiController(
@@ -42,11 +43,12 @@ class HaseebAiController(
 
         const val ARRIVAL_XZ = 0.42f
         const val ARRIVAL_Y = 0.65f
-        const val CHASE_REPLAN_INTERVAL = 0.25f
-        const val PROGRESS_WINDOW_SEC = 0.75f
+        const val CHASE_REPLAN_INTERVAL = 0.65f
+        const val CHASE_SWITCH_HYSTERESIS_M = 0.90f
+        const val PROGRESS_WINDOW_SEC = 0.95f
         const val PROGRESS_MIN_DISPLACEMENT = 0.25f
         const val EDGE_PENALTY_DURATION = 6.0f
-        const val EDGE_PENALTY_COST = 35.0f
+        const val EDGE_PENALTY_COST = 12.0f
 
         const val MAX_PENALTIES = 64
         const val HIST_CAP = 32
@@ -82,7 +84,17 @@ class HaseebAiController(
     private var rawPathLen = 0
     private var smoothPath = IntArray(0)
     private var smoothPathLen = 0
+    private var candSmoothPath = IntArray(0)
+    private var candSmoothPathLen = 0
     private var patrolCandidates = IntArray(0)
+
+    private val startCandIds = IntArray(3)
+    private val startCandCosts = FloatArray(3)
+    private var startCandCount = 0
+    private val goalCandIds = IntArray(3)
+    private val goalCandEndCosts = FloatArray(3)
+    private var goalCandCount = 0
+    private val steerAnglesDeg = floatArrayOf(0f, 35f, -35f, 65f, -65f, 88f, -88f)
 
     private var hideCount = 0
     private var hideSpotX = FloatArray(0)
@@ -146,6 +158,13 @@ class HaseebAiController(
     private var lastSeenZ = 0f
     private var lastGoalPlayerWp = -1
     private var lostSightTimer = 0f
+    private var directPursuitLockSec = 0f
+    private var chasePathGoalX = 0f
+    private var chasePathGoalY = 0f
+    private var chasePathGoalZ = 0f
+    private var isTurningSharply = false
+    private var steerSideBias = 1f
+    private var steerSideBiasTimer = 0f
 
     // Player tracking & velocity estimation for doorway/stairway momentum projection
     private var hasLastPlayerPos = false
@@ -236,6 +255,7 @@ class HaseebAiController(
             heapPos = IntArray(n)
             rawPath = IntArray(n + 8)
             smoothPath = IntArray(n + 8)
+            candSmoothPath = IntArray(n + 8)
             patrolCandidates = IntArray(n)
         }
 
@@ -267,6 +287,7 @@ class HaseebAiController(
 
         smoothPathLen = 0
         rawPathLen = 0
+        candSmoothPathLen = 0
         pathIndex = 0
         prevWaypointId = -1
         goalWaypointId = -1
@@ -275,6 +296,13 @@ class HaseebAiController(
         hasLastSeen = false
         lastGoalPlayerWp = -1
         lostSightTimer = 0f
+        directPursuitLockSec = 0f
+        chasePathGoalX = 0f
+        chasePathGoalY = 0f
+        chasePathGoalZ = 0f
+        isTurningSharply = false
+        steerSideBias = 1f
+        steerSideBiasTimer = 0f
         hasLastPlayerPos = false
         playerVelX = 0f
         playerVelY = 0f
@@ -405,6 +433,9 @@ class HaseebAiController(
         this.lungeTimer = 0f
         this.crouchPeerBlend = 0f
         this.prevAnimState = this.state
+        this.directPursuitLockSec = 0f
+        this.isTurningSharply = false
+        this.steerSideBiasTimer = 0f
         resetProgressWindow()
         if (this.state == HaseebAiState.PATROL) {
             pickRandomPatrolPath()
@@ -520,6 +551,9 @@ class HaseebAiController(
         }
         if (lungeTimer > 0f) {
             lungeTimer = (lungeTimer - dt).coerceAtLeast(0f)
+        }
+        if (steerSideBiasTimer > 0f) {
+            steerSideBiasTimer = (steerSideBiasTimer - dt).coerceAtLeast(0f)
         }
 
         // Track player velocity cleanly without allocations
@@ -910,31 +944,54 @@ class HaseebAiController(
                 val tdx = tx - posX
                 val tdz = tz - posZ
                 val targetHoriz = sqrt(tdx * tdx + tdz * tdz)
-                val canDirectPursue = targetHoriz < 7.5f &&
-                    (abs(ty - posY) < 0.75f || onSameStairRamp(posX, posZ, tx, tz)) &&
+                val sameFloorOrRampChase = abs(ty - posY) < 0.75f || onSameStairRamp(posX, posZ, tx, tz)
+                val clearDirectWalk = targetHoriz < 7.5f &&
+                    sameFloorOrRampChase &&
                     hasClearWalkSegment(posX, posY, posZ, tx, ty, tz)
 
-                if (canDirectPursue) {
-                    moveToward(tx, ty, tz, chaseSpeed, dt, maxTurnRateDeg = chaseTurnRate)
+                if (clearDirectWalk) {
+                    directPursuitLockSec = 0.35f
+                } else if (directPursuitLockSec > 0f) {
+                    if (targetHoriz >= 8.0f ||
+                        !sameFloorOrRampChase ||
+                        !hasClear3dRay(posX, posY + 1.15f, posZ, tx, ty + 1.15f, tz, unlockedDoorsBlock = false)
+                    ) {
+                        directPursuitLockSec = 0f
+                    } else {
+                        directPursuitLockSec = (directPursuitLockSec - dt).coerceAtLeast(0f)
+                    }
+                }
+
+                if (clearDirectWalk || directPursuitLockSec > 0f) {
+                    moveDirectWithObstacleSteer(tx, ty, tz, chaseSpeed, dt, maxTurnRateDeg = chaseTurnRate)
                     monitorProgressWindow(tx, ty, tz, dt, isDirectPursuit = true)
                     chaseReplanTimer = 0f
                 } else {
                     chaseReplanTimer -= dt
-                    val targetWpNow = findNearestReachableWaypoint(tx, ty, tz)
+                    val targetFloorChanged = abs(ty - chasePathGoalY) > 1.2f
                     if (smoothPathLen == 0 ||
                         pathIndex >= smoothPathLen ||
                         chaseReplanTimer <= 0f ||
-                        targetWpNow != lastGoalPlayerWp
+                        targetFloorChanged
                     ) {
-                        lastGoalPlayerWp = targetWpNow
-                        routeToCoords(tx, ty, tz)
+                        val useHysteresis = smoothPathLen > 0 && pathIndex < smoothPathLen
+                        routeToCoords(tx, ty, tz, allowHysteresis = useHysteresis)
                         chaseReplanTimer = CHASE_REPLAN_INTERVAL
                     }
-                    followCurrentPath(dt, chaseSpeed, maxTurnRateDeg = chaseTurnRate) {
-                        if (hasClearWalkSegment(posX, posY, posZ, tx, ty, tz)) {
-                            moveToward(tx, ty, tz, chaseSpeed, dt, maxTurnRateDeg = chaseTurnRate)
-                        } else {
-                            routeToCoords(tx, ty, tz)
+                    if (smoothPathLen <= 1 &&
+                        abs(ty - posY) < 0.75f &&
+                        targetHoriz < 6.5f &&
+                        hasClear3dRay(posX, posY + 1.15f, posZ, tx, ty + 1.15f, tz, unlockedDoorsBlock = false)
+                    ) {
+                        moveDirectWithObstacleSteer(tx, ty, tz, chaseSpeed, dt, maxTurnRateDeg = chaseTurnRate)
+                        monitorProgressWindow(tx, ty, tz, dt, isDirectPursuit = true)
+                    } else {
+                        followCurrentPath(dt, chaseSpeed, maxTurnRateDeg = chaseTurnRate) {
+                            if (hasClearWalkSegment(posX, posY, posZ, tx, ty, tz)) {
+                                moveToward(tx, ty, tz, chaseSpeed, dt, maxTurnRateDeg = chaseTurnRate)
+                            } else {
+                                moveDirectWithObstacleSteer(tx, ty, tz, chaseSpeed, dt, maxTurnRateDeg = chaseTurnRate)
+                            }
                         }
                     }
                 }
@@ -1357,6 +1414,7 @@ class HaseebAiController(
         yawDeg = smoothAngleToward(yawDeg, desiredYaw, maxTurnRateDeg * dt)
 
         val yawDiff = abs(normalizeAngleDelta(desiredYaw - yawDeg))
+        isTurningSharply = yawDiff > 65f
         val turnSpeedFactor = if (yawDiff > 95f) 0.55f else 1.0f
 
         val step = minOf(speed * turnSpeedFactor * dt, distXZ)
@@ -1555,7 +1613,105 @@ class HaseebAiController(
                 }
             }
         }
+        if (BackyardTerrain.isInsideBackyardWalkArea(x, z) &&
+            !BackyardTerrain.isInsideShed(x, z) &&
+            abs(bestY) <= 0.04f &&
+            currentY in -0.5f..0.95f
+        ) {
+            return BackyardTerrain.heightAt(x, z)
+        }
         return bestY
+    }
+
+    /**
+     * Moves toward (tx, ty, tz) while tangentially steering around localized props/trees/well
+     * when straight-line pursuit is clipped by a narrow trunk or prop collider.
+     */
+    private fun moveDirectWithObstacleSteer(
+        tx: Float, ty: Float, tz: Float,
+        speed: Float,
+        dt: Float,
+        maxTurnRateDeg: Float = 260f
+    ): Float {
+        val rawDx = tx - posX
+        val rawDz = tz - posZ
+        val distXZ = sqrt(rawDx * rawDx + rawDz * rawDz)
+        if (distXZ < 0.03f) return 0f
+
+        val baseDirX = rawDx / distXZ
+        val baseDirZ = rawDz / distXZ
+
+        // Fast path: short straight probe is completely clear
+        val straightDist = minOf(0.85f, distXZ)
+        val probeX0 = posX + baseDirX * straightDist
+        val probeZ0 = posZ + baseDirZ * straightDist
+        if (!collidesAt(posX + baseDirX * minOf(0.40f, distXZ), posZ + baseDirZ * minOf(0.40f, distXZ),
+                HASEEB_RADIUS, posY + HASEEB_BODY_BOTTOM, posY + HASEEB_BODY_TOP) &&
+            hasClearWalkSegment(posX, posY, posZ, probeX0, posY, probeZ0)
+        ) {
+            return moveToward(tx, ty, tz, speed, dt, maxTurnRateDeg)
+        }
+
+        val yawRad = yawDeg * DEG_TO_RAD
+        val curFwdX = sin(yawRad)
+        val curFwdZ = cos(yawRad)
+
+        var bestSteerDeg = 0f
+        var bestScore = -Float.MAX_VALUE
+        var foundSteer = false
+
+        val hasFloors = floorSupports.isNotEmpty() || stairRamps.isNotEmpty()
+        val bodyBottom = posY + HASEEB_BODY_BOTTOM
+        val bodyTop = posY + HASEEB_BODY_TOP
+
+        for (i in steerAnglesDeg.indices) {
+            val angleDeg = steerAnglesDeg[i]
+            val angRad = angleDeg * DEG_TO_RAD
+            val cosA = cos(angRad)
+            val sinA = sin(angRad)
+            val candDirX = baseDirX * cosA - baseDirZ * sinA
+            val candDirZ = baseDirX * sinA + baseDirZ * cosA
+
+            val checkDist = minOf(0.75f, maxOf(0.45f, distXZ))
+            val checkX = posX + candDirX * checkDist
+            val checkZ = posZ + candDirZ * checkDist
+            val nearX = posX + candDirX * 0.34f
+            val nearZ = posZ + candDirZ * 0.34f
+
+            if (collidesAt(nearX, nearZ, HASEEB_RADIUS, bodyBottom, bodyTop)) continue
+            if (collidesAt(checkX, checkZ, HASEEB_RADIUS, bodyBottom, bodyTop)) continue
+            if (hasFloors && abs(solveFloorY(checkX, checkZ, posY) - posY) > 0.72f) continue
+
+            val dotTarget = candDirX * baseDirX + candDirZ * baseDirZ
+            val dotHeading = candDirX * curFwdX + candDirZ * curFwdZ
+            val biasBonus = if (steerSideBiasTimer > 0f && angleDeg * steerSideBias > 0f) 0.22f else 0f
+            val score = dotTarget + dotHeading * 0.32f + biasBonus
+            if (score > bestScore) {
+                bestScore = score
+                bestSteerDeg = angleDeg
+                foundSteer = true
+            }
+        }
+
+        if (foundSteer && abs(bestSteerDeg) > 1f) {
+            steerSideBias = if (bestSteerDeg > 0f) 1f else -1f
+            steerSideBiasTimer = 0.65f
+            val angRad = bestSteerDeg * DEG_TO_RAD
+            val cosA = cos(angRad)
+            val sinA = sin(angRad)
+            val steerDirX = baseDirX * cosA - baseDirZ * sinA
+            val steerDirZ = baseDirX * sinA + baseDirZ * cosA
+            val steerHorizon = maxOf(1.6f, minOf(2.4f, distXZ))
+            return moveToward(
+                posX + steerDirX * steerHorizon,
+                ty,
+                posZ + steerDirZ * steerHorizon,
+                speed,
+                dt,
+                maxTurnRateDeg
+            )
+        }
+        return moveToward(tx, ty, tz, speed, dt, maxTurnRateDeg)
     }
 
     // =========================================================================
@@ -1646,6 +1802,11 @@ class HaseebAiController(
         dt: Float,
         isDirectPursuit: Boolean
     ): Boolean {
+        if (isTurningSharply) {
+            resetProgressWindow()
+            return false
+        }
+
         val td = abs(tx - progTargetX) + abs(ty - progTargetY) + abs(tz - progTargetZ)
         if (td > 0.65f && !isDirectPursuit) {
             resetProgressWindow()
@@ -1883,12 +2044,346 @@ class HaseebAiController(
         computePath(startId, goalId)
     }
 
-    private fun routeToCoords(tx: Float, ty: Float, tz: Float) {
+    private fun routeToCoords(tx: Float, ty: Float, tz: Float, allowHysteresis: Boolean = false) {
         if (wpCount == 0) return
-        val startId = findNearestReachableWaypoint(posX, posY, posZ)
-        val goalId = findNearestReachableWaypoint(tx, ty, tz)
-        prevWaypointId = startId
-        computePath(startId, goalId)
+
+        val prevStartIdx = pathIndex
+        val candCost = computeMultiSeedPath(tx, ty, tz, writeToCandidate = allowHysteresis)
+
+        if (!allowHysteresis) {
+            chasePathGoalX = tx
+            chasePathGoalY = ty
+            chasePathGoalZ = tz
+            return
+        }
+
+        val targetMovedDx = tx - chasePathGoalX
+        val targetMovedDz = tz - chasePathGoalZ
+        val targetMovedSq = targetMovedDx * targetMovedDx + targetMovedDz * targetMovedDz
+        val floorChanged = abs(ty - chasePathGoalY) > 1.2f
+        val curRemaining = remainingSmoothPathDistance(tx, ty, tz)
+
+        val shouldSwitch = curRemaining >= Float.MAX_VALUE * 0.5f ||
+            candSmoothPathLen == 0 ||
+            candCost + CHASE_SWITCH_HYSTERESIS_M < curRemaining ||
+            ((floorChanged || targetMovedSq >= 1.21f) && candCost < curRemaining + 0.35f)
+
+        if (shouldSwitch) {
+            for (i in 0 until candSmoothPathLen) {
+                smoothPath[i] = candSmoothPath[i]
+            }
+            smoothPathLen = candSmoothPathLen
+            pathIndex = skipLeadingReachable(smoothPath, smoothPathLen)
+            if (smoothPathLen > 0) {
+                goalWaypointId = smoothPath[smoothPathLen - 1]
+                prevWaypointId = smoothPath[pathIndex]
+            }
+            chasePathGoalX = tx
+            chasePathGoalY = ty
+            chasePathGoalZ = tz
+            lastGoalPlayerWp = goalWaypointId
+        } else {
+            pathIndex = prevStartIdx
+        }
+    }
+
+    private fun remainingSmoothPathDistance(tx: Float, ty: Float, tz: Float): Float {
+        if (smoothPathLen == 0 || pathIndex >= smoothPathLen) return Float.MAX_VALUE
+        val firstWp = smoothPath[pathIndex]
+        if (!isWaypointDoorPassable(firstWp)) return Float.MAX_VALUE
+        var total = dist3dWeighted(posX, posY, posZ, wpX[firstWp], wpY[firstWp], wpZ[firstWp])
+        var i = pathIndex
+        while (i + 1 < smoothPathLen) {
+            val u = smoothPath[i]
+            val v = smoothPath[i + 1]
+            if (!isWaypointDoorPassable(v) || isLockedDoorBetween(u, v)) return Float.MAX_VALUE
+            total += dist3dWeighted(wpX[u], wpY[u], wpZ[u], wpX[v], wpY[v], wpZ[v])
+            i++
+        }
+        val lastWp = smoothPath[smoothPathLen - 1]
+        total += dist3dWeighted(wpX[lastWp], wpY[lastWp], wpZ[lastWp], tx, ty, tz)
+        return total
+    }
+
+    private fun skipLeadingReachable(pathArr: IntArray, len: Int): Int {
+        var bestStartIdx = 0
+        val maxProbe = minOf(len - 1, 4)
+        var k = maxProbe
+        while (k >= 1) {
+            val nid = pathArr[k]
+            if (hasClearWalkSegment(posX, posY, posZ, wpX[nid], wpY[nid], wpZ[nid])) {
+                bestStartIdx = k
+                break
+            }
+            k--
+        }
+        return bestStartIdx
+    }
+
+    private fun collectWaypointCandidates(
+        px: Float, py: Float, pz: Float,
+        outIds: IntArray,
+        outCosts: FloatArray,
+        isStart: Boolean
+    ): Int {
+        var count = 0
+        val yawRad = yawDeg * DEG_TO_RAD
+        val fwdX = sin(yawRad)
+        val fwdZ = cos(yawRad)
+
+        fun tryInsert(id: Int, cost: Float) {
+            var pos = -1
+            for (k in 0 until count) {
+                if (cost < outCosts[k]) {
+                    pos = k
+                    break
+                }
+            }
+            if (pos == -1) {
+                if (count < outIds.size) {
+                    outIds[count] = id
+                    outCosts[count] = cost
+                    count++
+                }
+            } else {
+                val end = minOf(count, outIds.size - 1)
+                var j = end
+                while (j > pos) {
+                    outIds[j] = outIds[j - 1]
+                    outCosts[j] = outCosts[j - 1]
+                    j--
+                }
+                outIds[pos] = id
+                outCosts[pos] = cost
+                if (count < outIds.size) count++
+            }
+        }
+
+        // Pass 1: Clear walk-segment waypoints (best accuracy; no wall-clipping start/goal)
+        for (i in 0 until wpCount) {
+            if (!isWaypointDoorPassable(i)) continue
+            val wx = wpX[i]
+            val wy = wpY[i]
+            val wz = wpZ[i]
+            val dx = wx - px
+            val dy = wy - py
+            val dz = wz - pz
+            val baseCost = sqrt(dx * dx + dy * dy * 1.35f + dz * dz)
+            if (baseCost > 16f && abs(dy) > 3.5f) continue
+            val clear = if (isStart) {
+                hasClearWalkSegment(px, py, pz, wx, wy, wz)
+            } else {
+                hasClearWalkSegment(wx, wy, wz, px, py, pz)
+            }
+            if (!clear) continue
+            var rankedCost = if (isStart) baseCost else baseCost * 1.15f
+            if (isStart && baseCost > 0.65f) {
+                val inv = 1f / maxOf(0.1f, sqrt(dx * dx + dz * dz))
+                val dot = dx * inv * fwdX + dz * inv * fwdZ
+                if (dot < -0.17f) {
+                    // Turning backward behind Haseeb costs ~1.65m compared to continuing forward
+                    rankedCost += 1.65f
+                }
+            }
+            tryInsert(i, rankedCost)
+        }
+        if (count > 0) return count
+
+        // Pass 2: Clear 3D sightline fallback on close floor range
+        for (i in 0 until wpCount) {
+            if (!isWaypointDoorPassable(i)) continue
+            val wx = wpX[i]
+            val wy = wpY[i]
+            val wz = wpZ[i]
+            val dx = wx - px
+            val dy = wy - py
+            val dz = wz - pz
+            if (abs(dy) > 2.2f) continue
+            val rayOk = hasClear3dRay(px, py + 1.15f, pz, wx, wy + 1.15f, wz, unlockedDoorsBlock = false)
+            if (rayOk) {
+                val baseCost = sqrt(dx * dx + dy * dy * 1.35f + dz * dz)
+                tryInsert(i, baseCost)
+            }
+        }
+        if (count > 0) return count
+
+        // Pass 3: Closest waypoint heavily favoring matching floor
+        var bestId = 0
+        var bestScore = Float.MAX_VALUE
+        for (i in 0 until wpCount) {
+            if (!isWaypointDoorPassable(i)) continue
+            val dx = wpX[i] - px
+            val dy = wpY[i] - py
+            val dz = wpZ[i] - pz
+            val s = sqrt(dx * dx + dz * dz) + abs(dy) * 4.5f
+            if (s < bestScore) {
+                bestScore = s
+                bestId = i
+            }
+        }
+        outIds[0] = bestId
+        outCosts[0] = bestScore
+        return 1
+    }
+
+    private fun multiGoalHeuristic(nodeId: Int): Float {
+        var minH = Float.MAX_VALUE
+        for (g in 0 until goalCandCount) {
+            val gid = goalCandIds[g]
+            val h = heuristic3d(nodeId, gid) + goalCandEndCosts[g]
+            if (h < minH) minH = h
+        }
+        return if (minH == Float.MAX_VALUE) 0f else minH
+    }
+
+    private fun computeMultiSeedPath(tx: Float, ty: Float, tz: Float, writeToCandidate: Boolean): Float {
+        startCandCount = collectWaypointCandidates(posX, posY, posZ, startCandIds, startCandCosts, isStart = true)
+        goalCandCount = collectWaypointCandidates(tx, ty, tz, goalCandIds, goalCandEndCosts, isStart = false)
+        prevWaypointId = startCandIds[0]
+
+        val n = wpCount
+        for (i in 0 until n) {
+            astarG[i] = Float.MAX_VALUE
+            astarF[i] = Float.MAX_VALUE
+            astarParent[i] = -1
+            astarClosed[i] = false
+            astarInOpen[i] = false
+            heapPos[i] = -1
+        }
+        heapSize = 0
+
+        for (s in 0 until startCandCount) {
+            val sid = startCandIds[s]
+            val g0 = startCandCosts[s]
+            if (g0 < astarG[sid]) {
+                astarG[sid] = g0
+                astarF[sid] = g0 + multiGoalHeuristic(sid)
+                astarParent[sid] = -1
+                if (astarInOpen[sid]) heapSiftUp(heapPos[sid]) else heapPush(sid)
+            }
+        }
+
+        var bestGoalId = -1
+        var bestTotalScore = Float.MAX_VALUE
+
+        while (heapSize > 0) {
+            val cur = heapPop()
+            if (astarF[cur] >= bestTotalScore) break
+            astarClosed[cur] = true
+
+            for (gi in 0 until goalCandCount) {
+                if (cur == goalCandIds[gi]) {
+                    val total = astarG[cur] + goalCandEndCosts[gi]
+                    if (total < bestTotalScore) {
+                        bestTotalScore = total
+                        bestGoalId = cur
+                    }
+                }
+            }
+
+            val nbrs = wpNeighbors[cur]
+            for (ni in nbrs.indices) {
+                val next = nbrs[ni]
+                if (next < 0 || next >= n || astarClosed[next]) continue
+                if (!isWaypointDoorPassable(next)) continue
+                if (isLockedDoorBetween(cur, next)) continue
+
+                val dx = wpX[next] - wpX[cur]
+                val dy = wpY[next] - wpY[cur]
+                val dz = wpZ[next] - wpZ[cur]
+                val edgeCost = sqrt(dx * dx + dy * dy * 1.35f + dz * dz) + getDirectedPenalty(cur, next)
+                val candG = astarG[cur] + edgeCost
+                if (candG < astarG[next]) {
+                    astarParent[next] = cur
+                    astarG[next] = candG
+                    astarF[next] = candG + multiGoalHeuristic(next)
+                    if (astarInOpen[next]) {
+                        heapSiftUp(heapPos[next])
+                    } else {
+                        heapPush(next)
+                    }
+                }
+            }
+        }
+
+        val targetArr = if (writeToCandidate) candSmoothPath else smoothPath
+        if (bestGoalId == -1) {
+            val fallbackGoal = goalCandIds[0]
+            targetArr[0] = fallbackGoal
+            if (writeToCandidate) {
+                candSmoothPathLen = 1
+            } else {
+                goalWaypointId = fallbackGoal
+                smoothPathLen = 1
+                pathIndex = 0
+            }
+            return dist3dWeighted(posX, posY, posZ, tx, ty, tz) + 25f
+        }
+
+        // Reconstruct rawPath [winningStartId .. bestGoalId]
+        rawPathLen = 0
+        var trace = bestGoalId
+        while (trace != -1 && rawPathLen < rawPath.size) {
+            rawPath[rawPathLen++] = trace
+            trace = astarParent[trace]
+        }
+        var l = 0
+        var r = rawPathLen - 1
+        while (l < r) {
+            val tmp = rawPath[l]
+            rawPath[l] = rawPath[r]
+            rawPath[r] = tmp
+            l++
+            r--
+        }
+
+        // Funnel string-pulling
+        var outLen = 0
+        if (rawPathLen <= 2) {
+            for (i in 0 until rawPathLen) targetArr[i] = rawPath[i]
+            outLen = rawPathLen
+        } else {
+            var anchor = 0
+            targetArr[outLen++] = rawPath[0]
+            while (anchor < rawPathLen - 1 && outLen < targetArr.size) {
+                val au = rawPath[anchor]
+                var jumped = anchor + 1
+                var probe = rawPathLen - 1
+                while (probe >= anchor + 2) {
+                    val bv = rawPath[probe]
+                    if (hasClearWalkSegment(wpX[au], wpY[au], wpZ[au], wpX[bv], wpY[bv], wpZ[bv])) {
+                        jumped = probe
+                        break
+                    }
+                    probe--
+                }
+                anchor = jumped
+                targetArr[outLen++] = rawPath[anchor]
+            }
+        }
+
+        val startIdx = skipLeadingReachable(targetArr, outLen)
+        if (writeToCandidate) {
+            candSmoothPathLen = outLen
+        } else {
+            goalWaypointId = bestGoalId
+            smoothPathLen = outLen
+            pathIndex = startIdx
+            lastGoalPlayerWp = bestGoalId
+        }
+
+        val firstWp = targetArr[startIdx]
+        var totalCost = dist3dWeighted(posX, posY, posZ, wpX[firstWp], wpY[firstWp], wpZ[firstWp])
+        var idx = startIdx
+        while (idx + 1 < outLen) {
+            val u = targetArr[idx]
+            val v = targetArr[idx + 1]
+            totalCost += dist3dWeighted(wpX[u], wpY[u], wpZ[u], wpX[v], wpY[v], wpZ[v])
+            idx++
+        }
+        val endWp = targetArr[outLen - 1]
+        totalCost += dist3dWeighted(wpX[endWp], wpY[endWp], wpZ[endWp], tx, ty, tz)
+        return totalCost
     }
 
     private fun findNearestReachableWaypoint(px: Float, py: Float, pz: Float): Int {

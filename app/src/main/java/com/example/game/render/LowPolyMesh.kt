@@ -16,9 +16,21 @@ class LowPolyMeshBuilder(
 ) {
     private val data = ArrayList<Float>(16384)
 
-    val vertexCount: Int get() = data.size / 11
+    val vertexCount: Int get() = data.size / FLOATS_PER_VERTEX
 
     fun toFloatArray(): FloatArray = data.toFloatArray()
+
+    fun addVertex(
+        x: Float, y: Float, z: Float,
+        nx: Float, ny: Float, nz: Float,
+        u: Float, v: Float,
+        r: Float, g: Float, b: Float
+    ) {
+        data.add(x); data.add(y); data.add(z)
+        data.add(nx); data.add(ny); data.add(nz)
+        data.add(u); data.add(v)
+        data.add(r); data.add(g); data.add(b)
+    }
 
     fun addTri(
         x1: Float, y1: Float, z1: Float, u1: Float, v1: Float,
@@ -27,9 +39,9 @@ class LowPolyMeshBuilder(
         nx: Float, ny: Float, nz: Float,
         r: Float, g: Float, b: Float
     ) {
-        data.add(x1); data.add(y1); data.add(z1); data.add(nx); data.add(ny); data.add(nz); data.add(u1); data.add(v1); data.add(r); data.add(g); data.add(b)
-        data.add(x2); data.add(y2); data.add(z2); data.add(nx); data.add(ny); data.add(nz); data.add(u2); data.add(v2); data.add(r); data.add(g); data.add(b)
-        data.add(x3); data.add(y3); data.add(z3); data.add(nx); data.add(ny); data.add(nz); data.add(u3); data.add(v3); data.add(r); data.add(g); data.add(b)
+        addVertex(x1, y1, z1, nx, ny, nz, u1, v1, r, g, b)
+        addVertex(x2, y2, z2, nx, ny, nz, u2, v2, r, g, b)
+        addVertex(x3, y3, z3, nx, ny, nz, u3, v3, r, g, b)
     }
 
     fun addQuad(
@@ -42,6 +54,20 @@ class LowPolyMeshBuilder(
     ) {
         addTri(x1, y1, z1, u1, v1, x2, y2, z2, u2, v2, x3, y3, z3, u3, v3, nx, ny, nz, r, g, b)
         addTri(x1, y1, z1, u1, v1, x3, y3, z3, u3, v3, x4, y4, z4, u4, v4, nx, ny, nz, r, g, b)
+    }
+
+    fun addQuadWithNormals(
+        x1: Float, y1: Float, z1: Float, nx1: Float, ny1: Float, nz1: Float, u1: Float, v1: Float, r1: Float, g1: Float, b1: Float,
+        x2: Float, y2: Float, z2: Float, nx2: Float, ny2: Float, nz2: Float, u2: Float, v2: Float, r2: Float, g2: Float, b2: Float,
+        x3: Float, y3: Float, z3: Float, nx3: Float, ny3: Float, nz3: Float, u3: Float, v3: Float, r3: Float, g3: Float, b3: Float,
+        x4: Float, y4: Float, z4: Float, nx4: Float, ny4: Float, nz4: Float, u4: Float, v4: Float, r4: Float, g4: Float, b4: Float
+    ) {
+        addVertex(x1, y1, z1, nx1, ny1, nz1, u1, v1, r1, g1, b1)
+        addVertex(x2, y2, z2, nx2, ny2, nz2, u2, v2, r2, g2, b2)
+        addVertex(x3, y3, z3, nx3, ny3, nz3, u3, v3, r3, g3, b3)
+        addVertex(x1, y1, z1, nx1, ny1, nz1, u1, v1, r1, g1, b1)
+        addVertex(x3, y3, z3, nx3, ny3, nz3, u3, v3, r3, g3, b3)
+        addVertex(x4, y4, z4, nx4, ny4, nz4, u4, v4, r4, g4, b4)
     }
 
     fun tileUvRect(tileIndex: Int): FloatArray {
@@ -177,6 +203,404 @@ class LowPolyMeshBuilder(
             minX, maxY, minZ, uvLeft[0], uvLeft[1],
             -1f, 0f, 0f, sideR, sideG, sideB
         )
+    }
+
+    /**
+     * Builds a smooth beveled/chamfered 3D rectangular solid without harsh Minecraft-like 90-degree edges.
+     * Bevels top + four vertical edges (plus optional bottom edge) cleanly with outward normals.
+     */
+    fun addChamferedBox(
+        minX: Float, minY: Float, minZ: Float,
+        maxX: Float, maxY: Float, maxZ: Float,
+        bevel: Float,
+        r: Float = 1f, g: Float = 1f, b: Float = 1f,
+        tileIndex: Int = TextureAtlasBuilder.TILE_WHITE_SOLID,
+        tileScaleMeters: Float = 0f,
+        faceShade: Float = 0.04f,
+        bevelBottom: Boolean = false
+    ) {
+        val sx = maxX - minX
+        val sy = maxY - minY
+        val sz = maxZ - minZ
+        val bv = bevel.coerceAtMost(minOf(sx, sz) * 0.34f).coerceAtMost(sy * 0.42f)
+        if (bv <= 0.002f) {
+            if (tileScaleMeters > 0f) addBoxWorldUv(minX, minY, minZ, maxX, maxY, maxZ, r, g, b, tileScaleMeters, faceShade)
+            else addBox(minX, minY, minZ, maxX, maxY, maxZ, r, g, b, tileIndex, faceShade)
+            return
+        }
+
+        val inv = if (tileScaleMeters > 0f) 1f / maxOf(0.25f, tileScaleMeters) else 1f
+        val uv = tileUvRect(tileIndex)
+        fun uFor(px: Float, pz: Float, sideX: Boolean): Float {
+            return if (tileScaleMeters > 0f) (if (sideX) pz * inv else px * inv)
+            else uv[0] + ((px - minX) / sx.coerceAtLeast(1e-4f)) * (uv[2] - uv[0])
+        }
+        fun vFor(py: Float, pz: Float, top: Boolean): Float {
+            return if (tileScaleMeters > 0f) (if (top) pz * inv else (maxY - py) * inv)
+            else if (top) uv[1] + ((pz - minZ) / sz.coerceAtLeast(1e-4f)) * (uv[3] - uv[1])
+            else uv[1] + ((maxY - py) / sy.coerceAtLeast(1e-4f)) * (uv[3] - uv[1])
+        }
+
+        val ix0 = minX + bv
+        val ix1 = maxX - bv
+        val iz0 = minZ + bv
+        val iz1 = maxZ - bv
+        val topBevelY = maxY - bv
+        val botBevelY = if (bevelBottom) minY + bv else minY
+
+        val topR = (r + faceShade).coerceIn(0f, 1f)
+        val topG = (g + faceShade).coerceIn(0f, 1f)
+        val topB = (b + faceShade).coerceIn(0f, 1f)
+        val bevelR = (r + faceShade * 0.4f).coerceIn(0f, 1f)
+        val bevelG = (g + faceShade * 0.4f).coerceIn(0f, 1f)
+        val bevelB = (b + faceShade * 0.4f).coerceIn(0f, 1f)
+        val sideR = (r - faceShade * 0.4f).coerceIn(0f, 1f)
+        val sideG = (g - faceShade * 0.4f).coerceIn(0f, 1f)
+        val sideB = (b - faceShade * 0.4f).coerceIn(0f, 1f)
+        val botR = (r - faceShade * 1.1f).coerceIn(0f, 1f)
+        val botG = (g - faceShade * 1.1f).coerceIn(0f, 1f)
+        val botB = (b - faceShade * 1.1f).coerceIn(0f, 1f)
+
+        val d = 0.70710677f
+        val c3 = 0.57735026f
+
+        // 1. Top flat inset face
+        addQuad(
+            ix0, maxY, iz1, uFor(ix0, iz1, false), vFor(maxY, iz1, true),
+            ix1, maxY, iz1, uFor(ix1, iz1, false), vFor(maxY, iz1, true),
+            ix1, maxY, iz0, uFor(ix1, iz0, false), vFor(maxY, iz0, true),
+            ix0, maxY, iz0, uFor(ix0, iz0, false), vFor(maxY, iz0, true),
+            0f, 1f, 0f, topR, topG, topB
+        )
+        // 2. Bottom face (inset if bevelBottom else full)
+        val bx0 = if (bevelBottom) ix0 else minX
+        val bx1 = if (bevelBottom) ix1 else maxX
+        val bz0 = if (bevelBottom) iz0 else minZ
+        val bz1 = if (bevelBottom) iz1 else maxZ
+        addQuad(
+            bx0, minY, bz0, uFor(bx0, bz0, false), vFor(minY, bz0, true),
+            bx1, minY, bz0, uFor(bx1, bz0, false), vFor(minY, bz0, true),
+            bx1, minY, bz1, uFor(bx1, bz1, false), vFor(minY, bz1, true),
+            bx0, minY, bz1, uFor(bx0, bz1, false), vFor(minY, bz1, true),
+            0f, -1f, 0f, botR, botG, botB
+        )
+
+        // 3. Four vertical flat faces (from botBevelY to topBevelY)
+        // +Z front
+        addQuad(
+            ix0, botBevelY, maxZ, uFor(ix0, maxZ, false), vFor(botBevelY, maxZ, false),
+            ix1, botBevelY, maxZ, uFor(ix1, maxZ, false), vFor(botBevelY, maxZ, false),
+            ix1, topBevelY, maxZ, uFor(ix1, maxZ, false), vFor(topBevelY, maxZ, false),
+            ix0, topBevelY, maxZ, uFor(ix0, maxZ, false), vFor(topBevelY, maxZ, false),
+            0f, 0f, 1f, r, g, b
+        )
+        // -Z back
+        addQuad(
+            ix1, botBevelY, minZ, uFor(ix1, minZ, false), vFor(botBevelY, minZ, false),
+            ix0, botBevelY, minZ, uFor(ix0, minZ, false), vFor(botBevelY, minZ, false),
+            ix0, topBevelY, minZ, uFor(ix0, minZ, false), vFor(topBevelY, minZ, false),
+            ix1, topBevelY, minZ, uFor(ix1, minZ, false), vFor(topBevelY, minZ, false),
+            0f, 0f, -1f, r, g, b
+        )
+        // +X right
+        addQuad(
+            maxX, botBevelY, iz1, uFor(maxX, iz1, true), vFor(botBevelY, iz1, false),
+            maxX, botBevelY, iz0, uFor(maxX, iz0, true), vFor(botBevelY, iz0, false),
+            maxX, topBevelY, iz0, uFor(maxX, iz0, true), vFor(topBevelY, iz0, false),
+            maxX, topBevelY, iz1, uFor(maxX, iz1, true), vFor(topBevelY, iz1, false),
+            1f, 0f, 0f, sideR, sideG, sideB
+        )
+        // -X left
+        addQuad(
+            minX, botBevelY, iz0, uFor(minX, iz0, true), vFor(botBevelY, iz0, false),
+            minX, botBevelY, iz1, uFor(minX, iz1, true), vFor(botBevelY, iz1, false),
+            minX, topBevelY, iz1, uFor(minX, iz1, true), vFor(topBevelY, iz1, false),
+            minX, topBevelY, iz0, uFor(minX, iz0, true), vFor(topBevelY, iz0, false),
+            -1f, 0f, 0f, sideR, sideG, sideB
+        )
+
+        // 4. Four vertical corner bevel strips (from botBevelY to topBevelY)
+        // (+X, +Z)
+        addQuad(
+            ix1, botBevelY, maxZ, uFor(ix1, maxZ, false), vFor(botBevelY, maxZ, false),
+            maxX, botBevelY, iz1, uFor(maxX, iz1, false), vFor(botBevelY, iz1, false),
+            maxX, topBevelY, iz1, uFor(maxX, iz1, false), vFor(topBevelY, iz1, false),
+            ix1, topBevelY, maxZ, uFor(ix1, maxZ, false), vFor(topBevelY, maxZ, false),
+            d, 0f, d, bevelR, bevelG, bevelB
+        )
+        // (+X, -Z)
+        addQuad(
+            maxX, botBevelY, iz0, uFor(maxX, iz0, false), vFor(botBevelY, iz0, false),
+            ix1, botBevelY, minZ, uFor(ix1, minZ, false), vFor(botBevelY, minZ, false),
+            ix1, topBevelY, minZ, uFor(ix1, minZ, false), vFor(topBevelY, minZ, false),
+            maxX, topBevelY, iz0, uFor(maxX, iz0, false), vFor(topBevelY, iz0, false),
+            d, 0f, -d, bevelR, bevelG, bevelB
+        )
+        // (-X, -Z)
+        addQuad(
+            ix0, botBevelY, minZ, uFor(ix0, minZ, false), vFor(botBevelY, minZ, false),
+            minX, botBevelY, iz0, uFor(minX, iz0, false), vFor(botBevelY, iz0, false),
+            minX, topBevelY, iz0, uFor(minX, iz0, false), vFor(topBevelY, iz0, false),
+            ix0, topBevelY, minZ, uFor(ix0, minZ, false), vFor(topBevelY, minZ, false),
+            -d, 0f, -d, bevelR, bevelG, bevelB
+        )
+        // (-X, +Z)
+        addQuad(
+            minX, botBevelY, iz1, uFor(minX, iz1, false), vFor(botBevelY, iz1, false),
+            ix0, botBevelY, maxZ, uFor(ix0, maxZ, false), vFor(botBevelY, maxZ, false),
+            ix0, topBevelY, maxZ, uFor(ix0, maxZ, false), vFor(topBevelY, maxZ, false),
+            minX, topBevelY, iz1, uFor(minX, iz1, false), vFor(topBevelY, iz1, false),
+            -d, 0f, d, bevelR, bevelG, bevelB
+        )
+
+        // 5. Four top sloped edge chamfers
+        // +Z top edge
+        addQuad(
+            ix0, topBevelY, maxZ, uFor(ix0, maxZ, false), vFor(topBevelY, maxZ, false),
+            ix1, topBevelY, maxZ, uFor(ix1, maxZ, false), vFor(topBevelY, maxZ, false),
+            ix1, maxY, iz1, uFor(ix1, iz1, false), vFor(maxY, iz1, true),
+            ix0, maxY, iz1, uFor(ix0, iz1, false), vFor(maxY, iz1, true),
+            0f, d, d, bevelR, bevelG, bevelB
+        )
+        // -Z top edge
+        addQuad(
+            ix1, topBevelY, minZ, uFor(ix1, minZ, false), vFor(topBevelY, minZ, false),
+            ix0, topBevelY, minZ, uFor(ix0, minZ, false), vFor(topBevelY, minZ, false),
+            ix0, maxY, iz0, uFor(ix0, iz0, false), vFor(maxY, iz0, true),
+            ix1, maxY, iz0, uFor(ix1, iz0, false), vFor(maxY, iz0, true),
+            0f, d, -d, bevelR, bevelG, bevelB
+        )
+        // +X top edge
+        addQuad(
+            maxX, topBevelY, iz1, uFor(maxX, iz1, true), vFor(topBevelY, iz1, false),
+            maxX, topBevelY, iz0, uFor(maxX, iz0, true), vFor(topBevelY, iz0, false),
+            ix1, maxY, iz0, uFor(ix1, iz0, true), vFor(maxY, iz0, true),
+            ix1, maxY, iz1, uFor(ix1, iz1, true), vFor(maxY, iz1, true),
+            d, d, 0f, bevelR, bevelG, bevelB
+        )
+        // -X top edge
+        addQuad(
+            minX, topBevelY, iz0, uFor(minX, iz0, true), vFor(topBevelY, iz0, false),
+            minX, topBevelY, iz1, uFor(minX, iz1, true), vFor(topBevelY, iz1, false),
+            ix0, maxY, iz1, uFor(ix0, iz1, true), vFor(maxY, iz1, true),
+            ix0, maxY, iz0, uFor(ix0, iz0, true), vFor(maxY, iz0, true),
+            -d, d, 0f, bevelR, bevelG, bevelB
+        )
+
+        // 6. Four top corner chamfer triangles
+        addTri(
+            ix1, topBevelY, maxZ, uFor(ix1, maxZ, false), vFor(topBevelY, maxZ, false),
+            maxX, topBevelY, iz1, uFor(maxX, iz1, false), vFor(topBevelY, iz1, false),
+            ix1, maxY, iz1, uFor(ix1, iz1, false), vFor(maxY, iz1, true),
+            c3, c3, c3, topR, topG, topB
+        )
+        addTri(
+            maxX, topBevelY, iz0, uFor(maxX, iz0, false), vFor(topBevelY, iz0, false),
+            ix1, topBevelY, minZ, uFor(ix1, minZ, false), vFor(topBevelY, minZ, false),
+            ix1, maxY, iz0, uFor(ix1, iz0, false), vFor(maxY, iz0, true),
+            c3, c3, -c3, topR, topG, topB
+        )
+        addTri(
+            ix0, topBevelY, minZ, uFor(ix0, minZ, false), vFor(topBevelY, minZ, false),
+            minX, topBevelY, iz0, uFor(minX, iz0, false), vFor(topBevelY, iz0, false),
+            ix0, maxY, iz0, uFor(ix0, iz0, false), vFor(maxY, iz0, true),
+            -c3, c3, -c3, topR, topG, topB
+        )
+        addTri(
+            minX, topBevelY, iz1, uFor(minX, iz1, false), vFor(topBevelY, iz1, false),
+            ix0, topBevelY, maxZ, uFor(ix0, maxZ, false), vFor(topBevelY, maxZ, false),
+            ix0, maxY, iz1, uFor(ix0, iz1, false), vFor(maxY, iz1, true),
+            -c3, c3, c3, topR, topG, topB
+        )
+
+        // 7. Optional bottom bevel edges & corner triangles
+        if (bevelBottom) {
+            addQuad(
+                ix1, botBevelY, maxZ, uFor(ix1, maxZ, false), vFor(botBevelY, maxZ, false),
+                ix0, botBevelY, maxZ, uFor(ix0, maxZ, false), vFor(botBevelY, maxZ, false),
+                ix0, minY, iz1, uFor(ix0, iz1, false), vFor(minY, iz1, true),
+                ix1, minY, iz1, uFor(ix1, iz1, false), vFor(minY, iz1, true),
+                0f, -d, d, botR, botG, botB
+            )
+            addQuad(
+                ix0, botBevelY, minZ, uFor(ix0, minZ, false), vFor(botBevelY, minZ, false),
+                ix1, botBevelY, minZ, uFor(ix1, minZ, false), vFor(botBevelY, minZ, false),
+                ix1, minY, iz0, uFor(ix1, iz0, false), vFor(minY, iz0, true),
+                ix0, minY, iz0, uFor(ix0, iz0, false), vFor(minY, iz0, true),
+                0f, -d, -d, botR, botG, botB
+            )
+            addQuad(
+                maxX, botBevelY, iz0, uFor(maxX, iz0, true), vFor(botBevelY, iz0, false),
+                maxX, botBevelY, iz1, uFor(maxX, iz1, true), vFor(botBevelY, iz1, false),
+                ix1, minY, iz1, uFor(ix1, iz1, true), vFor(minY, iz1, true),
+                ix1, minY, iz0, uFor(ix1, iz0, true), vFor(minY, iz0, true),
+                d, -d, 0f, botR, botG, botB
+            )
+            addQuad(
+                minX, botBevelY, iz1, uFor(minX, iz1, true), vFor(botBevelY, iz1, false),
+                minX, botBevelY, iz0, uFor(minX, iz0, true), vFor(botBevelY, iz0, false),
+                ix0, minY, iz0, uFor(ix0, iz0, true), vFor(minY, iz0, true),
+                ix0, minY, iz1, uFor(ix0, iz1, true), vFor(minY, iz1, true),
+                -d, -d, 0f, botR, botG, botB
+            )
+            addTri(
+                maxX, botBevelY, iz1, 0f, 0f,
+                ix1, botBevelY, maxZ, 1f, 0f,
+                ix1, minY, iz1, 0.5f, 1f,
+                c3, -c3, c3, botR, botG, botB
+            )
+            addTri(
+                ix1, botBevelY, minZ, 0f, 0f,
+                maxX, botBevelY, iz0, 1f, 0f,
+                ix1, minY, iz0, 0.5f, 1f,
+                c3, -c3, -c3, botR, botG, botB
+            )
+            addTri(
+                minX, botBevelY, iz0, 0f, 0f,
+                ix0, botBevelY, minZ, 1f, 0f,
+                ix0, minY, iz0, 0.5f, 1f,
+                -c3, -c3, -c3, botR, botG, botB
+            )
+            addTri(
+                ix0, botBevelY, maxZ, 0f, 0f,
+                minX, botBevelY, iz1, 1f, 0f,
+                ix0, minY, iz1, 0.5f, 1f,
+                -c3, -c3, c3, botR, botG, botB
+            )
+        }
+    }
+
+    /**
+     * Builds a smooth rotational lathe surface around Y from a list of (radius, y) profile points,
+     * with smooth radial + vertical slope normals.
+     */
+    fun addLatheProfile(
+        cx: Float, bottomY: Float, cz: Float,
+        profile: List<Pair<Float, Float>>,
+        segments: Int = 18,
+        r: Float, g: Float, b: Float,
+        tileIndex: Int = TextureAtlasBuilder.TILE_WHITE_SOLID,
+        capBottom: Boolean = true,
+        capTop: Boolean = false,
+        colorAt: ((ringIdx: Int, yNorm: Float) -> Triple<Float, Float, Float>)? = null
+    ) {
+        if (profile.size < 2) return
+        val uv = tileUvRect(tileIndex)
+        val totalY = (profile.last().second - profile.first().second).coerceAtLeast(1e-4f)
+        val slopeNormals = Array(profile.size) { idx ->
+            val pPrev = profile[(idx - 1).coerceAtLeast(0)]
+            val pNext = profile[(idx + 1).coerceAtMost(profile.lastIndex)]
+            val dr = pNext.first - pPrev.first
+            val dy = pNext.second - pPrev.second
+            val len = sqrt(dr * dr + dy * dy).coerceAtLeast(1e-4f)
+            // Radial outward is +dy, vertical component is -dr
+            (dy / len) to (-dr / len)
+        }
+
+        for (ring in 0 until profile.size - 1) {
+            val (r0, y0Rel) = profile[ring]
+            val (r1, y1Rel) = profile[ring + 1]
+            val y0 = bottomY + y0Rel
+            val y1 = bottomY + y1Rel
+            val v0 = uv[3] - ((y0Rel - profile.first().second) / totalY) * (uv[3] - uv[1])
+            val v1 = uv[3] - ((y1Rel - profile.first().second) / totalY) * (uv[3] - uv[1])
+            val (nr0, ny0) = slopeNormals[ring]
+            val (nr1, ny1) = slopeNormals[ring + 1]
+            val c0 = colorAt?.invoke(ring, (y0Rel - profile.first().second) / totalY) ?: Triple(r, g, b)
+            val c1 = colorAt?.invoke(ring + 1, (y1Rel - profile.first().second) / totalY) ?: Triple(r, g, b)
+
+            for (s in 0 until segments) {
+                val a0 = (2.0 * PI * s / segments).toFloat()
+                val a1 = (2.0 * PI * (s + 1) / segments).toFloat()
+                val ca0 = cos(a0); val sa0 = sin(a0)
+                val ca1 = cos(a1); val sa1 = sin(a1)
+                val u0 = uv[0] + (s.toFloat() / segments) * (uv[2] - uv[0])
+                val u1 = uv[0] + ((s + 1).toFloat() / segments) * (uv[2] - uv[0])
+
+                addQuadWithNormals(
+                    cx + ca1 * r0, y0, cz + sa1 * r0, ca1 * nr0, ny0, sa1 * nr0, u1, v0, c0.first, c0.second, c0.third,
+                    cx + ca0 * r0, y0, cz + sa0 * r0, ca0 * nr0, ny0, sa0 * nr0, u0, v0, c0.first, c0.second, c0.third,
+                    cx + ca0 * r1, y1, cz + sa0 * r1, ca0 * nr1, ny1, sa0 * nr1, u0, v1, c1.first, c1.second, c1.third,
+                    cx + ca1 * r1, y1, cz + sa1 * r1, ca1 * nr1, ny1, sa1 * nr1, u1, v1, c1.first, c1.second, c1.third
+                )
+            }
+        }
+
+        if (capBottom && profile.first().first > 0.002f) {
+            val (rb, ybRel) = profile.first()
+            val yb = bottomY + ybRel
+            val cb = colorAt?.invoke(0, 0f) ?: Triple(r * 0.85f, g * 0.85f, b * 0.85f)
+            for (s in 0 until segments) {
+                val a0 = (2.0 * PI * s / segments).toFloat()
+                val a1 = (2.0 * PI * (s + 1) / segments).toFloat()
+                addTri(
+                    cx, yb, cz, 0.5f, 0.5f,
+                    cx + cos(a0) * rb, yb, cz + sin(a0) * rb, 0f, 1f,
+                    cx + cos(a1) * rb, yb, cz + sin(a1) * rb, 1f, 1f,
+                    0f, -1f, 0f, cb.first * 0.85f, cb.second * 0.85f, cb.third * 0.85f
+                )
+            }
+        }
+        if (capTop && profile.last().first > 0.002f) {
+            val (rt, ytRel) = profile.last()
+            val yt = bottomY + ytRel
+            val ct = colorAt?.invoke(profile.lastIndex, 1f) ?: Triple(r, g, b)
+            for (s in 0 until segments) {
+                val a0 = (2.0 * PI * s / segments).toFloat()
+                val a1 = (2.0 * PI * (s + 1) / segments).toFloat()
+                addTri(
+                    cx, yt, cz, 0.5f, 0.5f,
+                    cx + cos(a1) * rt, yt, cz + sin(a1) * rt, 1f, 0f,
+                    cx + cos(a0) * rt, yt, cz + sin(a0) * rt, 0f, 0f,
+                    0f, 1f, 0f, ct.first, ct.second, ct.third
+                )
+            }
+        }
+    }
+
+    /**
+     * Emits a double-sided thin structural ribbon/blade segment between p0 and p1 with width along `sideAxis`.
+     */
+    fun addRibbonSegment(
+        x0: Float, y0: Float, z0: Float,
+        x1: Float, y1: Float, z1: Float,
+        halfWidth: Float,
+        offX: Float, offY: Float, offZ: Float,
+        r: Float, g: Float, b: Float,
+        tileIndex: Int = TextureAtlasBuilder.TILE_METAL
+    ) {
+        val uv = tileUvRect(tileIndex)
+        val oLen = sqrt(offX * offX + offY * offY + offZ * offZ).coerceAtLeast(1e-4f)
+        val ox = (offX / oLen) * halfWidth
+        val oy = (offY / oLen) * halfWidth
+        val oz = (offZ / oLen) * halfWidth
+
+        val dx = x1 - x0; val dy = y1 - y0; val dz = z1 - z0
+        var nx = dy * oz - dz * oy
+        var ny = dz * ox - dx * oz
+        var nz = dx * oy - dy * ox
+        val nLen = sqrt(nx * nx + ny * ny + nz * nz).coerceAtLeast(1e-4f)
+        nx /= nLen; ny /= nLen; nz /= nLen
+
+        // Front & back so razor coils stay visible from both sides of the fence
+        addQuad(
+            x0 - ox, y0 - oy, z0 - oz, uv[0], uv[3],
+            x1 - ox, y1 - oy, z1 - oz, uv[2], uv[3],
+            x1 + ox, y1 + oy, z1 + oz, uv[2], uv[1],
+            x0 + ox, y0 + oy, z0 + oz, uv[0], uv[1],
+            nx, ny, nz, r, g, b
+        )
+        addQuad(
+            x0 + ox, y0 + oy, z0 + oz, uv[0], uv[1],
+            x1 + ox, y1 + oy, z1 + oz, uv[2], uv[1],
+            x1 - ox, y1 - oy, z1 - oz, uv[2], uv[3],
+            x0 - ox, y0 - oy, z0 - oz, uv[0], uv[3],
+            -nx, -ny, -nz, r * 0.90f, g * 0.90f, b * 0.90f
+        )
+    }
+
+    companion object {
+        const val FLOATS_PER_VERTEX = 11
     }
 
     fun addCylinder(
@@ -455,19 +879,92 @@ class LowPolyMeshBuilder(
 }
 
 /**
+ * Transparent/feathered triangle builder using 12 floats per vertex:
+ * [x, y, z, nx, ny, nz, u, v, r, g, b, alpha]
+ * Used for smooth terrain material transitions (gravel/mud/grass) and woven rug fringes.
+ */
+class BlendMeshBuilder {
+    private val data = ArrayList<Float>(4096)
+
+    val vertexCount: Int get() = data.size / FLOATS_PER_VERTEX
+
+    fun toFloatArray(): FloatArray = data.toFloatArray()
+
+    fun addVertex(
+        x: Float, y: Float, z: Float,
+        nx: Float, ny: Float, nz: Float,
+        u: Float, v: Float,
+        r: Float, g: Float, b: Float,
+        alpha: Float
+    ) {
+        data.add(x); data.add(y); data.add(z)
+        data.add(nx); data.add(ny); data.add(nz)
+        data.add(u); data.add(v)
+        data.add(r); data.add(g); data.add(b)
+        data.add(alpha)
+    }
+
+    fun addTri(
+        x1: Float, y1: Float, z1: Float, nx1: Float, ny1: Float, nz1: Float, u1: Float, v1: Float, r1: Float, g1: Float, b1: Float, a1: Float,
+        x2: Float, y2: Float, z2: Float, nx2: Float, ny2: Float, nz2: Float, u2: Float, v2: Float, r2: Float, g2: Float, b2: Float, a2: Float,
+        x3: Float, y3: Float, z3: Float, nx3: Float, ny3: Float, nz3: Float, u3: Float, v3: Float, r3: Float, g3: Float, b3: Float, a3: Float
+    ) {
+        addVertex(x1, y1, z1, nx1, ny1, nz1, u1, v1, r1, g1, b1, a1)
+        addVertex(x2, y2, z2, nx2, ny2, nz2, u2, v2, r2, g2, b2, a2)
+        addVertex(x3, y3, z3, nx3, ny3, nz3, u3, v3, r3, g3, b3, a3)
+    }
+
+    fun addQuad(
+        x1: Float, y1: Float, z1: Float, nx1: Float, ny1: Float, nz1: Float, u1: Float, v1: Float, r1: Float, g1: Float, b1: Float, a1: Float,
+        x2: Float, y2: Float, z2: Float, nx2: Float, ny2: Float, nz2: Float, u2: Float, v2: Float, r2: Float, g2: Float, b2: Float, a2: Float,
+        x3: Float, y3: Float, z3: Float, nx3: Float, ny3: Float, nz3: Float, u3: Float, v3: Float, r3: Float, g3: Float, b3: Float, a3: Float,
+        x4: Float, y4: Float, z4: Float, nx4: Float, ny4: Float, nz4: Float, u4: Float, v4: Float, r4: Float, g4: Float, b4: Float, a4: Float
+    ) {
+        addTri(
+            x1, y1, z1, nx1, ny1, nz1, u1, v1, r1, g1, b1, a1,
+            x2, y2, z2, nx2, ny2, nz2, u2, v2, r2, g2, b2, a2,
+            x3, y3, z3, nx3, ny3, nz3, u3, v3, r3, g3, b3, a3
+        )
+        addTri(
+            x1, y1, z1, nx1, ny1, nz1, u1, v1, r1, g1, b1, a1,
+            x3, y3, z3, nx3, ny3, nz3, u3, v3, r3, g3, b3, a3,
+            x4, y4, z4, nx4, ny4, nz4, u4, v4, r4, g4, b4, a4
+        )
+    }
+
+    companion object {
+        const val FLOATS_PER_VERTEX = 12
+    }
+}
+
+/**
  * Multi-material world builder that accumulates triangles into per-texture VBO buckets
  * with world-scaled GL_REPEAT UVs for architectural surfaces and exact [0..1] UVs for
- * rugs, doors, and gallery paintings.
+ * rugs and gallery paintings, plus feathered alpha-blend buckets for organic transitions.
  */
 class MultiMaterialMeshBuilder {
     private val buckets = HashMap<Int, LowPolyMeshBuilder>(24)
+    private val blendBuckets = HashMap<Int, BlendMeshBuilder>(8)
 
     fun bucket(materialId: Int): LowPolyMeshBuilder =
         buckets.getOrPut(materialId) { LowPolyMeshBuilder(fullTextureUvMode = true) }
 
+    fun blendBucket(materialId: Int): BlendMeshBuilder =
+        blendBuckets.getOrPut(materialId) { BlendMeshBuilder() }
+
     fun toBatchMap(): Map<Int, FloatArray> {
         val out = LinkedHashMap<Int, FloatArray>(buckets.size)
         for ((matId, b) in buckets) {
+            if (b.vertexCount > 0) {
+                out[matId] = b.toFloatArray()
+            }
+        }
+        return out
+    }
+
+    fun toBlendBatchMap(): Map<Int, FloatArray> {
+        val out = LinkedHashMap<Int, FloatArray>(blendBuckets.size)
+        for ((matId, b) in blendBuckets) {
             if (b.vertexCount > 0) {
                 out[matId] = b.toFloatArray()
             }
@@ -493,6 +990,10 @@ class MultiMaterialMeshBuilder {
         TextureAtlasBuilder.MAT_BED_LINEN -> 0.95f
         TextureAtlasBuilder.MAT_ROOF_SHINGLE -> 1.15f
         TextureAtlasBuilder.MAT_BARK_PINE -> 1.10f
+        TextureAtlasBuilder.MAT_GRAVEL_PATH -> 1.15f
+        TextureAtlasBuilder.MAT_MUD_SOIL -> 1.45f
+        TextureAtlasBuilder.MAT_DOOR_WOOD -> 1.10f
+        TextureAtlasBuilder.MAT_DOOR_GATE -> 0.85f
         else -> 1.0f
     }
 
@@ -506,8 +1007,6 @@ class MultiMaterialMeshBuilder {
         TextureAtlasBuilder.MAT_PAINTING_SCREAM,
         TextureAtlasBuilder.MAT_PAINTING_STARRY,
         TextureAtlasBuilder.MAT_PAINTING_NIGHT_WATCH,
-        TextureAtlasBuilder.MAT_DOOR_WOOD,
-        TextureAtlasBuilder.MAT_DOOR_GATE,
         TextureAtlasBuilder.MAT_NIGHT_SKY,
         TextureAtlasBuilder.MAT_MOON_DISC -> true
         else -> false
@@ -529,6 +1028,38 @@ class MultiMaterialMeshBuilder {
                 r, g, b, defaultTileScaleMeters(materialId), faceShade
             )
         }
+    }
+
+    fun addChamferedBox(
+        minX: Float, minY: Float, minZ: Float,
+        maxX: Float, maxY: Float, maxZ: Float,
+        bevel: Float,
+        r: Float, g: Float, b: Float,
+        materialId: Int,
+        faceShade: Float = 0.04f,
+        bevelBottom: Boolean = false
+    ) {
+        val builder = bucket(materialId)
+        val scale = if (isClampedTexture(materialId)) 0f else defaultTileScaleMeters(materialId)
+        builder.addChamferedBox(minX, minY, minZ, maxX, maxY, maxZ, bevel, r, g, b, materialId, scale, faceShade, bevelBottom)
+    }
+
+    fun addThreshold(
+        minX: Float, maxX: Float,
+        minZ: Float, maxZ: Float,
+        floorY: Float,
+        height: Float = 0.014f,
+        materialId: Int = TextureAtlasBuilder.TILE_MAHOGANY,
+        r: Float = 0.72f, g: Float = 0.58f, b: Float = 0.48f
+    ) {
+        addChamferedBox(
+            minX, floorY, minZ,
+            maxX, floorY + height, maxZ,
+            bevel = (height * 0.65f).coerceAtMost(0.012f),
+            r = r, g = g, b = b,
+            materialId = materialId,
+            faceShade = 0.04f
+        )
     }
 
     /**
