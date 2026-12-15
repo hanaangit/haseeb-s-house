@@ -354,7 +354,7 @@ private class MenuHaseebRenderer(
     private fun uploadBackdropHallway() {
         val b = LowPolyMeshBuilder()
         // Distant storm sky sheet beyond z = -30 so lightning illuminates storm clouds cleanly
-        b.addBox(-18f, -2f, -30.6f, 18f, 12f, -30.2f, 0.12f, 0.16f, 0.24f, TextureAtlasBuilder.TILE_NIGHT_SKY)
+        b.addBox(-18f, -2f, -30.6f, 18f, 12f, -30.2f, 0.12f, 0.16f, 0.24f, TextureAtlasBuilder.TILE_WHITE_SOLID)
         // Aged oak floorboards beneath Haseeb
         b.addBox(-4.2f, -0.10f, 2.4f, 4.2f, 0.0f, 8.2f, 0.90f, 0.85f, 0.82f, TextureAtlasBuilder.TILE_OAK_FLOOR)
         // Crimson runner carpet leading toward Haseeb

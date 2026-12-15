@@ -683,16 +683,19 @@ class HouseEngine(
                 is InteractTarget.NoisePropTarget -> knockOverProp(target.prop)
 
                 is InteractTarget.LightSwitchTarget -> {
-                    val sw = target.switch
-                    sw.isOn = !sw.isOn
-                    sw.flickerTimer = if (sw.isOn) 0.24f else 0f
-                    audioEngine.playLightSwitch(sw.isOn)
-                    emitNoise(sw.pos, radius = 3.2f, intensity = 0.18f, label = "Light Switch")
+                    toggleLightSwitch(target.switch)
                 }
             }
             updateRaycastTarget()
             return true
         }
+    }
+
+    fun toggleLightSwitch(sw: LightSwitchEntity) {
+        sw.isOn = !sw.isOn
+        sw.flickerTimer = if (sw.isOn) 0.24f else 0f
+        audioEngine.playLightSwitch(sw.isOn)
+        emitNoise(sw.pos, radius = 3.2f, intensity = 0.18f, label = "Light Switch")
     }
 
     private fun handleDoorInteract(door: DoorEntity) {
@@ -2335,11 +2338,11 @@ class HouseEngine(
         val traumaSq = cameraTrauma * cameraTrauma
         val hb = heartbeatPulse * tensionLevel * 0.45f
         val t = elapsedTimeSec
-        out[0] = (sin(t * 37.3f) * 2.4f + cos(t * 23.1f) * 1.4f) * traumaSq
-        out[1] = (cos(t * 43.7f) * 2.1f + sin(t * 29.4f) * 1.2f) * traumaSq + hb * 0.48f
-        out[2] = (sin(t * 31.9f) * 4.2f) * traumaSq
-        out[3] = sin(t * 51.0f) * 0.018f * traumaSq
-        out[4] = cos(t * 47.0f) * 0.018f * traumaSq
+        if (out.isNotEmpty()) out[0] = (sin(t * 37.3f) * 2.4f + cos(t * 23.1f) * 1.4f) * traumaSq
+        if (out.size > 1) out[1] = (cos(t * 43.7f) * 2.1f + sin(t * 29.4f) * 1.2f) * traumaSq + hb * 0.48f
+        if (out.size > 2) out[2] = (sin(t * 31.9f) * 4.2f) * traumaSq
+        if (out.size > 3) out[3] = sin(t * 51.0f) * 0.018f * traumaSq
+        if (out.size > 4) out[4] = cos(t * 47.0f) * 0.018f * traumaSq
     }
 
     fun getZoneIndexAt(pos: Vec3): Int {

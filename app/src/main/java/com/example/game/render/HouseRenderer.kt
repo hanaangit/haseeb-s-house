@@ -1652,7 +1652,7 @@ class HouseRenderer(
                 0.046f, 0.072f, 0.012f,
                 bevel = 0.008f,
                 r = 0.90f, g = 0.87f, b = 0.80f,
-                tileIndex = TextureAtlasBuilder.TILE_WALL_PLASTER
+                tileIndex = TextureAtlasBuilder.TILE_WHITE_SOLID
             )
             addBox(
                 -0.024f, -0.038f, 0.010f,
@@ -1670,7 +1670,7 @@ class HouseRenderer(
                 0.014f, 0.028f, 0.014f,
                 bevel = 0.004f,
                 r = 0.94f, g = 0.91f, b = 0.84f,
-                tileIndex = TextureAtlasBuilder.TILE_WALL_PLASTER
+                tileIndex = TextureAtlasBuilder.TILE_WHITE_SOLID
             )
         }
         switchRockerVbo = createVbo(rocker.toFloatArray()) to rocker.vertexCount
