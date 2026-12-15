@@ -13,12 +13,17 @@ import com.example.game.model.DoorEntity
 import com.example.game.model.DoorGeometryHelper
 import com.example.game.model.DoorLockType
 import com.example.game.model.DrawerEntity
+import com.example.game.model.FootprintDecal
 import com.example.game.model.FrontExitLocks
+import com.example.game.model.FxParticle
+import com.example.game.model.FxParticleKind
 import com.example.game.model.HideSpotEntity
 import com.example.game.model.ItemType
+import com.example.game.model.LightSwitchEntity
 import com.example.game.model.NoiseEvent
 import com.example.game.model.NoisePropEntity
 import com.example.game.model.PlayerMode
+import com.example.game.model.RoomLightZone
 import com.example.game.model.ThrownItemEntity
 import com.example.game.model.Vec3
 import com.example.game.model.WorldItem
@@ -75,6 +80,13 @@ sealed interface InteractTarget {
         override val prompt: String,
         override val actionable: Boolean
     ) : InteractTarget
+
+    data class LightSwitchTarget(
+        val switch: LightSwitchEntity,
+        override val prompt: String
+    ) : InteractTarget {
+        override val actionable = true
+    }
 }
 
 class HouseEngine(
@@ -109,6 +121,13 @@ class HouseEngine(
         private set
     var darkMode: Boolean = false
         private set
+
+    @Volatile
+    var stormWeatherEnabled: Boolean = true
+    @Volatile
+    var volumetricFxEnabled: Boolean = true
+    @Volatile
+    var dynamicBlackoutsEnabled: Boolean = true
 
     var isFlashlightOn = false
     var heldItem: ItemType? = null
@@ -208,6 +227,31 @@ class HouseEngine(
     private var propRng = kotlin.random.Random(System.currentTimeMillis())
     private val bumpCooldowns = HashMap<String, Float>()
 
+    var lightningFlashAlpha = 0f
+        private set
+    private var lightningNextCooldownSec = 9f
+    private var pendingThunderTimer = -1f
+    private var pendingThunderIntensity = 0f
+    private var lightningSurgePulsesLeft = 0
+    private var rainSpawnAcc = 0f
+    private var dustSpawnAcc = 0f
+
+    val zoneLightFactors = FloatArray(RoomLightZone.entries.size) { 1f }
+    private var blackoutSabotageTimer = 20f
+
+    var cameraTrauma = 0f
+        private set
+    var tensionLevel = 0f
+        private set
+    var heartbeatPulse = 0f
+        private set
+    private var heartbeatTimer = 0f
+
+    val particles = Array(220) { FxParticle() }
+    private var particleCursor = 0
+    val footprints = Array(36) { FootprintDecal() }
+    private var footprintCursor = 0
+
     val haseebSnapshot: HaseebSnapshot
         get() = haseebController.snapshot
 
@@ -271,6 +315,8 @@ class HouseEngine(
             playerVelX = 0f
             playerVelZ = 0f
             raycastTimer = 0f
+            resetFxAndAtmosphere(resetSwitches = true)
+            wireHaseebCallbacks()
             beginWakeUpAnimation()
             haseebController.onGameStarted(currentDay, difficulty)
             updateRaycastTarget()
@@ -289,6 +335,7 @@ class HouseEngine(
         trappedTimer = 0f
         knockoutFlashAlpha = 0f
         noiseLevel = 0f
+        resetFxAndAtmosphere(resetSwitches = true)
         beginWakeUpAnimation(playAudioImmediately = true)
         haseebController.onGameStarted(currentDay, difficulty)
         updateRaycastTarget()
@@ -431,6 +478,15 @@ class HouseEngine(
                     heldItemCharges--
                     audioEngine.playPepperSpray()
                     emitNoise(playerPos, radius = 5.5f, intensity = 0.42f, label = "Pepper Spray")
+                    emitParticleBurst(
+                        kind = FxParticleKind.PEPPER_MIST,
+                        pos = eye + dir * 0.48f,
+                        count = 24,
+                        spread = 0.24f,
+                        speedMin = 2.2f,
+                        speedMax = 4.6f,
+                        baseDir = dir
+                    )
                     var hitHaseeb = false
                     if (hSnap.isActive &&
                         hSnap.aiState != HaseebAiState.BALCONY_THROW &&
@@ -459,7 +515,17 @@ class HouseEngine(
                     }
                     taserCooldownSec = taserMaxCooldownSec
                     audioEngine.playTaserZap()
+                    addCameraTrauma(0.38f)
                     emitNoise(playerPos, radius = 7.5f, intensity = 0.58f, label = "Shock Taser")
+                    emitParticleBurst(
+                        kind = FxParticleKind.ELECTRIC_SPARK,
+                        pos = eye + dir * 0.52f,
+                        count = 22,
+                        spread = 0.18f,
+                        speedMin = 2.6f,
+                        speedMax = 5.6f,
+                        baseDir = dir
+                    )
                     var hitHaseeb = false
                     if (hSnap.isActive &&
                         hSnap.aiState != HaseebAiState.BALCONY_THROW &&
@@ -471,6 +537,14 @@ class HouseEngine(
                         val forwardDot = (toH * (1f / maxOf(dist, 0.001f))).dot(dir)
                         if (dist <= 5.5f && forwardDot >= 0.62f && hasLineOfSight(eye, targetChest)) {
                             haseebController.applyStun(5.5f, "Shock Taser")
+                            emitParticleBurst(
+                                kind = FxParticleKind.ELECTRIC_SPARK,
+                                pos = targetChest,
+                                count = 18,
+                                spread = 0.26f,
+                                speedMin = 1.8f,
+                                speedMax = 4.4f
+                            )
                             hitHaseeb = true
                         }
                     }
@@ -561,6 +635,15 @@ class HouseEngine(
                         heldItemCharges = 0
                         frontLocks = frontLocks.copy(powerRestored = true)
                         audioEngine.playShortCircuitSparks()
+                        addCameraTrauma(0.28f)
+                        emitParticleBurst(
+                            kind = FxParticleKind.ELECTRIC_SPARK,
+                            pos = world.breakerAnchor + Vec3(0f, 0f, -0.18f),
+                            count = 16,
+                            spread = 0.18f,
+                            speedMin = 1.4f,
+                            speedMax = 4.2f
+                        )
                         emitNoise(playerPos, radius = 7.5f, intensity = 0.6f, label = "Breaker Powered")
                     } else if (!frontLocks.powerRestored) {
                         audioEngine.playLockedRattle()
@@ -573,6 +656,15 @@ class HouseEngine(
                         heldItemCharges = 0
                         frontLocks = frontLocks.copy(alarmWireCut = true)
                         audioEngine.playShortCircuitSparks()
+                        addCameraTrauma(0.22f)
+                        emitParticleBurst(
+                            kind = FxParticleKind.ELECTRIC_SPARK,
+                            pos = world.alarmWireAnchor + Vec3(0f, 0f, -0.05f),
+                            count = 14,
+                            spread = 0.14f,
+                            speedMin = 1.2f,
+                            speedMax = 3.8f
+                        )
                         emitNoise(playerPos, radius = 6.5f, intensity = 0.5f, label = "Alarm Wire")
                     } else if (!frontLocks.alarmWireCut) {
                         audioEngine.playLockedRattle()
@@ -589,6 +681,14 @@ class HouseEngine(
                 }
 
                 is InteractTarget.NoisePropTarget -> knockOverProp(target.prop)
+
+                is InteractTarget.LightSwitchTarget -> {
+                    val sw = target.switch
+                    sw.isOn = !sw.isOn
+                    sw.flickerTimer = if (sw.isOn) 0.24f else 0f
+                    audioEngine.playLightSwitch(sw.isOn)
+                    emitNoise(sw.pos, radius = 3.2f, intensity = 0.18f, label = "Light Switch")
+                }
             }
             updateRaycastTarget()
             return true
@@ -713,6 +813,14 @@ class HouseEngine(
         prop.velZ = nz * 1.65f
         prop.knockYawDeg = Math.toDegrees(atan2(nx.toDouble(), nz.toDouble())).toFloat()
         audioEngine.playNoiseClatter(label = prop.label)
+        emitParticleBurst(
+            kind = FxParticleKind.WOOD_DUST,
+            pos = prop.pos + Vec3(0f, 0.16f, 0f),
+            count = 10,
+            spread = 0.20f,
+            speedMin = 0.5f,
+            speedMax = 1.8f
+        )
         emitNoise(prop.pos, radius = 14.0f, intensity = 0.98f, label = prop.label)
     }
 
@@ -788,6 +896,7 @@ class HouseEngine(
                 }
 
                 haseebController.onTick(dt, playerPos, false, false) {}
+                cameraTrauma = (cameraTrauma - dt * 1.25f).coerceAtLeast(0f)
 
                 if (collapseTimer >= 2.05f + dragOffset) {
                     if (currentDay >= maxDays) {
@@ -804,6 +913,7 @@ class HouseEngine(
             taserCooldownSec = (taserCooldownSec - dt).coerceAtLeast(0f)
             stunFlashAlpha = (stunFlashAlpha - dt * 1.9f).coerceAtLeast(0f)
             noiseLevel = (noiseLevel - dt * 0.40f).coerceAtLeast(0f)
+            stepAtmosphereAndFx(dt)
 
             if (isWakingUp) {
                 val wakeDt = dtRaw.coerceIn(0.001f, 0.16f)
@@ -987,6 +1097,7 @@ class HouseEngine(
                 isCollapsing = true
                 collapseTimer = 0f
                 knockoutFlashAlpha = 0.25f
+                addCameraTrauma(0.95f)
             }
 
             tickBearTraps(dt)
@@ -1193,6 +1304,15 @@ class HouseEngine(
                     trap.rearmCooldown = 16.0f
                     trappedTimer = maxTrapTimer
                     audioEngine.playBearTrapSnap()
+                    addCameraTrauma(0.85f)
+                    emitParticleBurst(
+                        kind = FxParticleKind.WOOD_DUST,
+                        pos = trap.pos + Vec3(0f, 0.08f, 0f),
+                        count = 14,
+                        spread = 0.22f,
+                        speedMin = 1.2f,
+                        speedMax = 3.2f
+                    )
                     emitNoise(trap.pos, radius = 15.5f, intensity = 0.99f, label = "Bear Trap")
                     continue
                 }
@@ -1210,6 +1330,14 @@ class HouseEngine(
                     trap.trappedTarget = BearTrapTarget.HASEEB
                     trap.rearmCooldown = 18.0f
                     audioEngine.playBearTrapSnap(distance = trap.pos.horizontalDistTo(playerPos))
+                    emitParticleBurst(
+                        kind = FxParticleKind.WOOD_DUST,
+                        pos = trap.pos + Vec3(0f, 0.08f, 0f),
+                        count = 12,
+                        spread = 0.20f,
+                        speedMin = 1.0f,
+                        speedMax = 2.8f
+                    )
                     haseebController.applyStun(3.6f, "Bear Trap")
                 }
             } else {
@@ -1478,6 +1606,15 @@ class HouseEngine(
                             if (breaks) {
                                 val shatterPos = Vec3(nextX, floorCenterY, nextZ)
                                 audioEngine.playCeramicShatter()
+                                addCameraTrauma(0.20f)
+                                emitParticleBurst(
+                                    kind = FxParticleKind.CERAMIC_SHARD,
+                                    pos = shatterPos,
+                                    count = 22,
+                                    spread = 0.18f,
+                                    speedMin = 1.5f,
+                                    speedMax = 4.2f
+                                )
                                 emitNoise(shatterPos, radius = 16.5f, intensity = 1.0f, label = "Shattered ${item.type.displayName}")
                                 settled = true
                                 break
@@ -1574,6 +1711,15 @@ class HouseEngine(
                             propRng.nextFloat() < item.type.breakChanceOnThrow
                         if (breaks) {
                             audioEngine.playCeramicShatter()
+                            addCameraTrauma(0.20f)
+                            emitParticleBurst(
+                                kind = FxParticleKind.CERAMIC_SHARD,
+                                pos = landPos,
+                                count = 22,
+                                spread = 0.18f,
+                                speedMin = 1.5f,
+                                speedMax = 4.2f
+                            )
                             emitNoise(landPos, radius = 16.5f, intensity = 1.0f, label = "Shattered ${item.type.displayName}")
                             settled = true
                             break
@@ -1657,15 +1803,34 @@ class HouseEngine(
         for (door in world.doors) {
             val targetYaw = if (door.isOpen) door.openYawDeg else door.closedYawDeg
             val prevClosedDelta = abs(door.currentYawDeg - door.closedYawDeg)
-            val swingRate = if (door.isOpen) 8f else 9f
+            val swingRate = when {
+                door.slamActive -> 19f
+                door.isOpen -> 8f
+                else -> 9.5f
+            }
             door.currentYawDeg += (targetYaw - door.currentYawDeg) * (dt * swingRate).coerceAtMost(1f)
             if (!door.isOpen && abs(door.currentYawDeg - door.closedYawDeg) <= 1.5f) {
                 door.currentYawDeg = door.closedYawDeg
                 if (prevClosedDelta > 1.5f) {
                     val dist = playerPos.horizontalDistTo(door.hingePos) +
                         abs(playerPos.y - door.hingePos.y) * 1.4f
-                    audioEngine.playDoorCloseImpact(distance = dist)
+                    val impactDist = if (door.slamActive) dist * 0.52f else dist
+                    audioEngine.playDoorCloseImpact(distance = impactDist)
+                    if (door.slamActive && dist < 9.5f) {
+                        addCameraTrauma(((1f - dist / 9.5f) * 0.42f).coerceIn(0.08f, 0.42f))
+                        emitParticleBurst(
+                            kind = FxParticleKind.WOOD_DUST,
+                            pos = Vec3(door.hingePos.x, door.hingePos.y + 1.15f, door.hingePos.z),
+                            count = 9,
+                            spread = 0.22f,
+                            speedMin = 0.5f,
+                            speedMax = 1.6f
+                        )
+                    }
                 }
+                door.slamActive = false
+            } else if (door.isOpen && abs(door.currentYawDeg - door.openYawDeg) <= 2.0f) {
+                door.slamActive = false
             }
             if (playerMode != PlayerMode.HIDING &&
                 !isCollapsing &&
@@ -1947,6 +2112,18 @@ class HouseEngine(
             }
         }
 
+        for (sw in world.lightSwitches) {
+            val dx = sw.pos.x - origin.x
+            val dz = sw.pos.z - origin.z
+            if (dx * dx + dz * dz > 11.5f) continue
+            val hit = sw.interactBox.rayIntersect(origin, dir, bestDist)
+            if (hit != null && hit < bestDist && !isTargetOccluded(origin, dir, hit, sw.pos)) {
+                bestDist = hit
+                val verb = if (sw.isOn) "Turn Off" else "Turn On"
+                bestTarget = InteractTarget.LightSwitchTarget(sw, "$verb ${sw.label}")
+            }
+        }
+
         currentTarget = bestTarget
     }
 
@@ -2009,6 +2186,7 @@ class HouseEngine(
                 },
                 bearTraps = world.bearTraps.map { SavedTrapState(it.id, it.pos, it.isTriggered, it.rearmCooldown, it.trappedTarget) },
                 knockedPropIds = world.noiseProps.filter { it.isKnockedOver }.map { it.id },
+                lightSwitches = world.lightSwitches.map { SavedLightSwitchState(it.id, it.isOn) },
                 haseebPos = hSnap.position,
                 haseebYawDeg = hSnap.yawDeg,
                 haseebState = hSnap.aiState,
@@ -2081,6 +2259,12 @@ class HouseEngine(
             }
             world.well.isCranked = snap.wellCranked
             world.well.crankProgress = if (snap.wellCranked) 1f else 0f
+            snap.lightSwitches.forEach { saved ->
+                world.lightSwitches.find { it.id == saved.id }?.let { sw ->
+                    sw.isOn = saved.isOn
+                    sw.flickerTimer = 0f
+                }
+            }
             bumpCooldowns.clear()
             propRng = kotlin.random.Random(snap.seed)
 
@@ -2129,6 +2313,8 @@ class HouseEngine(
             knockoutFlashAlpha = 0f
             isEscaped = false
             stepDistanceAcc = 0f
+            resetFxAndAtmosphere(resetSwitches = false)
+            wireHaseebCallbacks()
 
             haseebController.onGameStarted(currentDay, difficulty)
             haseebController.restoreFromSave(
@@ -2138,6 +2324,406 @@ class HouseEngine(
                 stunRemainingSec = snap.haseebStunRemainingSec
             )
             updateRaycastTarget()
+        }
+    }
+
+    fun addCameraTrauma(amount: Float) {
+        cameraTrauma = (cameraTrauma + amount).coerceIn(0f, 1.0f)
+    }
+
+    fun getCameraShakeOffsets(out: FloatArray) {
+        val traumaSq = cameraTrauma * cameraTrauma
+        val hb = heartbeatPulse * tensionLevel * 0.45f
+        val t = elapsedTimeSec
+        out[0] = (sin(t * 37.3f) * 2.4f + cos(t * 23.1f) * 1.4f) * traumaSq
+        out[1] = (cos(t * 43.7f) * 2.1f + sin(t * 29.4f) * 1.2f) * traumaSq + hb * 0.48f
+        out[2] = (sin(t * 31.9f) * 4.2f) * traumaSq
+        out[3] = sin(t * 51.0f) * 0.018f * traumaSq
+        out[4] = cos(t * 47.0f) * 0.018f * traumaSq
+    }
+
+    fun getZoneIndexAt(pos: Vec3): Int {
+        if (pos.y < -1.1f) return RoomLightZone.BASEMENT.index
+        if (pos.z < -9.02f || pos.z > 9.55f) return RoomLightZone.BACKYARD.index
+        if (pos.y >= 2.3f) {
+            return when {
+                pos.x < -4.6f -> RoomLightZone.MASTER_NURSERY.index
+                pos.x > 4.6f -> RoomLightZone.GUEST_ATTIC.index
+                else -> RoomLightZone.UPPER_HALL.index
+            }
+        }
+        if (pos.x > 3.2f) return RoomLightZone.KITCHEN_STUDY.index
+        if (pos.z < 1.2f) return RoomLightZone.BATH_NORTH_HALL.index
+        return RoomLightZone.FOYER_LIVING.index
+    }
+
+    fun isCurrentZoneBlackedOut(): Boolean {
+        if (!dynamicBlackoutsEnabled) return false
+        val idx = getZoneIndexAt(playerPos)
+        return zoneLightFactors[idx] < 0.45f
+    }
+
+    fun computeOutdoorExposure(pos: Vec3): Float {
+        if (pos.z < -9.02f || pos.z > 9.55f || abs(pos.x) > 11.55f) return 1.0f
+        if (pos.y < -1.1f) return 0.04f
+        if (pos.z > 6.8f || pos.z < -6.8f || abs(pos.x) > 8.8f) return 0.38f
+        return 0.15f
+    }
+
+    private fun resetFxAndAtmosphere(resetSwitches: Boolean) {
+        lightningFlashAlpha = 0f
+        lightningNextCooldownSec = 8f + propRng.nextFloat() * 7f
+        pendingThunderTimer = -1f
+        pendingThunderIntensity = 0f
+        lightningSurgePulsesLeft = 0
+        rainSpawnAcc = 0f
+        dustSpawnAcc = 0f
+        blackoutSabotageTimer = 18f
+        cameraTrauma = 0f
+        tensionLevel = 0f
+        heartbeatPulse = 0f
+        heartbeatTimer = 0f
+        if (resetSwitches) {
+            for (sw in world.lightSwitches) {
+                sw.isOn = true
+                sw.flickerTimer = 0f
+            }
+        }
+        for (i in zoneLightFactors.indices) {
+            zoneLightFactors[i] = if (resetSwitches) 1f else {
+                val sw = world.lightSwitches.find { it.zone.index == i }
+                if (sw == null || sw.isOn) 1f else 0f
+            }
+        }
+        for (p in particles) p.active = false
+        for (fp in footprints) fp.active = false
+    }
+
+    private fun wireHaseebCallbacks() {
+        haseebController.setHorrorFxCallbacks(
+            onDoorSlam = { door ->
+                door.slamActive = true
+                val dist = playerPos.horizontalDistTo(door.hingePos) +
+                    abs(playerPos.y - door.hingePos.y) * 1.3f
+                if (dist < 10f) {
+                    addCameraTrauma(((1f - dist / 10f) * 0.46f).coerceIn(0.08f, 0.46f))
+                }
+                emitParticleBurst(
+                    kind = FxParticleKind.WOOD_DUST,
+                    pos = Vec3(door.hingePos.x, door.hingePos.y + 1.15f, door.hingePos.z),
+                    count = 10,
+                    spread = 0.25f,
+                    speedMin = 0.6f,
+                    speedMax = 1.9f
+                )
+            },
+            onFootprint = { pos, yaw, isLeft ->
+                spawnFootprintDecal(pos, yaw, isLeft)
+            }
+        )
+    }
+
+    fun emitParticleBurst(
+        kind: FxParticleKind,
+        pos: Vec3,
+        count: Int,
+        spread: Float,
+        speedMin: Float,
+        speedMax: Float,
+        baseDir: Vec3? = null
+    ) {
+        repeat(count) {
+            val p = particles[particleCursor]
+            particleCursor = (particleCursor + 1) % particles.size
+            p.active = true
+            p.kind = kind
+            p.x = pos.x + (propRng.nextFloat() - 0.5f) * spread
+            p.y = pos.y + (propRng.nextFloat() - 0.5f) * spread
+            p.z = pos.z + (propRng.nextFloat() - 0.5f) * spread
+
+            val spd = speedMin + propRng.nextFloat() * (speedMax - speedMin)
+            if (baseDir != null) {
+                val jx = (propRng.nextFloat() - 0.5f) * 0.65f
+                val jy = (propRng.nextFloat() - 0.4f) * 0.55f
+                val jz = (propRng.nextFloat() - 0.5f) * 0.65f
+                val dir = Vec3(baseDir.x + jx, baseDir.y + jy, baseDir.z + jz).normalized()
+                p.vx = dir.x * spd
+                p.vy = dir.y * spd
+                p.vz = dir.z * spd
+            } else {
+                val ang = propRng.nextFloat() * (2f * PI.toFloat())
+                val up = if (kind == FxParticleKind.WOOD_DUST || kind == FxParticleKind.CERAMIC_SHARD) {
+                    0.45f + propRng.nextFloat() * 0.85f
+                } else {
+                    (propRng.nextFloat() - 0.3f) * 0.9f
+                }
+                p.vx = cos(ang) * spd
+                p.vy = up * spd
+                p.vz = sin(ang) * spd
+            }
+            p.life = 0f
+            when (kind) {
+                FxParticleKind.ELECTRIC_SPARK -> {
+                    p.maxLife = 0.24f + propRng.nextFloat() * 0.22f
+                    p.size = 0.028f + propRng.nextFloat() * 0.018f
+                    p.r = 0.52f; p.g = 0.88f; p.b = 1.0f; p.alpha = 0.96f
+                }
+                FxParticleKind.CERAMIC_SHARD -> {
+                    p.maxLife = 0.72f + propRng.nextFloat() * 0.40f
+                    p.size = 0.036f + propRng.nextFloat() * 0.022f
+                    p.r = 0.86f; p.g = 0.80f; p.b = 0.74f; p.alpha = 0.95f
+                }
+                FxParticleKind.PEPPER_MIST -> {
+                    p.maxLife = 0.55f + propRng.nextFloat() * 0.35f
+                    p.size = 0.075f + propRng.nextFloat() * 0.055f
+                    p.r = 0.96f; p.g = 0.36f; p.b = 0.14f; p.alpha = 0.68f
+                }
+                FxParticleKind.WOOD_DUST -> {
+                    p.maxLife = 0.52f + propRng.nextFloat() * 0.32f
+                    p.size = 0.044f + propRng.nextFloat() * 0.028f
+                    p.r = 0.66f; p.g = 0.54f; p.b = 0.42f; p.alpha = 0.72f
+                }
+                FxParticleKind.DUST_MOTE -> {
+                    p.maxLife = 2.6f + propRng.nextFloat() * 1.4f
+                    p.size = 0.018f + propRng.nextFloat() * 0.010f
+                    p.r = 0.98f; p.g = 0.92f; p.b = 0.76f; p.alpha = 0.34f
+                }
+                FxParticleKind.RAIN_STREAK -> {
+                    p.maxLife = 0.48f + propRng.nextFloat() * 0.18f
+                    p.size = 0.016f
+                    p.r = 0.72f; p.g = 0.82f; p.b = 0.96f; p.alpha = 0.42f
+                }
+            }
+        }
+    }
+
+    fun spawnFootprintDecal(pos: Vec3, yawDeg: Float, isLeft: Boolean) {
+        val rad = Math.toRadians(yawDeg.toDouble())
+        val rightX = cos(rad).toFloat()
+        val rightZ = (-sin(rad)).toFloat()
+        val latOffset = if (isLeft) -0.11f else 0.11f
+        val fp = footprints[footprintCursor]
+        footprintCursor = (footprintCursor + 1) % footprints.size
+        fp.active = true
+        fp.x = pos.x + rightX * latOffset
+        fp.y = pos.y + 0.008f
+        fp.z = pos.z + rightZ * latOffset
+        fp.yawDeg = yawDeg
+        fp.life = 0f
+        fp.maxLife = 14.0f
+        fp.isLeft = isLeft
+        if (pos.z < -9.0f) {
+            fp.r = 0.18f; fp.g = 0.14f; fp.b = 0.11f
+        } else {
+            fp.r = 0.14f; fp.g = 0.10f; fp.b = 0.09f
+        }
+    }
+
+    private fun stepAtmosphereAndFx(dt: Float) {
+        cameraTrauma = (cameraTrauma - dt * 1.45f).coerceAtLeast(0f)
+
+        val exposure = computeOutdoorExposure(playerPos)
+        if (stormWeatherEnabled) {
+            if (lightningSurgePulsesLeft > 0 && lightningFlashAlpha < 0.24f) {
+                lightningFlashAlpha = 0.68f + propRng.nextFloat() * 0.24f
+                lightningSurgePulsesLeft--
+            } else {
+                lightningFlashAlpha = (lightningFlashAlpha - dt * 2.8f).coerceAtLeast(0f)
+            }
+
+            if (pendingThunderTimer > 0f) {
+                pendingThunderTimer -= dt
+                if (pendingThunderTimer <= 0f) {
+                    audioEngine.playThunderCrack(pendingThunderIntensity)
+                    addCameraTrauma(0.32f * pendingThunderIntensity * exposure.coerceAtLeast(0.25f))
+                }
+            }
+
+            lightningNextCooldownSec -= dt
+            if (lightningNextCooldownSec <= 0f) {
+                lightningFlashAlpha = 0.85f + propRng.nextFloat() * 0.15f
+                lightningSurgePulsesLeft = if (propRng.nextFloat() < 0.65f) 1 else 0
+                pendingThunderIntensity = 0.65f + propRng.nextFloat() * 0.35f
+                pendingThunderTimer = 0.35f + propRng.nextFloat() * 1.10f
+                lightningNextCooldownSec = 10f + propRng.nextFloat() * 12f
+            }
+
+            if (exposure >= 0.32f && playerPos.y > -1.0f) {
+                rainSpawnAcc += dt * (if (exposure >= 0.9f) 52f else 22f)
+                while (rainSpawnAcc >= 1f) {
+                    rainSpawnAcc -= 1f
+                    val p = particles[particleCursor]
+                    particleCursor = (particleCursor + 1) % particles.size
+                    val rx = (propRng.nextFloat() - 0.5f) * 9.5f
+                    val rz = (propRng.nextFloat() - 0.5f) * 9.5f
+                    val px = playerPos.x + rx
+                    val pz = playerPos.z + rz
+                    val isSpotOutside = pz < -9.05f || pz > 9.55f || abs(px) > 11.55f
+                    if (isSpotOutside) {
+                        p.active = true
+                        p.kind = FxParticleKind.RAIN_STREAK
+                        p.x = px
+                        p.y = playerPos.y + 3.2f + propRng.nextFloat() * 1.4f
+                        p.z = pz
+                        p.vx = -0.75f
+                        p.vy = -10.5f
+                        p.vz = 0.45f
+                        p.life = 0f
+                        p.maxLife = 0.45f
+                        p.size = 0.014f
+                        p.r = 0.72f; p.g = 0.84f; p.b = 0.98f; p.alpha = 0.44f
+                    }
+                }
+            }
+            audioEngine.updateStormAmbience(active = true, outdoorExposure = exposure, enabled = true)
+        } else {
+            lightningFlashAlpha = 0f
+            pendingThunderTimer = -1f
+            lightningSurgePulsesLeft = 0
+            audioEngine.updateStormAmbience(active = false, outdoorExposure = 0f, enabled = false)
+        }
+
+        if (volumetricFxEnabled) {
+            dustSpawnAcc += dt
+            if (dustSpawnAcc >= 0.14f) {
+                dustSpawnAcc = 0f
+                val eye = getEyePosition()
+                val dir = lookHorizontalVector()
+                val p = particles[particleCursor]
+                particleCursor = (particleCursor + 1) % particles.size
+                p.active = true
+                p.kind = FxParticleKind.DUST_MOTE
+                p.x = eye.x + dir.x * (0.6f + propRng.nextFloat() * 2.2f) + (propRng.nextFloat() - 0.5f) * 1.8f
+                p.y = eye.y - 0.5f + propRng.nextFloat() * 1.2f
+                p.z = eye.z + dir.z * (0.6f + propRng.nextFloat() * 2.2f) + (propRng.nextFloat() - 0.5f) * 1.8f
+                p.vx = (propRng.nextFloat() - 0.5f) * 0.08f
+                p.vy = 0.02f + propRng.nextFloat() * 0.05f
+                p.vz = (propRng.nextFloat() - 0.5f) * 0.08f
+                p.life = 0f
+                p.maxLife = 2.4f + propRng.nextFloat() * 1.2f
+                p.size = 0.016f + propRng.nextFloat() * 0.010f
+                p.r = 0.96f; p.g = 0.90f; p.b = 0.74f; p.alpha = 0.34f
+            }
+        }
+
+        updateZoneLights(dt)
+        updateTensionAndHeartbeat(dt)
+        stepParticlesAndFootprints(dt)
+    }
+
+    private fun updateZoneLights(dt: Float) {
+        if (!dynamicBlackoutsEnabled) {
+            for (i in zoneLightFactors.indices) zoneLightFactors[i] = 1f
+            return
+        }
+        val hSnap = haseebController.snapshot
+        if (difficulty != DifficultyLevel.PRACTICE && hSnap.isActive && hSnap.aiState != HaseebAiState.STUNNED) {
+            blackoutSabotageTimer -= dt
+            if (blackoutSabotageTimer <= 0f) {
+                blackoutSabotageTimer = if (difficulty == DifficultyLevel.HARD) 16f else 22f
+                val hZone = getZoneIndexAt(hSnap.position)
+                val pZone = getZoneIndexAt(playerPos)
+                val candidate = world.lightSwitches.firstOrNull { it.isOn && it.zone.index == hZone }
+                    ?: world.lightSwitches.firstOrNull { it.isOn && it.zone.index == pZone }
+                    ?: world.lightSwitches.firstOrNull { it.isOn }
+                if (candidate != null) {
+                    candidate.isOn = false
+                    candidate.flickerTimer = 1.65f
+                    if (playerPos.horizontalDistTo(candidate.pos) < 13f) {
+                        audioEngine.playLightSwitch(isOn = false)
+                    }
+                    emitParticleBurst(
+                        kind = FxParticleKind.ELECTRIC_SPARK,
+                        pos = candidate.pos + Vec3(candidate.facingSignX * 0.06f, 0f, candidate.facingSignZ * 0.06f),
+                        count = 10,
+                        spread = 0.10f,
+                        speedMin = 0.8f,
+                        speedMax = 2.2f
+                    )
+                }
+            }
+        }
+
+        for (sw in world.lightSwitches) {
+            if (sw.flickerTimer > 0f) {
+                sw.flickerTimer = (sw.flickerTimer - dt).coerceAtLeast(0f)
+            }
+            val factor = when {
+                sw.flickerTimer > 0f -> {
+                    if (sin(elapsedTimeSec * 44f + sw.zone.index * 1.7f) > 0.05f) 0.88f else 0.10f
+                }
+                sw.isOn -> 1f
+                else -> 0f
+            }
+            val idx = sw.zone.index
+            if (idx in zoneLightFactors.indices) {
+                zoneLightFactors[idx] = factor
+            }
+        }
+    }
+
+    private fun updateTensionAndHeartbeat(dt: Float) {
+        val hSnap = haseebController.snapshot
+        if (!hSnap.isActive || !difficulty.haseebPresent || hSnap.aiState == HaseebAiState.STUNNED) {
+            tensionLevel = (tensionLevel - dt * 1.8f).coerceAtLeast(0f)
+            heartbeatPulse = (heartbeatPulse - dt * 3.0f).coerceAtLeast(0f)
+            return
+        }
+        val dist = hSnap.distanceToPlayer
+        var target = (1f - ((dist - 2.2f) / 11.5f)).coerceIn(0f, 1f)
+        if (hSnap.hasLineOfSight) target = maxOf(target, (target + 0.25f).coerceAtMost(1f))
+        if (hSnap.aiState == HaseebAiState.CHASING) target = maxOf(target, 0.86f)
+        if (playerMode == PlayerMode.HIDING && dist < 5.5f) target = maxOf(target, 0.72f)
+
+        tensionLevel += (target - tensionLevel) * (dt * 4.5f).coerceAtMost(1f)
+        heartbeatPulse = (heartbeatPulse - dt * 3.4f).coerceAtLeast(0f)
+
+        if (tensionLevel > 0.20f) {
+            heartbeatTimer -= dt
+            if (heartbeatTimer <= 0f) {
+                val period = 1.15f - tensionLevel * 0.66f
+                heartbeatTimer = period.coerceIn(0.45f, 1.15f)
+                heartbeatPulse = tensionLevel.coerceIn(0.25f, 1f)
+                audioEngine.playHeartbeatPulse(tensionLevel)
+            }
+        } else {
+            heartbeatTimer = 0.2f
+        }
+    }
+
+    private fun stepParticlesAndFootprints(dt: Float) {
+        for (p in particles) {
+            if (!p.active) continue
+            p.life += dt
+            if (p.life >= p.maxLife) {
+                p.active = false
+                continue
+            }
+            when (p.kind) {
+                FxParticleKind.CERAMIC_SHARD -> p.vy -= 11.0f * dt
+                FxParticleKind.ELECTRIC_SPARK -> p.vy -= 4.5f * dt
+                FxParticleKind.WOOD_DUST -> p.vy -= 2.4f * dt
+                FxParticleKind.PEPPER_MIST -> {
+                    val drag = (1f - 2.8f * dt).coerceAtLeast(0.1f)
+                    p.vx *= drag; p.vy *= drag; p.vz *= drag
+                    p.vy += 0.35f * dt
+                }
+                else -> {}
+            }
+            p.x += p.vx * dt
+            p.y += p.vy * dt
+            p.z += p.vz * dt
+            if (p.kind == FxParticleKind.RAIN_STREAK && p.y < -0.15f) {
+                p.active = false
+            }
+        }
+
+        for (fp in footprints) {
+            if (!fp.active) continue
+            fp.life += dt
+            if (fp.life >= fp.maxLife) {
+                fp.active = false
+            }
         }
     }
 
@@ -2188,6 +2774,11 @@ data class SavedTrapState(
     val trappedTarget: BearTrapTarget
 )
 
+data class SavedLightSwitchState(
+    val id: String,
+    val isOn: Boolean
+)
+
 data class SavedRunSnapshot(
     val seed: Long,
     val difficulty: DifficultyLevel,
@@ -2213,6 +2804,7 @@ data class SavedRunSnapshot(
     val items: List<SavedItemState>,
     val bearTraps: List<SavedTrapState>,
     val knockedPropIds: List<String>,
+    val lightSwitches: List<SavedLightSwitchState> = emptyList(),
     val haseebPos: Vec3,
     val haseebYawDeg: Float,
     val haseebState: HaseebAiState,

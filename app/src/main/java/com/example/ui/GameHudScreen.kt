@@ -2,6 +2,11 @@ package com.example.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -38,6 +43,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FlashlightOff
 import androidx.compose.material.icons.filled.FlashlightOn
 import androidx.compose.material.icons.filled.GraphicEq
@@ -61,6 +67,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -128,7 +135,11 @@ fun GameHudScreen(
     onTargetFpsChange: (TargetFps) -> Unit,
     onSensitivityChange: (Float) -> Unit,
     onSfxVolumeChange: (Float) -> Unit,
-    onMusicVolumeChange: (Float) -> Unit
+    onMusicVolumeChange: (Float) -> Unit,
+    onStormWeatherChange: (Boolean) -> Unit = {},
+    onVolumetricFxChange: (Boolean) -> Unit = {},
+    onDynamicBlackoutsChange: (Boolean) -> Unit = {},
+    onVhsFilterChange: (Boolean) -> Unit = {}
 ) {
     BackHandler {
         when {
@@ -171,18 +182,34 @@ fun GameHudScreen(
             modifier = Modifier.fillMaxSize()
         )
 
-        // 2. Chase vignette & flashes
-        AnimatedVisibility(
-            visible = uiState.isChasedByHaseeb && uiState.screenState == GameScreenState.PLAYING,
-            enter = fadeIn(tween(240)),
-            exit = fadeOut(tween(300))
-        ) {
+        // 2. Chase / Proximity Heartbeat Vignette, Lightning Rim & Flashes
+        val tensionAlpha = if (uiState.screenState == GameScreenState.PLAYING) {
+            maxOf(
+                if (uiState.isChasedByHaseeb) 0.14f else 0f,
+                uiState.tensionLevel * 0.16f + uiState.heartbeatPulse * 0.12f
+            ).coerceIn(0f, 0.34f)
+        } else 0f
+        if (tensionAlpha > 0.01f) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
                         Brush.radialGradient(
-                            colors = listOf(Color.Transparent, WarningCrimson.copy(alpha = 0.13f))
+                            colors = listOf(Color.Transparent, WarningCrimson.copy(alpha = tensionAlpha))
+                        )
+                    )
+            )
+        }
+        if (uiState.lightningFlashAlpha > 0.03f && uiState.screenState == GameScreenState.PLAYING) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                Color(0xFFBBD6FF).copy(alpha = (uiState.lightningFlashAlpha * 0.10f).coerceIn(0f, 0.12f))
+                            )
                         )
                     )
             )
@@ -199,6 +226,18 @@ fun GameHudScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(Color(0xFF3CC4FF).copy(alpha = uiState.stunFlashAlpha * 0.42f))
+            )
+        }
+
+        // 2a. Optional VHS Camcorder Filter Overlay
+        if (uiState.vhsFilterEnabled &&
+            (uiState.screenState == GameScreenState.PLAYING ||
+                uiState.screenState == GameScreenState.CAUGHT_COLLAPSE ||
+                uiState.screenState == GameScreenState.DAY5_BALCONY_CUTSCENE)
+        ) {
+            VhsCamcorderOverlay(
+                day = uiState.currentDay,
+                elapsedSeconds = uiState.elapsedSeconds
             )
         }
 
@@ -507,7 +546,11 @@ fun GameHudScreen(
             onTargetFpsChange = onTargetFpsChange,
             onSensitivityChange = onSensitivityChange,
             onSfxVolumeChange = onSfxVolumeChange,
-            onMusicVolumeChange = onMusicVolumeChange
+            onMusicVolumeChange = onMusicVolumeChange,
+            onStormWeatherChange = onStormWeatherChange,
+            onVolumetricFxChange = onVolumetricFxChange,
+            onDynamicBlackoutsChange = onDynamicBlackoutsChange,
+            onVhsFilterChange = onVhsFilterChange
         )
     }
 }
@@ -690,6 +733,41 @@ private fun TopHudBar(
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
                     color = AgedParchment
                 )
+                if (uiState.isPowerBlackout) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(WarningCrimson.copy(alpha = 0.22f))
+                            .border(1.dp, WarningCrimson.copy(alpha = 0.65f), RoundedCornerShape(3.dp))
+                            .padding(horizontal = 5.dp, vertical = 2.dp)
+                            .testTag("blackout_badge")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Bolt,
+                            contentDescription = "Power blacked out",
+                            tint = WarningCrimson,
+                            modifier = Modifier.size(12.dp)
+                        )
+                        Text(
+                            text = "LIGHTS OUT",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, fontWeight = FontWeight.Bold),
+                            color = BoneParchment
+                        )
+                    }
+                }
+                if (uiState.tensionLevel > 0.22f) {
+                    Icon(
+                        imageVector = Icons.Default.Favorite,
+                        contentDescription = "Proximity heartbeat tension",
+                        tint = WarningCrimson.copy(alpha = (0.55f + uiState.heartbeatPulse * 0.45f).coerceIn(0f, 1f)),
+                        modifier = Modifier
+                            .size(15.dp)
+                            .scale(1.0f + uiState.heartbeatPulse * 0.26f)
+                            .testTag("heartbeat_tension_icon")
+                    )
+                }
             }
         }
 
@@ -990,5 +1068,90 @@ private fun HidingVignetteOverlay() {
             topLeft = Offset(0f, size.height * 0.86f),
             size = androidx.compose.ui.geometry.Size(size.width, size.height * 0.14f)
         )
+    }
+}
+
+@Composable
+private fun VhsCamcorderOverlay(
+    day: Int,
+    elapsedSeconds: Int
+) {
+    val infinite = rememberInfiniteTransition(label = "vhs_fx")
+    val recBlink by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse),
+        label = "rec_blink"
+    )
+    val mins = elapsedSeconds / 60
+    val secs = elapsedSeconds % 60
+    val stamp = "%02d:%02d".format(mins, secs)
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag("vhs_camcorder_overlay")
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            // Subtle CRT scanlines
+            val stepPx = 4.dp.toPx()
+            var y = 0f
+            while (y < size.height) {
+                drawLine(
+                    color = Color.Black.copy(alpha = 0.06f),
+                    start = Offset(0f, y),
+                    end = Offset(size.width, y),
+                    strokeWidth = 1f
+                )
+                y += stepPx
+            }
+
+            // Corner viewfinder brackets
+            val pad = 18.dp.toPx()
+            val arm = 22.dp.toPx()
+            val stroke = 1.6.dp.toPx()
+            val bracketColor = BoneParchment.copy(alpha = 0.42f)
+
+            // Top-left
+            drawLine(bracketColor, Offset(pad, pad), Offset(pad + arm, pad), stroke)
+            drawLine(bracketColor, Offset(pad, pad), Offset(pad, pad + arm), stroke)
+            // Top-right
+            drawLine(bracketColor, Offset(size.width - pad, pad), Offset(size.width - pad - arm, pad), stroke)
+            drawLine(bracketColor, Offset(size.width - pad, pad), Offset(size.width - pad, pad + arm), stroke)
+            // Bottom-left
+            drawLine(bracketColor, Offset(pad, size.height - pad), Offset(pad + arm, size.height - pad), stroke)
+            drawLine(bracketColor, Offset(pad, size.height - pad), Offset(pad, size.height - pad - arm), stroke)
+            // Bottom-right
+            drawLine(bracketColor, Offset(size.width - pad, size.height - pad), Offset(size.width - pad - arm, size.height - pad), stroke)
+            drawLine(bracketColor, Offset(size.width - pad, size.height - pad), Offset(size.width - pad, size.height - pad - arm), stroke)
+        }
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(top = 54.dp, start = 18.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(Color.Black.copy(alpha = 0.45f))
+                .padding(horizontal = 8.dp, vertical = 3.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(if (recBlink > 0.45f) WarningCrimson else WarningCrimson.copy(alpha = 0.25f))
+            )
+            Text(
+                text = "REC  CAM-0$day  $stamp  SP",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 10.sp,
+                    letterSpacing = 1.2.sp,
+                    fontWeight = FontWeight.Bold
+                ),
+                color = BoneParchment.copy(alpha = 0.88f)
+            )
+        }
     }
 }

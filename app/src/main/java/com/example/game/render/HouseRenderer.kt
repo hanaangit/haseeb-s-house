@@ -8,6 +8,7 @@ import com.example.game.hooks.HaseebAiState
 import com.example.game.hooks.HaseebSnapshot
 import com.example.game.model.DoorEntity
 import com.example.game.model.DoorLockType
+import com.example.game.model.FxParticleKind
 import com.example.game.model.ItemType
 import com.example.game.model.PlayerMode
 import com.example.game.model.Vec3
@@ -82,6 +83,11 @@ class HouseRenderer(
     private var keypadUnitVbo = 0 to 0
     private var wireIntactVbo = 0 to 0
     private var wireCutVbo = 0 to 0
+    private var switchPlateVbo = 0 to 0
+    private var switchRockerVbo = 0 to 0
+    private var footprintQuadVbo = 0 to 0
+    private var particleOctaVbo = 0 to 0
+    private var volumetricConeVbo = 0 to 0
 
     private val itemVbos = HashMap<ItemType, Pair<Int, Int>>()
 
@@ -98,7 +104,7 @@ class HouseRenderer(
     private var haseebRightShinVbo = 0 to 0
     private var haseebBatVbo = 0 to 0
 
-    // Pre-allocated scratch matrices to eliminate per-frame GC churn
+    // Pre-allocated scratch matrices & FX buffers to eliminate per-frame GC churn
     private val projMatrix = FloatArray(16)
     private val viewMatrix = FloatArray(16)
     private val vpMatrix = FloatArray(16)
@@ -106,6 +112,8 @@ class HouseRenderer(
     private val subMatrix = FloatArray(16)
     private val jointMatrix = FloatArray(16)
     private val mvpMatrix = FloatArray(16)
+    private val shakeScratch = FloatArray(5)
+    private val zoneFactorsScratch = FloatArray(8) { 1f }
 
     // Pre-indexed world container maps for O(1) zero-alloc item visibility checks
     private val drawerById = HashMap<String, com.example.game.model.DrawerEntity>(32)
@@ -151,6 +159,7 @@ class HouseRenderer(
         uploadStaticHouseMesh()
         uploadUnitBoxMeshes()
         uploadRoundedPropMeshes()
+        uploadFxAndSwitchMeshes()
         uploadItemMeshes()
         uploadHaseebMeshes()
         lastTimeNs = System.nanoTime()
@@ -183,6 +192,11 @@ class HouseRenderer(
         sculptedSafeDoorVbo = 0 to 0
         leverHandleVbo = 0 to 0
         hammerPropVbo = 0 to 0
+        switchPlateVbo = 0 to 0
+        switchRockerVbo = 0 to 0
+        footprintQuadVbo = 0 to 0
+        particleOctaVbo = 0 to 0
+        volumetricConeVbo = 0 to 0
         centeredBoxVboId = 0
         houseAtlasTextureId = 0
         haseebTextureId = 0
@@ -235,6 +249,8 @@ class HouseRenderer(
         val backyardLocks = engine.backyardLocks
         val haseebSnap: HaseebSnapshot
         val hideViewmodel: Boolean
+        val lightningAlpha: Float
+        val volumetricEnabled: Boolean
 
         synchronized(engine.lock) {
             eye = engine.getEyePosition()
@@ -249,6 +265,10 @@ class HouseRenderer(
             rollDeg = engine.cameraRollDeg
             haseebSnap = engine.haseebSnapshot
             hideViewmodel = engine.playerMode == PlayerMode.HIDING || engine.isCollapsing || engine.isBalconyCutscene || engine.isWakingUp
+            lightningAlpha = engine.lightningFlashAlpha
+            volumetricEnabled = engine.volumetricFxEnabled
+            engine.getCameraShakeOffsets(shakeScratch)
+            System.arraycopy(engine.zoneLightFactors, 0, zoneFactorsScratch, 0, zoneFactorsScratch.size)
         }
 
         // Smooth camera orientation interpolation eliminates touch-sampling quantization jitter
@@ -266,17 +286,25 @@ class HouseRenderer(
             renderPitchDeg += pitchDiff * camAlpha
         }
 
-        val yawRad = Math.toRadians(renderYawDeg.toDouble())
-        val pitchRad = Math.toRadians(renderPitchDeg.toDouble())
+        val effectiveYaw = renderYawDeg + shakeScratch[0]
+        val effectivePitch = (renderPitchDeg + shakeScratch[1]).coerceIn(-82f, 82f)
+        val effectiveRoll = rollDeg + shakeScratch[2]
+        val camEyeX = eye.x + shakeScratch[3]
+        val camEyeY = eye.y + shakeScratch[4]
+        val camEyeZ = eye.z
+
+        val yawRad = Math.toRadians(effectiveYaw.toDouble())
+        val pitchRad = Math.toRadians(effectivePitch.toDouble())
         val cosP = cos(pitchRad)
         val lookX = (-sin(yawRad) * cosP).toFloat()
         val lookY = sin(pitchRad).toFloat()
         val lookZ = (-cos(yawRad) * cosP).toFloat()
 
+        val skyFlash = lightningAlpha * 0.14f
         if (isDarkMode) {
-            GLES20.glClearColor(0.022f, 0.026f, 0.044f, 1.0f)
+            GLES20.glClearColor(0.022f + skyFlash * 0.7f, 0.026f + skyFlash * 0.85f, 0.044f + skyFlash * 1.15f, 1.0f)
         } else {
-            GLES20.glClearColor(0.065f, 0.080f, 0.125f, 1.0f)
+            GLES20.glClearColor(0.065f + skyFlash * 0.6f, 0.080f + skyFlash * 0.75f, 0.125f + skyFlash, 1.0f)
         }
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
         GLES20.glUseProgram(shader.programId)
@@ -290,23 +318,33 @@ class HouseRenderer(
         GLES20.glVertexAttrib1f(shader.aAlphaLoc, 1.0f)
         lastTintR = -1f
 
-        // Apply camera roll during wake-up / collapse / balcony throw animations
-        val rollRad = Math.toRadians(rollDeg.toDouble())
+        // Apply camera roll + trauma shake during gameplay / wake-up / collapse / balcony animations
+        val rollRad = Math.toRadians(effectiveRoll.toDouble())
         val upX = sin(rollRad).toFloat()
         val upY = cos(rollRad).toFloat()
         Matrix.setLookAtM(
             viewMatrix, 0,
-            eye.x, eye.y, eye.z,
-            eye.x + lookX, eye.y + lookY, eye.z + lookZ,
+            camEyeX, camEyeY, camEyeZ,
+            camEyeX + lookX, camEyeY + lookY, camEyeZ + lookZ,
             upX, upY, 0f
         )
         Matrix.multiplyMM(vpMatrix, 0, projMatrix, 0, viewMatrix, 0)
 
-        GLES20.glUniform3f(shader.uCameraPosLoc, eye.x, eye.y, eye.z)
+        GLES20.glUniform3f(shader.uCameraPosLoc, camEyeX, camEyeY, camEyeZ)
         GLES20.glUniform3f(shader.uFlashDirLoc, lookX, lookY, lookZ)
         GLES20.glUniform1f(shader.uFlashOnLoc, if (flashOn) 1f else 0f)
         GLES20.glUniform1f(shader.uDarkModeLoc, if (isDarkMode) 1f else 0f)
         GLES20.glUniform1f(shader.uTimeLoc, animTimeSec)
+        GLES20.glUniform1f(shader.uLightningFlashLoc, lightningAlpha)
+        GLES20.glUniform4f(
+            shader.uZoneLights0Loc,
+            zoneFactorsScratch[0], zoneFactorsScratch[1], zoneFactorsScratch[2], zoneFactorsScratch[3]
+        )
+        GLES20.glUniform4f(
+            shader.uZoneLights1Loc,
+            zoneFactorsScratch[4], zoneFactorsScratch[5], zoneFactorsScratch[6], zoneFactorsScratch[7]
+        )
+        GLES20.glUniform1f(shader.uEmissiveFxLoc, 0f)
 
         // 1. Render Multi-Material Static Manor Architecture, Contoured Terrain, Razor Wire & Paintings
         Matrix.setIdentityM(modelMatrix, 0)
@@ -838,12 +876,158 @@ class HouseRenderer(
                 setTint(1.08f, 1.08f, 1.08f)
                 drawVbo(vbo, vCount, modelMatrix)
             }
+
+            // 5B. Interactive Wall Light Switches (8 zones) + Glowing Status Indicator
+            val switchesList = engine.world.lightSwitches
+            if (switchesList.isNotEmpty()) {
+                if (houseAtlasTextureId != boundTexId) {
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, houseAtlasTextureId)
+                    boundTexId = houseAtlasTextureId
+                }
+                for (i in 0 until switchesList.size) {
+                    val sw = switchesList[i]
+                    val rotY = when {
+                        sw.facingSignX > 0.5f -> 90f
+                        sw.facingSignX < -0.5f -> -90f
+                        sw.facingSignZ < -0.5f -> 180f
+                        else -> 0f
+                    }
+                    Matrix.setIdentityM(modelMatrix, 0)
+                    Matrix.translateM(modelMatrix, 0, sw.pos.x, sw.pos.y, sw.pos.z)
+                    if (rotY != 0f) Matrix.rotateM(modelMatrix, 0, rotY, 0f, 1f, 0f)
+                    setTint(0.95f, 0.92f, 0.86f)
+                    drawVbo(switchPlateVbo.first, switchPlateVbo.second, modelMatrix)
+
+                    System.arraycopy(modelMatrix, 0, subMatrix, 0, 16)
+                    Matrix.translateM(subMatrix, 0, 0f, 0f, 0.015f)
+                    Matrix.rotateM(subMatrix, 0, if (sw.isOn) -20f else 20f, 1f, 0f, 0f)
+                    setTint(0.92f, 0.88f, 0.78f)
+                    drawVbo(switchRockerVbo.first, switchRockerVbo.second, subMatrix)
+
+                    // Tiny glowing status LED dot so switches can be spotted during blackouts
+                    GLES20.glUniform1f(shader.uEmissiveFxLoc, 1f)
+                    System.arraycopy(modelMatrix, 0, subMatrix, 0, 16)
+                    Matrix.translateM(subMatrix, 0, 0f, 0.046f, 0.015f)
+                    Matrix.rotateM(subMatrix, 0, 90f, 1f, 0f, 0f)
+                    Matrix.scaleM(subMatrix, 0, 0.38f, 0.38f, 0.38f)
+                    if (sw.isOn) {
+                        setTint(0.28f, 0.98f, 0.48f)
+                    } else {
+                        setTint(0.96f, 0.20f, 0.16f)
+                    }
+                    drawVbo(statusBulbVbo.first, statusBulbVbo.second, subMatrix)
+                    GLES20.glUniform1f(shader.uEmissiveFxLoc, 0f)
+                }
+            }
         }
 
         // 6. Render Articulated Anatomical Haseeb Character with his Photo Atlas
         if (haseebSnap.isActive) {
             drawHaseebCharacter(haseebSnap)
         }
+
+        // 6B. Haseeb Footprint Decals, Pooled 3D Particles & Volumetric Flashlight Beam Cone
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, whiteTex)
+        GLES20.glEnable(GLES20.GL_BLEND)
+        GLES20.glDepthMask(false)
+        synchronized(engine.lock) {
+            // Footprints (respect room lighting so footprints look grounded on floor)
+            GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+            GLES20.glEnable(GLES20.GL_POLYGON_OFFSET_FILL)
+            GLES20.glPolygonOffset(-1.0f, -1.0f)
+            GLES20.glUniform1f(shader.uEmissiveFxLoc, 0f)
+            val fps = engine.footprints
+            for (i in 0 until fps.size) {
+                val fp = fps[i]
+                if (!fp.active) continue
+                val fade = (1f - (fp.life / fp.maxLife)).coerceIn(0f, 1f)
+                GLES20.glVertexAttrib1f(shader.aAlphaLoc, fade * 0.62f)
+                setTint(fp.r, fp.g, fp.b)
+                Matrix.setIdentityM(modelMatrix, 0)
+                Matrix.translateM(modelMatrix, 0, fp.x, fp.y, fp.z)
+                Matrix.rotateM(modelMatrix, 0, fp.yawDeg, 0f, 1f, 0f)
+                if (!fp.isLeft) Matrix.scaleM(modelMatrix, 0, -1f, 1f, 1f)
+                drawVbo(footprintQuadVbo.first, footprintQuadVbo.second, modelMatrix)
+            }
+            GLES20.glDisable(GLES20.GL_POLYGON_OFFSET_FILL)
+
+            // Particles (emissive / unlit FX pass)
+            GLES20.glUniform1f(shader.uEmissiveFxLoc, 1f)
+            GLES20.glDisable(GLES20.GL_CULL_FACE)
+            val parts = engine.particles
+            // Pass 1: Alpha-blended particles (ceramic shards, pepper mist, wood dust)
+            GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+            for (i in 0 until parts.size) {
+                val p = parts[i]
+                if (!p.active) continue
+                if (p.kind != FxParticleKind.CERAMIC_SHARD &&
+                    p.kind != FxParticleKind.PEPPER_MIST &&
+                    p.kind != FxParticleKind.WOOD_DUST
+                ) continue
+                val t = (p.life / p.maxLife).coerceIn(0f, 1f)
+                val alpha = p.alpha * (1f - t)
+                if (alpha <= 0.01f) continue
+                GLES20.glVertexAttrib1f(shader.aAlphaLoc, alpha)
+                setTint(p.r, p.g, p.b)
+                val grow = if (p.kind == FxParticleKind.PEPPER_MIST) (1f + t * 2.1f) else (1f - t * 0.35f)
+                val s = p.size * grow
+                Matrix.setIdentityM(modelMatrix, 0)
+                Matrix.translateM(modelMatrix, 0, p.x, p.y, p.z)
+                Matrix.scaleM(modelMatrix, 0, s, s, s)
+                drawVbo(particleOctaVbo.first, particleOctaVbo.second, modelMatrix)
+            }
+
+            // Pass 2: Additive particles (electric sparks, floating dust motes, storm rain streaks)
+            GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE)
+            for (i in 0 until parts.size) {
+                val p = parts[i]
+                if (!p.active) continue
+                if (p.kind != FxParticleKind.ELECTRIC_SPARK &&
+                    p.kind != FxParticleKind.DUST_MOTE &&
+                    p.kind != FxParticleKind.RAIN_STREAK
+                ) continue
+                val t = (p.life / p.maxLife).coerceIn(0f, 1f)
+                val env = if (p.kind == FxParticleKind.DUST_MOTE) sin(t * Math.PI).toFloat() else (1f - t)
+                val alpha = p.alpha * env
+                if (alpha <= 0.01f) continue
+                GLES20.glVertexAttrib1f(shader.aAlphaLoc, alpha)
+                setTint(p.r, p.g, p.b)
+                Matrix.setIdentityM(modelMatrix, 0)
+                Matrix.translateM(modelMatrix, 0, p.x, p.y, p.z)
+                if (p.kind == FxParticleKind.RAIN_STREAK) {
+                    Matrix.scaleM(modelMatrix, 0, p.size * 0.65f, p.size * 18f, p.size * 0.65f)
+                } else {
+                    Matrix.scaleM(modelMatrix, 0, p.size, p.size, p.size)
+                }
+                drawVbo(particleOctaVbo.first, particleOctaVbo.second, modelMatrix)
+            }
+        }
+
+        // Volumetric Flashlight Beam Cone
+        if (flashOn && volumetricEnabled && volumetricConeVbo.first != 0) {
+            GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE)
+            GLES20.glUniform1f(shader.uEmissiveFxLoc, 1f)
+            GLES20.glVertexAttrib1f(shader.aAlphaLoc, if (isDarkMode) 0.085f else 0.042f)
+            setTint(1.0f, 0.94f, 0.78f)
+            val rightX = cos(yawRad).toFloat()
+            val rightZ = (-sin(yawRad)).toFloat()
+            Matrix.setIdentityM(modelMatrix, 0)
+            Matrix.translateM(
+                modelMatrix, 0,
+                camEyeX + rightX * 0.13f,
+                camEyeY - 0.11f,
+                camEyeZ + rightZ * 0.13f
+            )
+            Matrix.rotateM(modelMatrix, 0, effectiveYaw, 0f, 1f, 0f)
+            Matrix.rotateM(modelMatrix, 0, effectivePitch, 1f, 0f, 0f)
+            drawVbo(volumetricConeVbo.first, volumetricConeVbo.second, modelMatrix)
+        }
+
+        GLES20.glEnable(GLES20.GL_CULL_FACE)
+        GLES20.glDepthMask(true)
+        GLES20.glDisable(GLES20.GL_BLEND)
+        GLES20.glVertexAttrib1f(shader.aAlphaLoc, 1.0f)
+        GLES20.glUniform1f(shader.uEmissiveFxLoc, 0f)
 
         // 7. Render Held Item Viewmodel
         if (heldItem != null && !hideViewmodel) {
@@ -856,6 +1040,10 @@ class HouseRenderer(
                 GLES20.glUniform3f(shader.uCameraPosLoc, 0f, 0f, 0f)
                 GLES20.glUniform3f(shader.uFlashDirLoc, 0f, 0f, -1f)
                 GLES20.glUniform1f(shader.uFlashOnLoc, 1f)
+                GLES20.glUniform4f(shader.uZoneLights0Loc, 1f, 1f, 1f, 1f)
+                GLES20.glUniform4f(shader.uZoneLights1Loc, 1f, 1f, 1f, 1f)
+                GLES20.glUniform1f(shader.uLightningFlashLoc, 0f)
+                GLES20.glUniform1f(shader.uEmissiveFxLoc, 0f)
 
                 Matrix.setIdentityM(modelMatrix, 0)
                 val swayX = cos(engine.walkBobPhase * 0.5f) * 0.014f
@@ -1454,6 +1642,98 @@ class HouseRenderer(
             addBox(0.84f, 0.24f, -0.03f, 1.04f, 0.30f, 0.03f, 0.68f, 0.48f, 0.26f, TextureAtlasBuilder.TILE_OAK_FLOOR)
         }
         wellWindlassVbo = createVbo(windlass.toFloatArray()) to windlass.vertexCount
+    }
+
+    private fun uploadFxAndSwitchMeshes() {
+        // Wall Light Switch Faceplate (+Z face outward)
+        val plate = LowPolyMeshBuilder().apply {
+            addChamferedBox(
+                -0.046f, -0.072f, -0.008f,
+                0.046f, 0.072f, 0.012f,
+                bevel = 0.008f,
+                r = 0.90f, g = 0.87f, b = 0.80f,
+                tileIndex = TextureAtlasBuilder.TILE_WALL_PLASTER
+            )
+            addBox(
+                -0.024f, -0.038f, 0.010f,
+                0.024f, 0.038f, 0.016f,
+                r = 0.72f, g = 0.68f, b = 0.60f,
+                tileIndex = TextureAtlasBuilder.TILE_METAL
+            )
+        }
+        switchPlateVbo = createVbo(plate.toFloatArray()) to plate.vertexCount
+
+        // Rocker Switch Paddle (tilts +-20 deg on X axis)
+        val rocker = LowPolyMeshBuilder().apply {
+            addChamferedBox(
+                -0.014f, -0.028f, -0.008f,
+                0.014f, 0.028f, 0.014f,
+                bevel = 0.004f,
+                r = 0.94f, g = 0.91f, b = 0.84f,
+                tileIndex = TextureAtlasBuilder.TILE_WALL_PLASTER
+            )
+        }
+        switchRockerVbo = createVbo(rocker.toFloatArray()) to rocker.vertexCount
+
+        // Tapered Boot-Sole Footprint Decal on XZ plane (pointing -Z)
+        val fpMesh = LowPolyMeshBuilder(fullTextureUvMode = true).apply {
+            // Heel block + main forefoot sole
+            addQuad(
+                -0.038f, 0f, 0.115f, 0f, 1f,
+                0.038f, 0f, 0.115f, 1f, 1f,
+                0.044f, 0f, 0.025f, 1f, 0.5f,
+                -0.044f, 0f, 0.025f, 0f, 0.5f,
+                0f, 1f, 0f, 0.9f, 0.9f, 0.9f
+            )
+            addQuad(
+                -0.050f, 0f, -0.005f, 0f, 0.4f,
+                0.050f, 0f, -0.005f, 1f, 0.4f,
+                0.040f, 0f, -0.125f, 0.85f, 0f,
+                -0.040f, 0f, -0.125f, 0.15f, 0f,
+                0f, 1f, 0f, 1f, 1f, 1f
+            )
+        }
+        footprintQuadVbo = createVbo(fpMesh.toFloatArray()) to fpMesh.vertexCount
+
+        // Lightweight 8-triangle Octahedron for 3D sparks, shards, mist, dust & rain streaks
+        val octa = LowPolyMeshBuilder(fullTextureUvMode = true).apply {
+            val h = 0.5f
+            fun tri(x1: Float, y1: Float, z1: Float, x2: Float, y2: Float, z2: Float, x3: Float, y3: Float, z3: Float) {
+                addTri(x1, y1, z1, 0f, 0f, x2, y2, z2, 1f, 0f, x3, y3, z3, 0.5f, 1f, 0f, 1f, 0f, 1f, 1f, 1f)
+            }
+            tri(0f, h, 0f, -h, 0f, h, h, 0f, h)
+            tri(0f, h, 0f, h, 0f, h, h, 0f, -h)
+            tri(0f, h, 0f, h, 0f, -h, -h, 0f, -h)
+            tri(0f, h, 0f, -h, 0f, -h, -h, 0f, h)
+            tri(0f, -h, 0f, h, 0f, h, -h, 0f, h)
+            tri(0f, -h, 0f, h, 0f, -h, h, 0f, h)
+            tri(0f, -h, 0f, -h, 0f, -h, h, 0f, -h)
+            tri(0f, -h, 0f, -h, 0f, h, -h, 0f, -h)
+        }
+        particleOctaVbo = createVbo(octa.toFloatArray()) to octa.vertexCount
+
+        // Volumetric Flashlight Beam Cone along -Z with two nested soft concentric cones
+        val cone = LowPolyMeshBuilder(fullTextureUvMode = true).apply {
+            fun addConeShell(zStart: Float, zEnd: Float, rStart: Float, rEnd: Float, brightness: Float) {
+                val segs = 14
+                for (i in 0 until segs) {
+                    val a0 = (2.0 * Math.PI * i / segs).toFloat()
+                    val a1 = (2.0 * Math.PI * (i + 1) / segs).toFloat()
+                    val c0 = cos(a0); val s0 = sin(a0)
+                    val c1 = cos(a1); val s1 = sin(a1)
+                    addQuad(
+                        c0 * rStart, s0 * rStart, zStart, 0f, 0f,
+                        c1 * rStart, s1 * rStart, zStart, 1f, 0f,
+                        c1 * rEnd, s1 * rEnd, zEnd, 1f, 1f,
+                        c0 * rEnd, s0 * rEnd, zEnd, 0f, 1f,
+                        c0, s0, 0f, brightness, brightness, brightness
+                    )
+                }
+            }
+            addConeShell(-0.16f, -4.8f, 0.042f, 0.88f, 0.72f)
+            addConeShell(-0.18f, -3.4f, 0.028f, 0.46f, 0.96f)
+        }
+        volumetricConeVbo = createVbo(cone.toFloatArray()) to cone.vertexCount
     }
 
     private fun uploadItemMeshes() {

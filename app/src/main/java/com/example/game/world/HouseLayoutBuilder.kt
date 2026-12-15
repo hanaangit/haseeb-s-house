@@ -8,7 +8,9 @@ import com.example.game.model.DrawerEntity
 import com.example.game.model.HideSpotEntity
 import com.example.game.model.HideSpotType
 import com.example.game.model.ItemType
+import com.example.game.model.LightSwitchEntity
 import com.example.game.model.NoisePropEntity
+import com.example.game.model.RoomLightZone
 import com.example.game.model.Vec3
 import com.example.game.model.WaypointNode
 import com.example.game.model.WellEntity
@@ -80,6 +82,7 @@ data class BuiltHouseWorld(
     val items: MutableList<WorldItem>,
     val noiseProps: MutableList<NoisePropEntity>,
     val bearTraps: MutableList<BearTrapEntity>,
+    val lightSwitches: List<LightSwitchEntity> = emptyList(),
     val well: WellEntity,
     val breakerBoxBox: Aabb,
     val alarmWireBox: Aabb,
@@ -1625,6 +1628,84 @@ object HouseLayoutBuilder {
         bearTraps.add(BearTrapEntity("trap_backyard", Vec3(1.2f, BackyardTerrain.heightAt(1.2f, -13.6f), -13.6f)))
 
         // =========================================================================
+        // 8B. INTERACTIVE WALL LIGHT SWITCHES (8 Zone Circuits)
+        // =========================================================================
+        val lightSwitches = listOf(
+            LightSwitchEntity(
+                id = "switch_foyer",
+                label = "Foyer & Living Switch",
+                zone = RoomLightZone.FOYER_LIVING,
+                pos = Vec3(-3.06f, 1.28f, 6.32f),
+                interactBox = Aabb(-3.16f, 1.02f, 6.12f, -2.86f, 1.54f, 6.52f),
+                facingSignX = 1f,
+                facingSignZ = 0f
+            ),
+            LightSwitchEntity(
+                id = "switch_kitchen",
+                label = "Kitchen & Study Switch",
+                zone = RoomLightZone.KITCHEN_STUDY,
+                pos = Vec3(3.34f, 1.28f, 4.35f),
+                interactBox = Aabb(3.24f, 1.02f, 4.15f, 3.54f, 1.54f, 4.55f),
+                facingSignX = 1f,
+                facingSignZ = 0f
+            ),
+            LightSwitchEntity(
+                id = "switch_bath_hall",
+                label = "Bath & North Hall Switch",
+                zone = RoomLightZone.BATH_NORTH_HALL,
+                pos = Vec3(-3.06f, 1.28f, -2.45f),
+                interactBox = Aabb(-3.16f, 1.02f, -2.65f, -2.86f, 1.54f, -2.25f),
+                facingSignX = 1f,
+                facingSignZ = 0f
+            ),
+            LightSwitchEntity(
+                id = "switch_upper_hall",
+                label = "Upper Hall Switch",
+                zone = RoomLightZone.UPPER_HALL,
+                pos = Vec3(-4.46f, 4.28f, 4.35f),
+                interactBox = Aabb(-4.56f, 4.02f, 4.15f, -4.26f, 4.54f, 4.55f),
+                facingSignX = 1f,
+                facingSignZ = 0f
+            ),
+            LightSwitchEntity(
+                id = "switch_master",
+                label = "Master & Nursery Switch",
+                zone = RoomLightZone.MASTER_NURSERY,
+                pos = Vec3(-4.74f, 4.28f, 4.35f),
+                interactBox = Aabb(-4.94f, 4.02f, 4.15f, -4.64f, 4.54f, 4.55f),
+                facingSignX = -1f,
+                facingSignZ = 0f
+            ),
+            LightSwitchEntity(
+                id = "switch_guest",
+                label = "Guest & Attic Switch",
+                zone = RoomLightZone.GUEST_ATTIC,
+                pos = Vec3(4.74f, 4.28f, 4.35f),
+                interactBox = Aabb(4.64f, 4.02f, 4.15f, 4.94f, 4.54f, 4.55f),
+                facingSignX = 1f,
+                facingSignZ = 0f
+            ),
+            LightSwitchEntity(
+                id = "switch_basement",
+                label = "Cellar Light Switch",
+                zone = RoomLightZone.BASEMENT,
+                pos = Vec3(1.05f, -1.72f, -3.50f),
+                interactBox = Aabb(0.84f, -1.98f, -3.70f, 1.14f, -1.46f, -3.30f),
+                facingSignX = -1f,
+                facingSignZ = 0f
+            ),
+            LightSwitchEntity(
+                id = "switch_backyard",
+                label = "Backyard Lantern Switch",
+                zone = RoomLightZone.BACKYARD,
+                pos = Vec3(1.02f, 1.28f, -9.14f),
+                interactBox = Aabb(0.82f, 1.02f, -9.34f, 1.22f, 1.54f, -9.04f),
+                facingSignX = 0f,
+                facingSignZ = -1f
+            )
+        )
+
+        // =========================================================================
         // 9. VERIFIED OBSTACLE-FREE HASEEB AI WAYPOINT NAVIGATION GRAPH (96 nodes)
         // =========================================================================
         val waypoints = listOf(
@@ -1744,6 +1825,7 @@ object HouseLayoutBuilder {
             items = items,
             noiseProps = noiseProps,
             bearTraps = bearTraps,
+            lightSwitches = lightSwitches,
             well = well,
             breakerBoxBox = breakerBoxBox,
             alarmWireBox = alarmWireBox,

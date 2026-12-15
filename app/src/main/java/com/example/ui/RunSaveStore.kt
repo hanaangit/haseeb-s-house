@@ -13,6 +13,7 @@ import com.example.game.world.HouseLayoutBuilder
 import com.example.game.world.SavedDoorState
 import com.example.game.world.SavedDrawerState
 import com.example.game.world.SavedItemState
+import com.example.game.world.SavedLightSwitchState
 import com.example.game.world.SavedRunSnapshot
 import com.example.game.world.SavedTrapState
 import org.json.JSONArray
@@ -108,6 +109,14 @@ class RunSaveStore(context: Context) {
             })
             put("knockedPropIds", JSONArray().apply {
                 snapshot.knockedPropIds.forEach { put(it) }
+            })
+            put("lightSwitches", JSONArray().apply {
+                snapshot.lightSwitches.forEach { sw ->
+                    put(JSONObject().apply {
+                        put("id", sw.id)
+                        put("isOn", sw.isOn)
+                    })
+                }
             })
             put("haseebPos", snapshot.haseebPos.toJson())
             put("haseebYawDeg", snapshot.haseebYawDeg.toDouble())
@@ -237,6 +246,21 @@ class RunSaveStore(context: Context) {
                 }
             }
 
+            val switchStates = buildList {
+                val arr = root.optJSONArray("lightSwitches")
+                if (arr != null) {
+                    for (i in 0 until arr.length()) {
+                        val o = arr.getJSONObject(i)
+                        add(
+                            SavedLightSwitchState(
+                                id = o.getString("id"),
+                                isOn = o.optBoolean("isOn", true)
+                            )
+                        )
+                    }
+                }
+            }
+
             SavedRunSnapshot(
                 seed = root.getLong("seed"),
                 difficulty = difficulty,
@@ -262,6 +286,7 @@ class RunSaveStore(context: Context) {
                 items = items,
                 bearTraps = traps,
                 knockedPropIds = knockedIds,
+                lightSwitches = switchStates,
                 haseebPos = root.getJSONObject("haseebPos").toVec3(),
                 haseebYawDeg = root.getDouble("haseebYawDeg").toFloat(),
                 haseebState = HaseebAiState.valueOf(root.getString("haseebState")),

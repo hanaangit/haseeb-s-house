@@ -359,7 +359,8 @@ data class DoorEntity(
     var isOpen: Boolean = false,
     val lockType: DoorLockType = DoorLockType.NONE,
     var isUnlocked: Boolean = (lockType == DoorLockType.NONE),
-    val woodColor: Triple<Float, Float, Float> = Triple(0.90f, 0.72f, 0.60f)
+    val woodColor: Triple<Float, Float, Float> = Triple(0.90f, 0.72f, 0.60f),
+    var slamActive: Boolean = false
 )
 
 object DoorGeometryHelper {
@@ -547,6 +548,70 @@ data class WaypointNode(
     val neighbors: List<Int>
 )
 
+enum class RoomLightZone(val index: Int, val label: String) {
+    FOYER_LIVING(0, "Foyer & Living Room"),
+    KITCHEN_STUDY(1, "Kitchen & Study"),
+    BATH_NORTH_HALL(2, "Bath & North Hall"),
+    UPPER_HALL(3, "Upper Hallway"),
+    MASTER_NURSERY(4, "Master & Nursery"),
+    GUEST_ATTIC(5, "Guest & Attic"),
+    BASEMENT(6, "Dark Cellar"),
+    BACKYARD(7, "Backyard Grounds")
+}
+
+data class LightSwitchEntity(
+    val id: String,
+    val label: String,
+    val zone: RoomLightZone,
+    val pos: Vec3,
+    val interactBox: Aabb,
+    val facingSignX: Float,
+    val facingSignZ: Float,
+    var isOn: Boolean = true,
+    var flickerTimer: Float = 0f
+)
+
+enum class FxParticleKind {
+    DUST_MOTE,
+    RAIN_STREAK,
+    ELECTRIC_SPARK,
+    CERAMIC_SHARD,
+    PEPPER_MIST,
+    WOOD_DUST
+}
+
+class FxParticle {
+    var active: Boolean = false
+    var kind: FxParticleKind = FxParticleKind.DUST_MOTE
+    var x: Float = 0f
+    var y: Float = 0f
+    var z: Float = 0f
+    var vx: Float = 0f
+    var vy: Float = 0f
+    var vz: Float = 0f
+    var life: Float = 0f
+    var maxLife: Float = 1f
+    var size: Float = 0.03f
+    var r: Float = 1f
+    var g: Float = 1f
+    var b: Float = 1f
+    var alpha: Float = 1f
+}
+
+class FootprintDecal {
+    var active: Boolean = false
+    var x: Float = 0f
+    var y: Float = 0f
+    var z: Float = 0f
+    var yawDeg: Float = 0f
+    var life: Float = 0f
+    var maxLife: Float = 14f
+    var isLeft: Boolean = true
+    var r: Float = 0.25f
+    var g: Float = 0.20f
+    var b: Float = 0.16f
+}
+
 enum class GameScreenState {
     STARTUP_LOADING,
     TITLE,
@@ -618,6 +683,14 @@ data class HudUiState(
     val lookSensitivity: Float = 1.0f,
     val sfxVolume: Float = 0.95f,
     val musicVolume: Float = 0.92f,
+    val stormWeatherEnabled: Boolean = true,
+    val volumetricFxEnabled: Boolean = true,
+    val dynamicBlackoutsEnabled: Boolean = true,
+    val vhsFilterEnabled: Boolean = false,
+    val tensionLevel: Float = 0f,
+    val heartbeatPulse: Float = 0f,
+    val lightningFlashAlpha: Float = 0f,
+    val isPowerBlackout: Boolean = false,
     val showEscapeChecklist: Boolean = false,
     val showSettingsDialog: Boolean = false,
     val showHowToPlayDialog: Boolean = false

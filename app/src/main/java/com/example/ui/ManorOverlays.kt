@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -44,12 +45,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DoorFront
+import androidx.compose.material.icons.filled.Flare
 import androidx.compose.material.icons.filled.FlashlightOn
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.NightShelter
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Thunderstorm
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -57,6 +62,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -390,7 +397,11 @@ fun SettingsDialog(
     onTargetFpsChange: (TargetFps) -> Unit,
     onSensitivityChange: (Float) -> Unit,
     onSfxVolumeChange: (Float) -> Unit,
-    onMusicVolumeChange: (Float) -> Unit
+    onMusicVolumeChange: (Float) -> Unit,
+    onStormWeatherChange: (Boolean) -> Unit = {},
+    onVolumetricFxChange: (Boolean) -> Unit = {},
+    onDynamicBlackoutsChange: (Boolean) -> Unit = {},
+    onVhsFilterChange: (Boolean) -> Unit = {}
 ) {
     BackHandler { onDismiss() }
 
@@ -506,6 +517,48 @@ fun SettingsDialog(
                     }
                 }
 
+                // Atmosphere & Graphics FX toggles
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "ATMOSPHERE & GRAPHICS FX",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = AmberGlow,
+                        letterSpacing = 1.4.sp
+                    )
+                    AtmosphereToggleRow(
+                        icon = Icons.Default.Thunderstorm,
+                        title = "Storm Weather & Lightning",
+                        subtitle = "Thunderstorms, rain streaks & flashes",
+                        checked = uiState.stormWeatherEnabled,
+                        onCheckedChange = onStormWeatherChange,
+                        testTag = "toggle_storm_weather"
+                    )
+                    AtmosphereToggleRow(
+                        icon = Icons.Default.Flare,
+                        title = "Volumetric Dust & Beams",
+                        subtitle = "Flashlight cones & floating dust motes",
+                        checked = uiState.volumetricFxEnabled,
+                        onCheckedChange = onVolumetricFxChange,
+                        testTag = "toggle_volumetric_fx"
+                    )
+                    AtmosphereToggleRow(
+                        icon = Icons.Default.Bolt,
+                        title = "Dynamic Room Blackouts",
+                        subtitle = "Wall light switches & circuit sabotage",
+                        checked = uiState.dynamicBlackoutsEnabled,
+                        onCheckedChange = onDynamicBlackoutsChange,
+                        testTag = "toggle_dynamic_blackouts"
+                    )
+                    AtmosphereToggleRow(
+                        icon = Icons.Default.Videocam,
+                        title = "VHS Camcorder Filter",
+                        subtitle = "Retro REC overlay, scanlines & grain",
+                        checked = uiState.vhsFilterEnabled,
+                        onCheckedChange = onVhsFilterChange,
+                        testTag = "toggle_vhs_filter"
+                    )
+                }
+
                 Column {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -584,6 +637,69 @@ fun SettingsDialog(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun AtmosphereToggleRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    testTag: String
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(4.dp))
+            .background(ManorVoid.copy(alpha = 0.60f))
+            .border(
+                1.dp,
+                if (checked) RivetBronze.copy(alpha = 0.85f) else OxidizedIronBorder.copy(alpha = 0.55f),
+                RoundedCornerShape(4.dp)
+            )
+            .clickable { onCheckedChange(!checked) }
+            .padding(horizontal = 10.dp, vertical = 5.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.weight(1f)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (checked) AmberGlow else AshGray,
+                modifier = Modifier.size(18.dp)
+            )
+            Column {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 12.5.sp),
+                    color = BoneParchment
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 10.5.sp),
+                    color = AshGray
+                )
+            }
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = InkCharcoal,
+                checkedTrackColor = AmberGlow,
+                uncheckedThumbColor = AshGray,
+                uncheckedTrackColor = ManorCharcoal
+            ),
+            modifier = Modifier.testTag(testTag)
+        )
     }
 }
 
