@@ -266,7 +266,7 @@ fun LoadingManorScreen(
                                 color = RivetBronze.copy(alpha = 0.65f)
                             )
                             Text(
-                                text = "enjoy!",
+                                text = "good luck.",
                                 style = MaterialTheme.typography.headlineSmall.copy(
                                     fontSize = 21.sp,
                                     letterSpacing = 3.sp
