@@ -38,9 +38,6 @@ class GameAudioEngine(private val context: Context) {
     private var huntMediaPlayer: MediaPlayer? = null
     private var ambientNoisePlayer: MediaPlayer? = null
     private var fallbackChaseTrack: AudioTrack? = null
-    private var stormRainTrack: AudioTrack? = null
-    @Volatile
-    private var isStormTrackActive = false
 
     private var fadeJob: Job? = null
     private var randomNoiseJob: Job? = null
@@ -282,8 +279,6 @@ class GameAudioEngine(private val context: Context) {
             }
         }
         runCatching { fallbackChaseTrack?.pause() }
-        runCatching { stormRainTrack?.pause() }
-        isStormTrackActive = false
         pauseStartupAhtmgVoice()
         stopWakeAndDayCues()
     }
@@ -325,13 +320,6 @@ class GameAudioEngine(private val context: Context) {
             fallbackChaseTrack?.release()
         }
         fallbackChaseTrack = null
-
-        runCatching {
-            stormRainTrack?.stop()
-            stormRainTrack?.release()
-        }
-        stormRainTrack = null
-        isStormTrackActive = false
 
         stopStartupAhtmgVoice()
         stopWakeAndDayCues()
@@ -892,77 +880,5 @@ class GameAudioEngine(private val context: Context) {
                 track.release()
             }
         }
-    }
-
-    private fun initStormRainTrack() {
-        if (stormRainTrack != null) return
-        stormRainTrack = buildLoopingTrack(durationSec = 2, sampleRate = 16000) { t ->
-            val n1 = (Random.nextFloat() * 2f - 1f) * 0.45f
-            val n2 = sin(2.0 * PI * 180.0 * t).toFloat() * 0.12f
-            (n1 + n2).coerceIn(-1f, 1f)
-        }
-    }
-
-    fun updateStormAmbience(active: Boolean, outdoorExposure: Float = 0.5f, enabled: Boolean = true) {
-        if (!enabled || !active) {
-            if (isStormTrackActive) {
-                isStormTrackActive = false
-                runCatching { stormRainTrack?.pause() }
-            }
-            return
-        }
-        val targetGain = ((0.12f + outdoorExposure.coerceIn(0f, 1f) * 0.58f) * sfxVolume).coerceIn(0f, 1f)
-        if (stormRainTrack == null) {
-            scope.launch {
-                initStormRainTrack()
-                runCatching {
-                    stormRainTrack?.setVolume(targetGain)
-                    stormRainTrack?.play()
-                    isStormTrackActive = true
-                }
-            }
-        } else {
-            runCatching {
-                stormRainTrack?.setVolume(targetGain)
-                if (!isStormTrackActive) {
-                    stormRainTrack?.play()
-                    isStormTrackActive = true
-                }
-            }
-        }
-    }
-
-    fun playLightSwitch(isOn: Boolean) {
-        if (sfxVolume <= 0.01f) return
-        val startF = if (isOn) 850f else 620f
-        val endF = if (isOn) 1250f else 410f
-        playToneBurst(durationMs = 45, startFreq = startF, endFreq = endF, noiseMix = 0.35f, volume = 0.65f * sfxVolume)
-    }
-
-    fun playThunderCrack(intensity: Float = 1.0f) {
-        if (sfxVolume <= 0.01f) return
-        val vol = (intensity.coerceIn(0.2f, 1.2f) * 0.95f * sfxVolume).coerceIn(0f, 1f)
-        playToneBurst(durationMs = 280, startFreq = 220f, endFreq = 45f, noiseMix = 0.88f, volume = vol)
-        scope.launch {
-            delay(120)
-            playToneBurst(durationMs = 450, startFreq = 95f, endFreq = 30f, noiseMix = 0.92f, volume = vol * 0.75f)
-        }
-    }
-
-    fun playHeartbeatPulse(tension: Float) {
-        if (sfxVolume <= 0.01f) return
-        val vol = (0.35f + tension.coerceIn(0f, 1f) * 0.55f) * sfxVolume
-        playToneBurst(durationMs = 90, startFreq = 85f, endFreq = 42f, noiseMix = 0.15f, volume = vol)
-        scope.launch {
-            delay(130)
-            playToneBurst(durationMs = 110, startFreq = 72f, endFreq = 38f, noiseMix = 0.18f, volume = vol * 0.78f)
-        }
-    }
-
-    fun playCreepyWhisper(distance: Float) {
-        if (sfxVolume <= 0.01f || distance > 18.0f) return
-        val att = (1f - (distance / 18.0f).coerceIn(0f, 1f))
-        val vol = (att * att * 0.65f * sfxVolume).coerceIn(0f, 1f)
-        playToneBurst(durationMs = 220, startFreq = 480f, endFreq = 260f, noiseMix = 0.82f, volume = vol)
     }
 }

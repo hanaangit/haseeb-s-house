@@ -107,11 +107,7 @@ fun TitleScreen(
     onCloseHowToPlay: () -> Unit,
     onSensitivityChange: (Float) -> Unit,
     onSfxVolumeChange: (Float) -> Unit,
-    onMusicVolumeChange: (Float) -> Unit,
-    onStormWeatherChange: (Boolean) -> Unit = {},
-    onVolumetricFxChange: (Boolean) -> Unit = {},
-    onDynamicBlackoutsChange: (Boolean) -> Unit = {},
-    onVhsFilterChange: (Boolean) -> Unit = {}
+    onMusicVolumeChange: (Float) -> Unit
 ) {
     if (!isStartupLoading) {
         if (uiState.showSettingsDialog) {
@@ -163,12 +159,6 @@ fun TitleScreen(
         // Live 3D Manor Hallway + Haseeb NPC standing in the center (pre-warmed behind startup loader!)
         AndroidView(
             factory = { menuGlView },
-            update = { view ->
-                view.setGraphicsToggles(
-                    stormEnabled = uiState.stormWeatherEnabled,
-                    volumetricEnabled = uiState.volumetricFxEnabled
-                )
-            },
             modifier = Modifier.fillMaxSize()
         )
 
@@ -557,11 +547,7 @@ fun TitleScreen(
             onTargetFpsChange = onTargetFpsChange,
             onSensitivityChange = onSensitivityChange,
             onSfxVolumeChange = onSfxVolumeChange,
-            onMusicVolumeChange = onMusicVolumeChange,
-            onStormWeatherChange = onStormWeatherChange,
-            onVolumetricFxChange = onVolumetricFxChange,
-            onDynamicBlackoutsChange = onDynamicBlackoutsChange,
-            onVhsFilterChange = onVhsFilterChange
+            onMusicVolumeChange = onMusicVolumeChange
         )
     }
 

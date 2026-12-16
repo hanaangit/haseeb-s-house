@@ -93,11 +93,7 @@ class MainActivity : ComponentActivity() {
                                 onCloseHowToPlay = { viewModel.setHowToPlayOpen(false) },
                                 onSensitivityChange = viewModel::updateSensitivity,
                                 onSfxVolumeChange = viewModel::updateSfxVolume,
-                                onMusicVolumeChange = viewModel::updateMusicVolume,
-                                onStormWeatherChange = viewModel::setStormWeatherEnabled,
-                                onVolumetricFxChange = viewModel::setVolumetricFxEnabled,
-                                onDynamicBlackoutsChange = viewModel::setDynamicBlackoutsEnabled,
-                                onVhsFilterChange = viewModel::setVhsFilterEnabled
+                                onMusicVolumeChange = viewModel::updateMusicVolume
                             )
                         }
                         1 -> {
@@ -131,11 +127,7 @@ class MainActivity : ComponentActivity() {
                                         onTargetFpsChange = viewModel::setTargetFps,
                                         onSensitivityChange = viewModel::updateSensitivity,
                                         onSfxVolumeChange = viewModel::updateSfxVolume,
-                                        onMusicVolumeChange = viewModel::updateMusicVolume,
-                                        onStormWeatherChange = viewModel::setStormWeatherEnabled,
-                                        onVolumetricFxChange = viewModel::setVolumetricFxEnabled,
-                                        onDynamicBlackoutsChange = viewModel::setDynamicBlackoutsEnabled,
-                                        onVhsFilterChange = viewModel::setVhsFilterEnabled
+                                        onMusicVolumeChange = viewModel::updateMusicVolume
                                     )
                                 }
 

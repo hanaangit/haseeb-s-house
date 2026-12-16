@@ -68,10 +68,5 @@ interface HaseebController {
     fun applyStun(durationSec: Float, sourceLabel: String) {}
     fun restoreFromSave(position: Vec3, yawDeg: Float, aiState: HaseebAiState, stunRemainingSec: Float) {}
     fun setBalconyCutscenePose(pos: Vec3, yawDeg: Float, armThrowDeg: Float)
-    fun setHorrorFxCallbacks(
-        onDoorSlam: (DoorEntity) -> Unit,
-        onFootprint: (Vec3, Float, Boolean) -> Unit
-    ) {}
     fun reset()
 }
-

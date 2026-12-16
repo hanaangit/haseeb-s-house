@@ -209,19 +209,7 @@ class HaseebAiController(
     private var crouchPeerBlend = 0f
     private var prevAnimState = HaseebAiState.PATROL
 
-    private var onDoorSlamCallback: ((DoorEntity) -> Unit)? = null
-    private var onFootprintCallback: ((Vec3, Float, Boolean) -> Unit)? = null
-    private var lastFootprintRight = false
-
     private val rng = Random(System.currentTimeMillis())
-
-    override fun setHorrorFxCallbacks(
-        onDoorSlam: (DoorEntity) -> Unit,
-        onFootprint: (Vec3, Float, Boolean) -> Unit
-    ) {
-        this.onDoorSlamCallback = onDoorSlam
-        this.onFootprintCallback = onFootprint
-    }
 
     override fun configureWorld(
         waypoints: List<WaypointNode>,
@@ -1048,15 +1036,6 @@ class HaseebAiController(
                     chasing = state == HaseebAiState.CHASING,
                     surface = HouseLayoutBuilder.getFootstepSurface(Vec3(posX, posY, posZ))
                 )
-                lastFootprintRight = !lastFootprintRight
-                onFootprintCallback?.invoke(
-                    Vec3(posX, posY, posZ),
-                    yawDeg,
-                    lastFootprintRight
-                )
-                if (state != HaseebAiState.CHASING && stepDist in 2.6f..9.5f && rng.nextFloat() < 0.12f) {
-                    audioEngine.playCreepyWhisper(stepDist)
-                }
             }
         }
 
@@ -1911,10 +1890,6 @@ class HaseebAiController(
             if (hdx * hdx + hdz * hdz < 2.25f * 2.25f || mdx * mdx + mdz * mdz < 2.15f * 2.15f) {
                 door.isOpen = true
                 doorPushTimer = 0.55f
-                if (state == HaseebAiState.CHASING) {
-                    door.slamActive = true
-                    onDoorSlamCallback?.invoke(door)
-                }
                 val dist = if (hasLastPlayerPos) dist3dWeighted(posX, posY, posZ, lastPlayerX, lastPlayerY, lastPlayerZ) else 0f
                 audioEngine.playDoorCreak(true, distance = dist)
             }
@@ -1943,10 +1918,6 @@ class HaseebAiController(
                     doorCloseCooldown = 14f + rng.nextFloat() * 8f
                     if (rng.nextFloat() < 0.45f) {
                         door.isOpen = false
-                        if (rng.nextFloat() < 0.50f) {
-                            door.slamActive = true
-                            onDoorSlamCallback?.invoke(door)
-                        }
                     }
                     return
                 }

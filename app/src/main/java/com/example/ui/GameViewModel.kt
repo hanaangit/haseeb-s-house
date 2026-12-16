@@ -45,11 +45,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             hasWatchedIntro = prefs.getBoolean("has_watched_intro", false),
             lookSensitivity = prefs.getFloat("sensitivity", 1.0f),
             sfxVolume = prefs.getFloat("sfx_vol_v2", 0.95f),
-            musicVolume = prefs.getFloat("music_vol_v2", 0.92f),
-            stormWeatherEnabled = prefs.getBoolean("storm_weather_enabled", true),
-            volumetricFxEnabled = prefs.getBoolean("volumetric_fx_enabled", true),
-            dynamicBlackoutsEnabled = prefs.getBoolean("dynamic_blackouts_enabled", true),
-            vhsFilterEnabled = prefs.getBoolean("vhs_filter_enabled", false)
+            musicVolume = prefs.getFloat("music_vol_v2", 0.92f)
         )
     )
     val uiState: StateFlow<HudUiState> = _uiState.asStateFlow()
@@ -75,9 +71,6 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     init {
         audioEngine.sfxVolume = _uiState.value.sfxVolume
         audioEngine.musicVolume = _uiState.value.musicVolume
-        engine.stormWeatherEnabled = _uiState.value.stormWeatherEnabled
-        engine.volumetricFxEnabled = _uiState.value.volumetricFxEnabled
-        engine.dynamicBlackoutsEnabled = _uiState.value.dynamicBlackoutsEnabled
         startAppStartupLoading()
     }
 
@@ -141,11 +134,6 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             delay(240)
             if (_uiState.value.screenState == GameScreenState.STARTUP_LOADING) {
                 audioEngine.startMenuMusic(inGame = false)
-                audioEngine.updateStormAmbience(
-                    active = _uiState.value.stormWeatherEnabled,
-                    outdoorExposure = 0.35f,
-                    enabled = _uiState.value.stormWeatherEnabled
-                )
                 _uiState.update { it.copy(screenState = GameScreenState.TITLE) }
             }
         }
@@ -167,13 +155,6 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     isMenuGlFirstFrameReady = true
                 )
             } else it
-        }
-        if (_uiState.value.screenState == GameScreenState.TITLE) {
-            audioEngine.updateStormAmbience(
-                active = _uiState.value.stormWeatherEnabled,
-                outdoorExposure = 0.35f,
-                enabled = _uiState.value.stormWeatherEnabled
-            )
         }
     }
 
@@ -245,11 +226,6 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         } else {
             _uiState.update { it.copy(screenState = GameScreenState.TITLE) }
             audioEngine.startMenuMusic(inGame = false)
-            audioEngine.updateStormAmbience(
-                active = _uiState.value.stormWeatherEnabled,
-                outdoorExposure = 0.35f,
-                enabled = _uiState.value.stormWeatherEnabled
-            )
         }
     }
 
@@ -411,11 +387,6 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         audioEngine.setHuntMusicActive(false)
         audioEngine.setGameplayRandomNoisesActive(false)
         audioEngine.startMenuMusic(inGame = false)
-        audioEngine.updateStormAmbience(
-            active = _uiState.value.stormWeatherEnabled,
-            outdoorExposure = 0.35f,
-            enabled = _uiState.value.stormWeatherEnabled
-        )
         _uiState.update {
             it.copy(
                 screenState = GameScreenState.TITLE,
@@ -435,14 +406,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     fun onAppForegrounded() {
         when (_uiState.value.screenState) {
             GameScreenState.STARTUP_LOADING -> audioEngine.resumeStartupAhtmgVoice()
-            GameScreenState.TITLE -> {
-                audioEngine.resumeGameplayAudio(inGame = false, isHunting = false)
-                audioEngine.updateStormAmbience(
-                    active = _uiState.value.stormWeatherEnabled,
-                    outdoorExposure = 0.35f,
-                    enabled = _uiState.value.stormWeatherEnabled
-                )
-            }
+            GameScreenState.TITLE -> audioEngine.resumeGameplayAudio(inGame = false, isHunting = false)
             GameScreenState.PLAYING,
             GameScreenState.CAUGHT_COLLAPSE,
             GameScreenState.DAY5_BALCONY_CUTSCENE -> {
@@ -591,38 +555,6 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(musicVolume = clamped) }
     }
 
-    fun setStormWeatherEnabled(enabled: Boolean) {
-        audioEngine.playUiClick()
-        prefs.edit().putBoolean("storm_weather_enabled", enabled).apply()
-        engine.stormWeatherEnabled = enabled
-        _uiState.update { it.copy(stormWeatherEnabled = enabled) }
-        if (_uiState.value.screenState == GameScreenState.TITLE) {
-            audioEngine.updateStormAmbience(active = enabled, outdoorExposure = 0.35f, enabled = enabled)
-        } else if (!enabled) {
-            audioEngine.updateStormAmbience(active = false, outdoorExposure = 0f, enabled = false)
-        }
-    }
-
-    fun setVolumetricFxEnabled(enabled: Boolean) {
-        audioEngine.playUiClick()
-        prefs.edit().putBoolean("volumetric_fx_enabled", enabled).apply()
-        engine.volumetricFxEnabled = enabled
-        _uiState.update { it.copy(volumetricFxEnabled = enabled) }
-    }
-
-    fun setDynamicBlackoutsEnabled(enabled: Boolean) {
-        audioEngine.playUiClick()
-        prefs.edit().putBoolean("dynamic_blackouts_enabled", enabled).apply()
-        engine.dynamicBlackoutsEnabled = enabled
-        _uiState.update { it.copy(dynamicBlackoutsEnabled = enabled) }
-    }
-
-    fun setVhsFilterEnabled(enabled: Boolean) {
-        audioEngine.playUiClick()
-        prefs.edit().putBoolean("vhs_filter_enabled", enabled).apply()
-        _uiState.update { it.copy(vhsFilterEnabled = enabled) }
-    }
-
     private fun syncHudNow() {
         val (room, floor) = HouseLayoutBuilder.getRoomAndFloorName(engine.playerPos)
         val target = engine.currentTarget
@@ -670,11 +602,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 isWakingUp = engine.isWakingUp,
                 wakeEyelidOpen = engine.wakeEyelidOpen,
                 balconyCutsceneCaption = engine.balconyCutsceneCaption,
-                escapeRouteLabel = engine.escapeRouteLabel,
-                tensionLevel = engine.tensionLevel,
-                heartbeatPulse = engine.heartbeatPulse,
-                lightningFlashAlpha = engine.lightningFlashAlpha,
-                isPowerBlackout = engine.isCurrentZoneBlackedOut()
+                escapeRouteLabel = engine.escapeRouteLabel
             )
             if (next == cur) cur else next
         }
