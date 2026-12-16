@@ -273,6 +273,12 @@ class HouseEngine(
             playerVelZ = 0f
             raycastTimer = 0f
             beginWakeUpAnimation()
+            audioEngine.updateSpatialListener(
+                pos = getEyePosition(),
+                yawDeg = yawDeg,
+                isOutdoors = playerPos.z < -8.0f || playerPos.z > 9.5f,
+                lineOfSightFn = ::hasLineOfSight
+            )
             haseebController.onGameStarted(currentDay, difficulty)
             updateRaycastTarget()
         }
@@ -715,7 +721,7 @@ class HouseEngine(
         prop.velX = nx * 1.65f
         prop.velZ = nz * 1.65f
         prop.knockYawDeg = Math.toDegrees(atan2(nx.toDouble(), nz.toDouble())).toFloat()
-        audioEngine.playNoiseClatter(label = prop.label)
+        audioEngine.playNoiseClatter(label = prop.label, sourcePos = prop.pos)
         emitNoise(prop.pos, radius = 14.0f, intensity = 0.98f, label = prop.label)
     }
 
@@ -728,6 +734,12 @@ class HouseEngine(
     ) {
         val dt = dtRaw.coerceIn(0.001f, 0.05f)
         synchronized(lock) {
+            audioEngine.updateSpatialListener(
+                pos = getEyePosition(),
+                yawDeg = yawDeg,
+                isOutdoors = playerPos.z < -8.0f || playerPos.z > 9.5f,
+                lineOfSightFn = ::hasLineOfSight
+            )
             if (isEscaped) return
 
             if (isBalconyCutscene) {
@@ -957,7 +969,10 @@ class HouseEngine(
                                     setterGraceSec = 4.5f
                                 )
                             )
-                            audioEngine.playBearTrapDrop(distance = matchedChoke.horizontalDistTo(playerPos))
+                            audioEngine.playBearTrapDrop(
+                                distance = matchedChoke.horizontalDistTo(playerPos),
+                                sourcePos = matchedChoke
+                            )
                         } else {
                             // Retry shortly when passing a choke point instead of sleeping full 24s
                             haseebTrapDropTimer = 2.0f
@@ -1220,7 +1235,7 @@ class HouseEngine(
                     trap.isTriggered = true
                     trap.trappedTarget = BearTrapTarget.HASEEB
                     trap.rearmCooldown = 18.0f
-                    audioEngine.playBearTrapSnap(distance = trap.pos.horizontalDistTo(playerPos))
+                    audioEngine.playBearTrapSnap(distance = trap.pos.horizontalDistTo(playerPos), sourcePos = trap.pos)
                     haseebController.applyStun(3.6f, "Bear Trap")
                 }
             } else {
@@ -1452,8 +1467,9 @@ class HouseEngine(
 
                 if (hitWall && !item.bounced) {
                     item.bounced = true
-                    audioEngine.playDropItem(item.type, lightImpact = true)
-                    emitNoise(Vec3(nextX, nextY, nextZ), radius = 7.5f, intensity = 0.65f, label = "Ricochet")
+                    val bouncePos = Vec3(nextX, nextY, nextZ)
+                    audioEngine.playDropItem(item.type, lightImpact = true, sourcePos = bouncePos)
+                    emitNoise(bouncePos, radius = 7.5f, intensity = 0.65f, label = "Ricochet")
                 }
 
                 // Knock over upright NoiseProps hit mid-flight or while rolling
@@ -1488,18 +1504,19 @@ class HouseEngine(
                                 propRng.nextFloat() < item.type.breakChanceOnThrow
                             if (breaks) {
                                 val shatterPos = Vec3(nextX, floorCenterY, nextZ)
-                                audioEngine.playCeramicShatter()
+                                audioEngine.playCeramicShatter(sourcePos = shatterPos)
                                 emitNoise(shatterPos, radius = 16.5f, intensity = 1.0f, label = "Shattered ${item.type.displayName}")
                                 settled = true
                                 break
                             }
                         }
 
+                        val hitFloorPos = Vec3(nextX, floorCenterY, nextZ)
                         if (!item.bounced) {
                             item.bounced = true
-                            audioEngine.playDropItem(item.type, lightImpact = false)
+                            audioEngine.playDropItem(item.type, lightImpact = false, sourcePos = hitFloorPos)
                             emitNoise(
-                                Vec3(nextX, floorCenterY, nextZ),
+                                hitFloorPos,
                                 radius = if (item.type.isDecorProp) 14.5f else 13.0f,
                                 intensity = if (item.type.isDecorProp) 0.96f else 0.92f,
                                 label = "Thrown ${item.type.displayName}"
@@ -1515,7 +1532,7 @@ class HouseEngine(
                             vx *= horizKeep
                             vz *= horizKeep
                             if (item.bounceCount == 1 && !item.type.isDecorProp) {
-                                audioEngine.playDropItem(item.type, lightImpact = true)
+                                audioEngine.playDropItem(item.type, lightImpact = true, sourcePos = hitFloorPos)
                             }
                         } else {
                             // Transition to smooth grounded rolling / sliding
@@ -1675,7 +1692,7 @@ class HouseEngine(
                 if (prevClosedDelta > 1.5f) {
                     val dist = playerPos.horizontalDistTo(door.hingePos) +
                         abs(playerPos.y - door.hingePos.y) * 1.4f
-                    audioEngine.playDoorCloseImpact(distance = dist)
+                    audioEngine.playDoorCloseImpact(distance = dist, sourcePos = door.hingePos)
                 }
             }
             if (playerMode != PlayerMode.HIDING &&
@@ -2141,6 +2158,12 @@ class HouseEngine(
             isEscaped = false
             stepDistanceAcc = 0f
 
+            audioEngine.updateSpatialListener(
+                pos = getEyePosition(),
+                yawDeg = yawDeg,
+                isOutdoors = playerPos.z < -8.0f || playerPos.z > 9.5f,
+                lineOfSightFn = ::hasLineOfSight
+            )
             haseebController.onGameStarted(currentDay, difficulty)
             haseebController.restoreFromSave(
                 position = snap.haseebPos,

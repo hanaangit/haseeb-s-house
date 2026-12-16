@@ -188,21 +188,16 @@ object BackyardTerrain {
         // Exterior walkway beyond Backyard Gate (Z: -22.2..-18.6) rendered smoothly in gravel
         mesh.addBox(-2.4f, -0.24f, -22.2f, 2.4f, 0.0f, -18.58f, 0.92f, 0.90f, 0.88f, TextureAtlasBuilder.MAT_GRAVEL_PATH)
 
-        // Subdivided backyard terrain grid (0.42m resolution -> zero hard lines!)
-        val stepX = 0.42f
-        val stepZ = 0.40f
+        // Single-pass splatted backyard terrain grid (0.50m resolution -> ZERO translucent overdraw!)
+        val stepX = 0.50f
+        val stepZ = 0.50f
         val cols = ((BACKYARD_MAX_X - BACKYARD_MIN_X) / stepX).toInt()
         val rows = ((BACKYARD_MAX_Z - BACKYARD_MIN_Z) / stepZ).toInt()
         val dx = (BACKYARD_MAX_X - BACKYARD_MIN_X) / cols
         val dz = (BACKYARD_MAX_Z - BACKYARD_MIN_Z) / rows
 
-        val grassBuilder = mesh.bucket(TextureAtlasBuilder.TILE_FOLIAGE)
-        val mudBlend = mesh.blendBucket(TextureAtlasBuilder.MAT_MUD_SOIL)
-        val gravelBlend = mesh.blendBucket(TextureAtlasBuilder.MAT_GRAVEL_PATH)
-
-        val grassInv = 1f / mesh.defaultTileScaleMeters(TextureAtlasBuilder.TILE_FOLIAGE)
-        val mudInv = 1f / mesh.defaultTileScaleMeters(TextureAtlasBuilder.MAT_MUD_SOIL)
-        val gravelInv = 1f / mesh.defaultTileScaleMeters(TextureAtlasBuilder.MAT_GRAVEL_PATH)
+        val terrainBuilder = mesh.bucket(TextureAtlasBuilder.MAT_BACKYARD_TERRAIN)
+        val terrainInv = 1f / mesh.defaultTileScaleMeters(TextureAtlasBuilder.MAT_BACKYARD_TERRAIN)
 
         val gridX = FloatArray((rows + 1) * (cols + 1))
         val gridY = FloatArray((rows + 1) * (cols + 1))
@@ -242,45 +237,13 @@ object BackyardTerrain {
                 val i2 = r * stride + (c + 1)
                 val i3 = r * stride + c
 
-                // Base grass tint subtly warms/darkens near damp soil & shade
-                fun grassTint(idx: Int): Triple<Float, Float, Float> {
-                    val damp = gridMudA[idx] * 0.20f
-                    val s = gridShade[idx]
-                    val cr = (0.48f * s * (1f - damp * 0.35f)).coerceIn(0.24f, 0.72f)
-                    val cg = (0.58f * s * (1f - damp * 0.45f)).coerceIn(0.28f, 0.78f)
-                    val cb = (0.44f * s * (1f - damp * 0.45f)).coerceIn(0.22f, 0.68f)
-                    return Triple(cr, cg, cb)
-                }
-
-                val c0 = grassTint(i0); val c1 = grassTint(i1); val c2 = grassTint(i2); val c3 = grassTint(i3)
-                grassBuilder.addQuadWithNormals(
-                    gridX[i0], gridY[i0], gridZ[i0], gridNx[i0], gridNy[i0], gridNz[i0], gridX[i0] * grassInv, gridZ[i0] * grassInv, c0.first, c0.second, c0.third,
-                    gridX[i1], gridY[i1], gridZ[i1], gridNx[i1], gridNy[i1], gridNz[i1], gridX[i1] * grassInv, gridZ[i1] * grassInv, c1.first, c1.second, c1.third,
-                    gridX[i2], gridY[i2], gridZ[i2], gridNx[i2], gridNy[i2], gridNz[i2], gridX[i2] * grassInv, gridZ[i2] * grassInv, c2.first, c2.second, c2.third,
-                    gridX[i3], gridY[i3], gridZ[i3], gridNx[i3], gridNy[i3], gridNz[i3], gridX[i3] * grassInv, gridZ[i3] * grassInv, c3.first, c3.second, c3.third
+                // Encode (grassShade, mudAlpha, gravelAlpha) directly into vertex color for 1-pass shader splat
+                terrainBuilder.addQuadWithNormals(
+                    gridX[i0], gridY[i0], gridZ[i0], gridNx[i0], gridNy[i0], gridNz[i0], gridX[i0] * terrainInv, gridZ[i0] * terrainInv, gridShade[i0], gridMudA[i0], gridGravelA[i0],
+                    gridX[i1], gridY[i1], gridZ[i1], gridNx[i1], gridNy[i1], gridNz[i1], gridX[i1] * terrainInv, gridZ[i1] * terrainInv, gridShade[i1], gridMudA[i1], gridGravelA[i1],
+                    gridX[i2], gridY[i2], gridZ[i2], gridNx[i2], gridNy[i2], gridNz[i2], gridX[i2] * terrainInv, gridZ[i2] * terrainInv, gridShade[i2], gridMudA[i2], gridGravelA[i2],
+                    gridX[i3], gridY[i3], gridZ[i3], gridNx[i3], gridNy[i3], gridNz[i3], gridX[i3] * terrainInv, gridZ[i3] * terrainInv, gridShade[i3], gridMudA[i3], gridGravelA[i3]
                 )
-
-                val maxMud = maxOf(gridMudA[i0], gridMudA[i1], gridMudA[i2], gridMudA[i3])
-                if (maxMud > 0.015f) {
-                    val yOff = 0.002f
-                    mudBlend.addQuad(
-                        gridX[i0], gridY[i0] + yOff, gridZ[i0], gridNx[i0], gridNy[i0], gridNz[i0], gridX[i0] * mudInv, gridZ[i0] * mudInv, 0.76f, 0.68f, 0.60f, gridMudA[i0],
-                        gridX[i1], gridY[i1] + yOff, gridZ[i1], gridNx[i1], gridNy[i1], gridNz[i1], gridX[i1] * mudInv, gridZ[i1] * mudInv, 0.76f, 0.68f, 0.60f, gridMudA[i1],
-                        gridX[i2], gridY[i2] + yOff, gridZ[i2], gridNx[i2], gridNy[i2], gridNz[i2], gridX[i2] * mudInv, gridZ[i2] * mudInv, 0.76f, 0.68f, 0.60f, gridMudA[i2],
-                        gridX[i3], gridY[i3] + yOff, gridZ[i3], gridNx[i3], gridNy[i3], gridNz[i3], gridX[i3] * mudInv, gridZ[i3] * mudInv, 0.76f, 0.68f, 0.60f, gridMudA[i3]
-                    )
-                }
-
-                val maxGravel = maxOf(gridGravelA[i0], gridGravelA[i1], gridGravelA[i2], gridGravelA[i3])
-                if (maxGravel > 0.015f) {
-                    val yOff = 0.004f
-                    gravelBlend.addQuad(
-                        gridX[i0], gridY[i0] + yOff, gridZ[i0], gridNx[i0], gridNy[i0], gridNz[i0], gridX[i0] * gravelInv, gridZ[i0] * gravelInv, 0.88f, 0.86f, 0.84f, gridGravelA[i0],
-                        gridX[i1], gridY[i1] + yOff, gridZ[i1], gridNx[i1], gridNy[i1], gridNz[i1], gridX[i1] * gravelInv, gridZ[i1] * gravelInv, 0.88f, 0.86f, 0.84f, gridGravelA[i1],
-                        gridX[i2], gridY[i2] + yOff, gridZ[i2], gridNx[i2], gridNy[i2], gridNz[i2], gridX[i2] * gravelInv, gridZ[i2] * gravelInv, 0.88f, 0.86f, 0.84f, gridGravelA[i2],
-                        gridX[i3], gridY[i3] + yOff, gridZ[i3], gridNx[i3], gridNy[i3], gridNz[i3], gridX[i3] * gravelInv, gridZ[i3] * gravelInv, 0.88f, 0.86f, 0.84f, gridGravelA[i3]
-                    )
-                }
             }
         }
 

@@ -17,6 +17,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -71,7 +73,8 @@ class MainActivity : ComponentActivity() {
                 AnimatedContent(
                     targetState = stageBucket,
                     transitionSpec = {
-                        fadeIn(tween(340)) togetherWith fadeOut(tween(240))
+                        (fadeIn(tween(420)) + scaleIn(initialScale = 0.985f, animationSpec = tween(420))) togetherWith
+                            (fadeOut(tween(280)) + scaleOut(targetScale = 1.015f, animationSpec = tween(280)))
                     },
                     label = "root_stage_transition"
                 ) { bucket ->

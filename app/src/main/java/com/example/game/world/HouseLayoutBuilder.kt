@@ -260,13 +260,13 @@ object HouseLayoutBuilder {
             if (maxX > doorMaxX + 0.02f) {
                 emitSeg(doorMaxX, bottomY, maxX, topY)
             }
-            if (topY > doorTopY + 0.036f) {
-                emitSeg(doorMinX, doorTopY + 0.034f, doorMaxX, topY)
+            if (topY > doorTopY + 0.01f) {
+                emitSeg(doorMinX, doorTopY, doorMaxX, topY)
             }
             // Non-overlapping recessed casing jambs & lintel header with zero coplanar z-fighting against walls, floor, or door leaves
-            addBox(doorMinX - 0.075f, bottomY + 0.004f, z1 - 0.032f, doorMinX + 0.016f, doorTopY + 0.008f, z2 + 0.032f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
-            addBox(doorMaxX - 0.016f, bottomY + 0.004f, z1 - 0.032f, doorMaxX + 0.075f, doorTopY + 0.008f, z2 + 0.032f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
-            addBox(doorMinX - 0.085f, doorTopY, z1 - 0.036f, doorMaxX + 0.085f, doorTopY + 0.075f, z2 + 0.036f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
+            addBox(doorMinX - 0.075f, bottomY + 0.004f, z1 - 0.032f, doorMinX + 0.016f, doorTopY + 0.008f, z2 + 0.032f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false, blocksLos = true)
+            addBox(doorMaxX - 0.016f, bottomY + 0.004f, z1 - 0.032f, doorMaxX + 0.075f, doorTopY + 0.008f, z2 + 0.032f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false, blocksLos = true)
+            addBox(doorMinX - 0.085f, doorTopY, z1 - 0.036f, doorMaxX + 0.085f, doorTopY + 0.075f, z2 + 0.036f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false, blocksLos = true)
         }
 
         fun addWallZ(
@@ -281,8 +281,8 @@ object HouseLayoutBuilder {
             val halfT = 0.12f
             val x1 = xCenter - halfT
             val x2 = xCenter + halfT
-            val trimMinZ = minZ + 0.121f
-            val trimMaxZ = maxZ - 0.121f
+            val trimMinZ = minZ + 0.114f
+            val trimMaxZ = maxZ - 0.114f
 
             fun emitSeg(sy0: Float, sz0: Float, sy1: Float, sz1: Float) {
                 mesh.addSplitWallBoxZ(
@@ -305,13 +305,13 @@ object HouseLayoutBuilder {
             if (trimMaxZ > doorMaxZ + 0.02f) {
                 emitSeg(bottomY, doorMaxZ, topY, trimMaxZ)
             }
-            if (topY > doorTopY + 0.036f) {
-                emitSeg(doorTopY + 0.034f, doorMinZ, topY, doorMaxZ)
+            if (topY > doorTopY + 0.01f) {
+                emitSeg(doorTopY, doorMinZ, topY, doorMaxZ)
             }
             // Non-overlapping recessed casing jambs & lintel header with zero coplanar z-fighting against walls, floor, or door leaves
-            addBox(x1 - 0.032f, bottomY + 0.004f, doorMinZ - 0.075f, x2 + 0.032f, doorTopY + 0.008f, doorMinZ + 0.016f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
-            addBox(x1 - 0.032f, bottomY + 0.004f, doorMaxZ - 0.016f, x2 + 0.032f, doorTopY + 0.008f, doorMaxZ + 0.075f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
-            addBox(x1 - 0.036f, doorTopY, doorMinZ - 0.085f, x2 + 0.036f, doorTopY + 0.075f, doorMaxZ + 0.085f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
+            addBox(x1 - 0.032f, bottomY + 0.004f, doorMinZ - 0.075f, x2 + 0.032f, doorTopY + 0.008f, doorMinZ + 0.016f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false, blocksLos = true)
+            addBox(x1 - 0.032f, bottomY + 0.004f, doorMaxZ - 0.016f, x2 + 0.032f, doorTopY + 0.008f, doorMaxZ + 0.075f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false, blocksLos = true)
+            addBox(x1 - 0.036f, doorTopY, doorMinZ - 0.085f, x2 + 0.036f, doorTopY + 0.075f, doorMaxZ + 0.085f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false, blocksLos = true)
         }
 
         /**
@@ -760,7 +760,9 @@ object HouseLayoutBuilder {
         mesh.addCylinder(-4.9f, -1.0f, -7.8f, 0.18f, 0.78f, 10, 0.72f, 0.44f, 0.24f, TextureAtlasBuilder.TILE_METAL)
         mesh.addCylinder(-4.9f, -2.0f, -7.06f, 0.10f, 0.04f, 10, TINT_BRASS.first, TINT_BRASS.second, TINT_BRASS.third, TextureAtlasBuilder.TILE_METAL)
         addBox(-4.9f, -0.58f, -7.90f, 1.0f, -0.44f, -7.70f, TextureAtlasBuilder.TILE_METAL, Triple(0.68f, 0.42f, 0.24f), collide = false)
-        colliders.add(Aabb(-5.65f, -3.0f, -8.55f, -4.15f, -0.9f, -7.05f))
+        val boilerBox = Aabb(-5.65f, -3.0f, -8.55f, -4.15f, -0.9f, -7.05f)
+        colliders.add(boilerBox)
+        losBlockers.add(boilerBox)
 
         // Basement Storage Rack (North Wall) + Barrels + Crates + Workbench + Deep Bench Drawer
         addBox(-3.6f, -2.996f, -8.85f, -0.8f, -2.92f, -8.15f, TextureAtlasBuilder.MAT_OAK_FURNITURE, TINT_DARK_WOOD, collide = false)
@@ -790,7 +792,7 @@ object HouseLayoutBuilder {
 
         val breakerBoxBox = Aabb(-3.08f, -2.12f, 1.56f, -1.92f, -1.06f, 1.94f)
 
-        addBox(-5.85f, -2.998f, 0.2f, -4.85f, -0.95f, 1.65f, TextureAtlasBuilder.TILE_METAL)
+        addBox(-5.85f, -2.998f, 0.2f, -4.85f, -0.95f, 1.65f, TextureAtlasBuilder.TILE_METAL, blocksLos = true)
         hideSpots.add(
             HideSpotEntity(
                 id = "hide_basement_locker",
@@ -804,12 +806,32 @@ object HouseLayoutBuilder {
         )
 
         // =========================================================================
-        // 4. GROUND FLOOR WALLS (Y = 0.0 .. 2.88) — SPLIT-FACE SO WASHROOM NEVER BLEEDS!
+        // 4. GROUND FLOOR WALLS (Y = 0.0 .. 2.88) — SPLIT-FACE EXTERIOR BRICK + INTERIOR WALLS
         // =========================================================================
-        addWallX(-11.62f, 11.62f, -9.0f, 0.0f, 2.88f, TextureAtlasBuilder.TILE_WALLPAPER, doorMinX = -0.75f, doorMaxX = 0.75f)
-        addWallX(-11.62f, 11.62f, 9.5f, 0.0f, 2.88f, TextureAtlasBuilder.TILE_WALLPAPER, doorMinX = -0.75f, doorMaxX = 0.75f)
-        addWallZ(-11.5f, -9.0f, 9.5f, 0.0f, 2.88f, TextureAtlasBuilder.TILE_WALLPAPER)
-        addWallZ(11.5f, -9.0f, 9.5f, 0.0f, 2.88f, TextureAtlasBuilder.TILE_WALLPAPER)
+        val tintExtBrick = Triple(0.76f, 0.72f, 0.70f)
+        val tintExtShingle = Triple(0.62f, 0.58f, 0.60f)
+        addWallX(
+            -11.62f, 11.62f, -9.0f, 0.0f, 2.88f, TextureAtlasBuilder.TILE_WALLPAPER,
+            doorMinX = -0.75f, doorMaxX = 0.75f,
+            northTile = TextureAtlasBuilder.TILE_FIREPLACE_BRICK, northTint = tintExtBrick,
+            southTile = TextureAtlasBuilder.TILE_WALLPAPER, southTint = TINT_WALL
+        )
+        addWallX(
+            -11.62f, 11.62f, 9.5f, 0.0f, 2.88f, TextureAtlasBuilder.TILE_WALLPAPER,
+            doorMinX = -0.75f, doorMaxX = 0.75f,
+            northTile = TextureAtlasBuilder.TILE_WALLPAPER, northTint = TINT_WALL,
+            southTile = TextureAtlasBuilder.TILE_FIREPLACE_BRICK, southTint = tintExtBrick
+        )
+        addWallZ(
+            -11.5f, -9.0f, 9.5f, 0.0f, 2.88f, TextureAtlasBuilder.TILE_WALLPAPER,
+            westTile = TextureAtlasBuilder.TILE_FIREPLACE_BRICK, westTint = tintExtBrick,
+            eastTile = TextureAtlasBuilder.TILE_WALLPAPER, eastTint = TINT_WALL
+        )
+        addWallZ(
+            11.5f, -9.0f, 9.5f, 0.0f, 2.88f, TextureAtlasBuilder.TILE_WALLPAPER,
+            westTile = TextureAtlasBuilder.TILE_WALLPAPER, westTint = TINT_WALL,
+            eastTile = TextureAtlasBuilder.TILE_FIREPLACE_BRICK, eastTint = tintExtBrick
+        )
 
         // Living Room East wall
         addWallZ(-3.2f, 1.2f, 9.5f, 0.0f, 2.88f, TextureAtlasBuilder.TILE_WALLPAPER, doorMinZ = 4.6f, doorMaxZ = 6.1f)
@@ -918,9 +940,9 @@ object HouseLayoutBuilder {
         addGrandfatherClock(-10.90f, 0.0f, 1.85f, facing = "EAST")
         addPottedPlant(-3.8f, 0.0f, 1.9f, scale = 0.95f)
 
-        // Living Room Wardrobe (Hideable)
-        addBox(-11.3f, 0.002f, 7.4f, -10.2f, 2.15f, 9.1f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_WARM_WOOD)
-        addBox(-11.34f, 2.12f, 7.36f, -10.16f, 2.24f, 9.14f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
+        // Living Room Wardrobe (Hideable, blocks LOS)
+        addBox(-11.3f, 0.002f, 7.4f, -10.2f, 2.15f, 9.1f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_WARM_WOOD, blocksLos = true)
+        addBox(-11.34f, 2.12f, 7.36f, -10.16f, 2.24f, 9.14f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false, blocksLos = true)
         hideSpots.add(
             HideSpotEntity(
                 id = "hide_living_wardrobe",
@@ -1120,10 +1142,27 @@ object HouseLayoutBuilder {
         // =========================================================================
         // 6. SECOND FLOOR WALLS, WIDENED HALLWAY & FURNISHED BEDROOMS/NURSERY/ATTIC (Y = 3.0 .. 6.0)
         // =========================================================================
-        addWallX(-11.62f, 11.62f, -9.0f, 3.0f, 6.0f, TextureAtlasBuilder.TILE_WALLPAPER)
-        addWallX(-11.62f, 11.62f, 9.5f, 3.0f, 6.0f, TextureAtlasBuilder.TILE_WALLPAPER, doorMinX = -0.75f, doorMaxX = 0.75f)
-        addWallZ(-11.5f, -9.0f, 9.5f, 3.0f, 6.0f, TextureAtlasBuilder.TILE_WALLPAPER)
-        addWallZ(11.5f, -9.0f, 9.5f, 3.0f, 6.0f, TextureAtlasBuilder.TILE_WALLPAPER)
+        addWallX(
+            -11.62f, 11.62f, -9.0f, 3.0f, 6.0f, TextureAtlasBuilder.TILE_WALLPAPER,
+            northTile = TextureAtlasBuilder.MAT_ROOF_SHINGLE, northTint = tintExtShingle,
+            southTile = TextureAtlasBuilder.TILE_WALLPAPER, southTint = TINT_WALL
+        )
+        addWallX(
+            -11.62f, 11.62f, 9.5f, 3.0f, 6.0f, TextureAtlasBuilder.TILE_WALLPAPER,
+            doorMinX = -0.75f, doorMaxX = 0.75f,
+            northTile = TextureAtlasBuilder.TILE_WALLPAPER, northTint = TINT_WALL,
+            southTile = TextureAtlasBuilder.MAT_ROOF_SHINGLE, southTint = tintExtShingle
+        )
+        addWallZ(
+            -11.5f, -9.0f, 9.5f, 3.0f, 6.0f, TextureAtlasBuilder.TILE_WALLPAPER,
+            westTile = TextureAtlasBuilder.MAT_ROOF_SHINGLE, westTint = tintExtShingle,
+            eastTile = TextureAtlasBuilder.TILE_WALLPAPER, eastTint = TINT_WALL
+        )
+        addWallZ(
+            11.5f, -9.0f, 9.5f, 3.0f, 6.0f, TextureAtlasBuilder.TILE_WALLPAPER,
+            westTile = TextureAtlasBuilder.TILE_WALLPAPER, westTint = TINT_WALL,
+            eastTile = TextureAtlasBuilder.MAT_ROOF_SHINGLE, eastTint = tintExtShingle
+        )
 
         addWallZ(-4.6f, -1.0f, 9.5f, 3.0f, 6.0f, TextureAtlasBuilder.TILE_WALLPAPER, doorMinZ = 4.6f, doorMaxZ = 6.1f)
         addWallX(-11.379f, -4.48f, -1.0f, 3.0f, 6.0f, TextureAtlasBuilder.TILE_WALLPAPER)
@@ -1194,8 +1233,8 @@ object HouseLayoutBuilder {
         // Properly oriented Bedroom Sofa + Writing Desk + Tall Armoire + Wall Portrait
         addSofa(cx = -10.55f, floorY = 3.0f, cz = 7.95f, length = 1.80f, depth = 0.90f, facing = "EAST", tint = TINT_SOFA_EMERALD)
         addTableWithChairs(-6.8f, 3.0f, 7.5f, 1.1f, 1.5f, chairsCount = 2)
-        addBox(-5.85f, 3.002f, -0.82f, -4.82f, 5.05f, 0.75f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD)
-        addBox(-5.88f, 5.02f, -0.85f, -4.79f, 5.14f, 0.78f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
+        addBox(-5.85f, 3.002f, -0.82f, -4.82f, 5.05f, 0.75f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, blocksLos = true)
+        addBox(-5.88f, 5.02f, -0.85f, -4.79f, 5.14f, 0.78f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false, blocksLos = true)
         addBox(-5.84f, 3.16f, 0.72f, -4.83f, 4.92f, 0.775f, TextureAtlasBuilder.MAT_OAK_FURNITURE, TINT_WARM_WOOD, collide = false)
         // THE NIGHT WATCH (496x403 -> 1.18m x 0.96m) mounted in Master Bedroom facing North!
         addFramedPainting(-7.6f, 4.65f, 9.37f, artWidth = 1.18f, artHeight = 0.96f, facing = "NORTH", paintingMatId = TextureAtlasBuilder.MAT_PAINTING_NIGHT_WATCH)
@@ -1249,8 +1288,8 @@ object HouseLayoutBuilder {
         // --- DARK NURSERY (X -11.5..-4.6, Z -9.0..-1.0, Y=3.0) ---
         // THE SCREAM (4th Gallery Painting) mounted in ornate frame on Dark Nursery East Wall facing West!
         addFramedPainting(-4.72f, 4.68f, -7.15f, artWidth = 0.98f, artHeight = 0.98f, facing = "WEST", paintingMatId = TextureAtlasBuilder.MAT_PAINTING_SCREAM)
-        addBox(-11.3f, 3.002f, -8.5f, -10.2f, 5.1f, -6.9f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD)
-        addBox(-11.34f, 5.06f, -8.54f, -10.16f, 5.16f, -6.86f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
+        addBox(-11.3f, 3.002f, -8.5f, -10.2f, 5.1f, -6.9f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, blocksLos = true)
+        addBox(-11.34f, 5.06f, -8.54f, -10.16f, 5.16f, -6.86f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false, blocksLos = true)
         hideSpots.add(
             HideSpotEntity(
                 id = "hide_nursery_wardrobe",
@@ -1320,8 +1359,8 @@ object HouseLayoutBuilder {
         floors.add(FloorSupport(-11.6f, 11.6f, -18.6f, -9.0f, 0.0f))
         floors.add(FloorSupport(-2.4f, 2.4f, -22.2f, -18.6f, 0.0f))
 
-        addBox(-11.65f, 0.002f, -18.349f, -11.35f, 2.45f, -9.121f, TextureAtlasBuilder.TILE_FIREPLACE_BRICK, TINT_WHITE, collide = true, blocksLos = true)
-        addBox(11.35f, 0.002f, -18.349f, 11.65f, 2.45f, -9.121f, TextureAtlasBuilder.TILE_FIREPLACE_BRICK, TINT_WHITE, collide = true, blocksLos = true)
+        addBox(-11.65f, 0.002f, -18.65f, -11.35f, 2.45f, -8.98f, TextureAtlasBuilder.TILE_FIREPLACE_BRICK, TINT_WHITE, collide = true, blocksLos = true)
+        addBox(11.35f, 0.002f, -18.65f, 11.65f, 2.45f, -8.98f, TextureAtlasBuilder.TILE_FIREPLACE_BRICK, TINT_WHITE, collide = true, blocksLos = true)
         addBox(-11.65f, 0.002f, -18.65f, -0.95f, 2.45f, -18.35f, TextureAtlasBuilder.TILE_FIREPLACE_BRICK, TINT_WHITE, collide = true, blocksLos = true)
         addBox(0.95f, 0.002f, -18.65f, 11.65f, 2.45f, -18.35f, TextureAtlasBuilder.TILE_FIREPLACE_BRICK, TINT_WHITE, collide = true, blocksLos = true)
         addBox(-1.36f, 2.25f, -18.70f, 1.36f, 2.55f, -18.16f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = true, blocksLos = true)
@@ -1449,22 +1488,150 @@ object HouseLayoutBuilder {
         addBox(-22.0f, 0.55f, 21.8f, 22.0f, 0.59f, 25.5f, TextureAtlasBuilder.TILE_WHITE_SOLID, TINT_MIST, collide = false)
         addBox(-18.0f, 0.18f, -25.5f, 18.0f, 0.22f, -21.5f, TextureAtlasBuilder.TILE_WHITE_SOLID, TINT_MIST, collide = false)
 
-        // Night sky enclosing backdrop quads & glowing pale Moon Disc visible straight from Upper Balcony
+        // =========================================================================
+        // 6C-2. VICTORIAN MANOR EXTERIOR ARCHITECTURE (ROOF, CHIMNEYS, COLUMNS, LIT WINDOWS)
+        // =========================================================================
+        val stoneTrimTint = Triple(0.58f, 0.59f, 0.62f)
+        // Stone Foundation Skirt around entire manor
+        addBox(-11.74f, -0.35f, -9.24f, 11.74f, 0.36f, -9.08f, TextureAtlasBuilder.TILE_BASEMENT_STONE, stoneTrimTint, collide = false)
+        addBox(-11.74f, -0.35f, 9.58f, 11.74f, 0.36f, 9.74f, TextureAtlasBuilder.TILE_BASEMENT_STONE, stoneTrimTint, collide = false)
+        addBox(-11.74f, -0.35f, -9.24f, -11.58f, 0.36f, 9.74f, TextureAtlasBuilder.TILE_BASEMENT_STONE, stoneTrimTint, collide = false)
+        addBox(11.58f, -0.35f, -9.24f, 11.74f, 0.36f, 9.74f, TextureAtlasBuilder.TILE_BASEMENT_STONE, stoneTrimTint, collide = false)
+
+        // Horizontal Stone & Timber Belt Cornice separating 1st & 2nd floor + Upper Roof Eaves
+        for (bandY in listOf(2.86f, 5.98f)) {
+            addBox(-11.76f, bandY, -9.24f, 11.76f, bandY + 0.16f, -9.08f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
+            addBox(-11.76f, bandY, 9.58f, 11.76f, bandY + 0.16f, 9.74f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
+            addBox(-11.76f, bandY, -9.24f, -11.58f, bandY + 0.16f, 9.74f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
+            addBox(11.58f, bandY, -9.24f, 11.76f, bandY + 0.16f, 9.74f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
+        }
+
+        // 4 Corner Stone Quoin Pilasters
+        for (cx in listOf(-11.54f, 11.54f)) {
+            for (cz in listOf(-9.04f, 9.54f)) {
+                addBox(cx - 0.24f, -0.35f, cz - 0.24f, cx + 0.24f, 6.18f, cz + 0.24f, TextureAtlasBuilder.TILE_BASEMENT_STONE, stoneTrimTint, collide = false)
+            }
+        }
+
+        // Grand Victorian Pitched Gable Roof atop the 2nd Floor Ceiling (visible from Yard, Balcony & Front)
+        mesh.addPitchedGableRoof(
+            cx = 0.0f, eaveY = 6.14f, cz = 0.25f,
+            halfW = 12.25f, halfD = 10.15f, ridgeHeight = 3.45f,
+            roofMatId = TextureAtlasBuilder.MAT_ROOF_SHINGLE,
+            gableMatId = TextureAtlasBuilder.TILE_MAHOGANY,
+            roofTint = Triple(0.84f, 0.80f, 0.82f),
+            gableTint = Triple(0.62f, 0.50f, 0.44f)
+        )
+        // Two Tall Masonry Chimneys with Stone Caps rising above the Manor Roofline
+        addBox(-11.35f, 6.00f, 4.35f, -10.15f, 10.40f, 5.75f, TextureAtlasBuilder.TILE_FIREPLACE_BRICK, tintExtBrick, collide = false)
+        addBox(-11.48f, 10.35f, 4.22f, -10.02f, 10.58f, 5.88f, TextureAtlasBuilder.TILE_BASEMENT_STONE, stoneTrimTint, collide = false)
+        addBox(7.65f, 6.00f, -8.35f, 8.95f, 9.75f, -7.15f, TextureAtlasBuilder.TILE_FIREPLACE_BRICK, tintExtBrick, collide = false)
+        addBox(7.52f, 9.70f, -8.48f, 9.08f, 9.92f, -7.02f, TextureAtlasBuilder.TILE_BASEMENT_STONE, stoneTrimTint, collide = false)
+
+        // Front Porch Structural Columns Supporting the Upper Balcony + Peaked Balcony Canopy
+        for (px in listOf(-3.12f, -1.65f, 1.65f, 3.12f)) {
+            mesh.addTaperedCylinder(px, 0.0f, 12.42f, 0.16f, 0.12f, 2.80f, 10, stoneTrimTint.first, stoneTrimTint.second, stoneTrimTint.third, TextureAtlasBuilder.TILE_BASEMENT_STONE)
+            addBox(px - 0.20f, 0.0f, 12.22f, px + 0.20f, 0.24f, 12.62f, TextureAtlasBuilder.TILE_BASEMENT_STONE, stoneTrimTint, collide = false)
+            addBox(px - 0.20f, 2.74f, 12.22f, px + 0.20f, 2.90f, 12.62f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
+        }
+        // Front & Backyard Porch Warm Hanging Lanterns
+        mesh.addCylinder(0.0f, 2.46f, 9.95f, 0.025f, 0.42f, 6, 0.2f, 0.2f, 0.22f, TextureAtlasBuilder.TILE_METAL)
+        mesh.addRoundedDome(0.0f, 2.38f, 9.95f, 0.13f, 0.14f, 0.13f, 3, 8, 1.0f, 0.88f, 0.62f, TextureAtlasBuilder.TILE_LAMP_GLOW)
+        mesh.addCylinder(0.0f, 2.46f, -9.35f, 0.025f, 0.42f, 6, 0.2f, 0.2f, 0.22f, TextureAtlasBuilder.TILE_METAL)
+        mesh.addRoundedDome(0.0f, 2.38f, -9.35f, 0.13f, 0.14f, 0.13f, 3, 8, 1.0f, 0.88f, 0.62f, TextureAtlasBuilder.TILE_LAMP_GLOW)
+
+        // Helper for Recessed Warm-Lit Mullioned Exterior Windows (never z-fighting against walls)
+        fun addExteriorWindowZ(cx: Float, bottomY: Float, zWallOuter: Float, facingNorth: Boolean, w: Float = 1.38f, h: Float = 1.56f) {
+            val dir = if (facingNorth) -1f else 1f
+            val z0 = minOf(zWallOuter, zWallOuter + dir * 0.09f)
+            val z1 = maxOf(zWallOuter, zWallOuter + dir * 0.09f)
+            val hw = w * 0.5f
+            // Walnut frame & protruding stone sill
+            addBox(cx - hw - 0.10f, bottomY - 0.10f, z0, cx + hw + 0.10f, bottomY, z1 + dir * 0.04f, TextureAtlasBuilder.TILE_BASEMENT_STONE, stoneTrimTint, collide = false)
+            addBox(cx - hw - 0.08f, bottomY + h, z0, cx + hw + 0.08f, bottomY + h + 0.12f, z1 + dir * 0.03f, TextureAtlasBuilder.TILE_BASEMENT_STONE, stoneTrimTint, collide = false)
+            val paneZ = zWallOuter + dir * 0.045f
+            val wb = mesh.bucket(TextureAtlasBuilder.MAT_EXT_WINDOW_GLOW)
+            if (facingNorth) {
+                wb.addQuad(
+                    cx + hw, bottomY, paneZ, 0f, 1f,
+                    cx - hw, bottomY, paneZ, 1f, 1f,
+                    cx - hw, bottomY + h, paneZ, 1f, 0f,
+                    cx + hw, bottomY + h, paneZ, 0f, 0f,
+                    0f, 0f, -1f, 1f, 1f, 1f
+                )
+            } else {
+                wb.addQuad(
+                    cx - hw, bottomY, paneZ, 0f, 1f,
+                    cx + hw, bottomY, paneZ, 1f, 1f,
+                    cx + hw, bottomY + h, paneZ, 1f, 0f,
+                    cx - hw, bottomY + h, paneZ, 0f, 0f,
+                    0f, 0f, 1f, 1f, 1f, 1f
+                )
+            }
+        }
+        // Backyard-facing warm windows (North exterior wall, Z = -9.12)
+        for (wx in listOf(-8.6f, -4.8f, 4.8f, 8.6f)) {
+            addExteriorWindowZ(wx, 0.92f, -9.12f, facingNorth = true)
+            addExteriorWindowZ(wx, 3.85f, -9.12f, facingNorth = true)
+        }
+        // Front-facing warm windows (South exterior wall, Z = 9.62)
+        for (wx in listOf(-8.6f, -5.6f, 5.6f, 8.6f)) {
+            addExteriorWindowZ(wx, 0.92f, 9.62f, facingNorth = false)
+            addExteriorWindowZ(wx, 3.85f, 9.62f, facingNorth = false)
+        }
+
+        // =========================================================================
+        // 6D. 360-DEGREE CURVED STORMY NIGHT SKY DOME & HALOED FULL MOON
+        // =========================================================================
         val skyBucket = mesh.bucket(TextureAtlasBuilder.MAT_NIGHT_SKY)
-        // South night horizon (+Z = 31.5, facing North -Z toward Balcony)
-        skyBucket.addQuad(30f, -1f, 31.5f, 0f, 1f, -30f, -1f, 31.5f, 1f, 1f, -30f, 24f, 31.5f, 1f, 0f, 30f, 24f, 31.5f, 0f, 0f, 0f, 0f, -1f, 1f, 1f, 1f)
-        // North night horizon (-Z = -32.5, facing South +Z toward Backyard)
-        skyBucket.addQuad(-30f, -1f, -32.5f, 0f, 1f, 30f, -1f, -32.5f, 1f, 1f, 30f, 24f, -32.5f, 1f, 0f, -30f, 24f, -32.5f, 0f, 0f, 0f, 0f, 1f, 1f, 1f, 1f)
-        // West & East night horizons
-        skyBucket.addQuad(-29.5f, -1f, 31.5f, 0f, 1f, -29.5f, -1f, -32.5f, 1f, 1f, -29.5f, 24f, -32.5f, 1f, 0f, -29.5f, 24f, 31.5f, 0f, 0f, 1f, 0f, 0f, 1f, 1f, 1f)
-        skyBucket.addQuad(29.5f, -1f, -32.5f, 0f, 1f, 29.5f, -1f, 31.5f, 1f, 1f, 29.5f, 24f, 31.5f, 1f, 0f, 29.5f, 24f, -32.5f, 0f, 0f, -1f, 0f, 0f, 1f, 1f, 1f)
-        // Glowing Pale Moon Disc high above South pine silhouettes
-        mesh.bucket(TextureAtlasBuilder.MAT_MOON_DISC).addQuad(
-            5.2f, 11.2f, 30.8f, 0f, 1f,
-            0.6f, 11.2f, 30.8f, 1f, 1f,
-            0.6f, 15.8f, 30.8f, 1f, 0f,
-            5.2f, 15.8f, 30.8f, 0f, 0f,
-            0f, 0f, -1f, 1f, 1f, 1f
+        val domeR = 35.5f
+        val azSegs = 24
+        val elRings = 5
+        val elevHeights = floatArrayOf(-1.5f, 6.5f, 14.5f, 22.0f, 28.5f, 33.5f)
+        val elevRadii = floatArrayOf(domeR, domeR * 0.96f, domeR * 0.84f, domeR * 0.64f, domeR * 0.36f, 0.0f)
+        for (ring in 0 until elRings) {
+            val y0 = elevHeights[ring]
+            val y1 = elevHeights[ring + 1]
+            val r0 = elevRadii[ring]
+            val r1 = elevRadii[ring + 1]
+            val v0 = 1.0f - (ring.toFloat() / elRings)
+            val v1 = 1.0f - ((ring + 1).toFloat() / elRings)
+            for (seg in 0 until azSegs) {
+                val a0 = (2.0 * Math.PI * seg / azSegs).toFloat()
+                val a1 = (2.0 * Math.PI * (seg + 1) / azSegs).toFloat()
+                val u0 = (seg.toFloat() / azSegs) * 3.0f
+                val u1 = ((seg + 1).toFloat() / azSegs) * 3.0f
+                val x00 = kotlin.math.cos(a0) * r0; val z00 = kotlin.math.sin(a0) * r0
+                val x10 = kotlin.math.cos(a1) * r0; val z10 = kotlin.math.sin(a1) * r0
+                val x01 = kotlin.math.cos(a0) * r1; val z01 = kotlin.math.sin(a0) * r1
+                val x11 = kotlin.math.cos(a1) * r1; val z11 = kotlin.math.sin(a1) * r1
+                val midA = (a0 + a1) * 0.5f
+                val nx = -kotlin.math.cos(midA)
+                val nz = -kotlin.math.sin(midA)
+                if (ring == elRings - 1) {
+                    skyBucket.addTri(
+                        x00, y0, z00, u0, v0,
+                        x10, y0, z10, u1, v0,
+                        0f, y1, 0f, (u0 + u1) * 0.5f, 0f,
+                        0f, -1f, 0f, 1f, 1f, 1f
+                    )
+                } else {
+                    skyBucket.addQuad(
+                        x00, y0, z00, u0, v0,
+                        x10, y0, z10, u1, v0,
+                        x11, y1, z11, u1, v1,
+                        x01, y1, z01, u0, v1,
+                        nx, -0.35f, nz, 1f, 1f, 1f
+                    )
+                }
+            }
+        }
+        // Softly Blended Glowing Pale Moon with Atmospheric Halo above South Pines
+        mesh.blendBucket(TextureAtlasBuilder.MAT_MOON_DISC).addQuad(
+            6.6f, 10.6f, 30.8f, 0f, 0f, -1f, 0f, 1f, 1f, 1f, 1f, 1f,
+            0.2f, 10.6f, 30.8f, 0f, 0f, -1f, 1f, 1f, 1f, 1f, 1f, 1f,
+            0.2f, 17.0f, 30.8f, 0f, 0f, -1f, 1f, 0f, 1f, 1f, 1f, 1f,
+            6.6f, 17.0f, 30.8f, 0f, 0f, -1f, 0f, 0f, 1f, 1f, 1f, 1f
         )
 
         val alarmWireBox = Aabb(0.76f, 1.05f, 9.16f, 1.16f, 1.72f, 9.52f)

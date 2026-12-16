@@ -466,8 +466,9 @@ fun SettingsDialog(
                         TargetFps.entries.forEach { fps ->
                             val selected = uiState.targetFps == fps
                             val supported = uiState.maxDisplayHz >= fps.hz - 5
+                            val fpsShape = RoundedCornerShape(10.dp)
                             Surface(
-                                shape = RoundedCornerShape(3.dp),
+                                shape = fpsShape,
                                 color = if (selected) WaxSealCrimson else ManorVoid.copy(alpha = 0.72f),
                                 border = BorderStroke(
                                     1.2.dp,
@@ -476,8 +477,8 @@ fun SettingsDialog(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(48.dp)
-                                    .clip(RoundedCornerShape(3.dp))
-                                    .clickable { onTargetFpsChange(fps) }
+                                    .clip(fpsShape)
+                                    .tactileSpringClickable { onTargetFpsChange(fps) }
                                     .testTag("fps_${fps.hz}")
                             ) {
                                 Column(

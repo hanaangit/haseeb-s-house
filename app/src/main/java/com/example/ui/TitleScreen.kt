@@ -3,9 +3,11 @@ package com.example.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -398,8 +400,9 @@ fun TitleScreen(
                         ) {
                             DifficultyLevel.entries.forEach { level ->
                                 val selected = uiState.difficulty == level
+                                val diffShape = RoundedCornerShape(10.dp)
                                 Surface(
-                                    shape = RoundedCornerShape(3.dp),
+                                    shape = diffShape,
                                     color = if (selected) WaxSealCrimson else ManorVoid.copy(alpha = 0.72f),
                                     border = BorderStroke(
                                         1.dp,
@@ -408,8 +411,8 @@ fun TitleScreen(
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(48.dp)
-                                        .clip(RoundedCornerShape(3.dp))
-                                        .clickable { onDifficultySelected(level) }
+                                        .clip(diffShape)
+                                        .tactileSpringClickable { onDifficultySelected(level) }
                                         .testTag("difficulty_${level.name.lowercase()}")
                                 ) {
                                     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
@@ -430,6 +433,7 @@ fun TitleScreen(
                         // Torn parchment slip explaining selected difficulty
                         WornParchmentPanel(
                             showCornerTacks = false,
+                            cornerRadius = 10.dp,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
@@ -441,17 +445,18 @@ fun TitleScreen(
                         }
 
                         // Iron Lantern Mode toggle
+                        val darkRowShape = RoundedCornerShape(12.dp)
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(3.dp))
+                                .clip(darkRowShape)
                                 .background(ManorVoid.copy(alpha = 0.56f))
                                 .border(
                                     1.dp,
                                     if (uiState.darkMode) RivetBronze else OxidizedIronBorder.copy(alpha = 0.55f),
-                                    RoundedCornerShape(3.dp)
+                                    darkRowShape
                                 )
                                 .padding(horizontal = 9.dp, vertical = 4.dp)
                         ) {
@@ -538,8 +543,11 @@ fun TitleScreen(
 
     AnimatedVisibility(
         visible = !isStartupLoading && uiState.showSettingsDialog,
-        enter = fadeIn(tween(220)) + scaleIn(initialScale = 0.96f, animationSpec = tween(220)),
-        exit = fadeOut(tween(180)) + scaleOut(targetScale = 0.96f, animationSpec = tween(180))
+        enter = fadeIn(tween(240)) + scaleIn(
+            initialScale = 0.92f,
+            animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow)
+        ),
+        exit = fadeOut(tween(180)) + scaleOut(targetScale = 0.94f, animationSpec = tween(180))
     ) {
         SettingsDialog(
             uiState = uiState,
@@ -553,8 +561,11 @@ fun TitleScreen(
 
     AnimatedVisibility(
         visible = !isStartupLoading && uiState.showHowToPlayDialog,
-        enter = fadeIn(tween(220)) + scaleIn(initialScale = 0.96f, animationSpec = tween(220)),
-        exit = fadeOut(tween(180)) + scaleOut(targetScale = 0.96f, animationSpec = tween(180))
+        enter = fadeIn(tween(240)) + scaleIn(
+            initialScale = 0.92f,
+            animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow)
+        ),
+        exit = fadeOut(tween(180)) + scaleOut(targetScale = 0.94f, animationSpec = tween(180))
     ) {
         HowToEscapeDialog(onDismiss = onCloseHowToPlay)
     }

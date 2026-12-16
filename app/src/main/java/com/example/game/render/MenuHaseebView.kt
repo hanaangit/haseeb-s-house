@@ -78,6 +78,8 @@ private class MenuHaseebRenderer(
 
     private var lastTimeNs = System.nanoTime()
     private var animTimeSec = 0f
+    private val lightPosRadUniform = FloatArray(HouseShader.MAX_ACTIVE_LIGHTS * 4)
+    private val lightColorUniform = FloatArray(HouseShader.MAX_ACTIVE_LIGHTS * 4)
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         releaseGlResources()
@@ -150,6 +152,24 @@ private class MenuHaseebRenderer(
         GLES20.glUniform1f(shader.uFlashOnLoc, 1.0f)
         GLES20.glUniform1f(shader.uDarkModeLoc, 1.0f)
         GLES20.glUniform1f(shader.uTimeLoc, animTimeSec)
+        GLES20.glUniform1f(shader.uIsTerrainLoc, 0.0f)
+        GLES20.glUniform1f(shader.uIsSkyLoc, 0.0f)
+        GLES20.glUniform1f(shader.uEmissiveLoc, 0.0f)
+        val stormPulse = computeMenuLightning(animTimeSec)
+        GLES20.glUniform1f(shader.uLightningLoc, stormPulse)
+
+        lightPosRadUniform.fill(0f)
+        lightColorUniform.fill(0f)
+        val bulbFlicker = 0.90f + 0.10f * sin(animTimeSec * 4.8f) * cos(animTimeSec * 2.1f)
+        // Light 0: Warm amber overhead hallway lantern above Haseeb
+        lightPosRadUniform[0] = 0.0f; lightPosRadUniform[1] = 2.30f; lightPosRadUniform[2] = 5.20f; lightPosRadUniform[3] = 7.5f
+        lightColorUniform[0] = 1.25f * bulbFlicker; lightColorUniform[1] = 0.84f * bulbFlicker; lightColorUniform[2] = 0.44f * bulbFlicker; lightColorUniform[3] = 0.28f
+        // Light 1: Cool moonlit/storm rim from the open rear manor corridor behind Haseeb
+        val rimBoost = 0.52f + stormPulse * 0.95f
+        lightPosRadUniform[4] = 0.0f; lightPosRadUniform[5] = 1.90f; lightPosRadUniform[6] = 2.35f; lightPosRadUniform[7] = 6.2f
+        lightColorUniform[4] = 0.36f * rimBoost; lightColorUniform[5] = 0.50f * rimBoost; lightColorUniform[6] = 0.86f * rimBoost; lightColorUniform[7] = 0.22f
+        GLES20.glUniform4fv(shader.uLightPosRadLoc, HouseShader.MAX_ACTIVE_LIGHTS, lightPosRadUniform, 0)
+        GLES20.glUniform4fv(shader.uLightColorLoc, HouseShader.MAX_ACTIVE_LIGHTS, lightColorUniform, 0)
 
         // 1. Dark manor corridor & doorway behind Haseeb
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, houseTextureId)
@@ -230,6 +250,15 @@ private class MenuHaseebRenderer(
 
         if (firstFrameReported.compareAndSet(false, true)) {
             mainHandler.post { onFirstFrameRendered() }
+        }
+    }
+
+    private fun computeMenuLightning(t: Float): Float {
+        val phase = t % 9.5f
+        return when {
+            phase < 0.14f -> (1f - phase / 0.14f) * 0.90f
+            phase in 0.22f..0.44f -> (1f - (phase - 0.22f) / 0.22f) * 0.55f
+            else -> 0f
         }
     }
 

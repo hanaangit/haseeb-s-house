@@ -161,50 +161,85 @@ object HaseebCharacterMesh {
     }
 
     fun buildAllParts(): CharacterPartVerts {
-        // 1. Creepy Anatomical Human Head (face strictly on +Z, organic sculpted brow/nose ridge, hair on -Z)
+        // 1. Gaunt Horror Human Head (sculpted jawline, cheekbones, brow overhang, nose ridge, ears)
         val head = LowPolyMeshBuilder().apply {
             addOrganicRings(
                 rings = listOf(
-                    Ring(y = -0.06f, rx = 0.052f, rz = 0.052f, zOffset = -0.01f),                      // neck base
-                    Ring(y = 0.01f, rx = 0.064f, rz = 0.072f, zOffset = 0.012f),                       // chin / jawline
-                    Ring(y = 0.08f, rx = 0.096f, rz = 0.112f, zOffset = 0.018f, nosePinch = 0.014f),   // lips / nose tip
-                    Ring(y = 0.15f, rx = 0.114f, rz = 0.122f, zOffset = 0.014f, nosePinch = 0.022f),   // cheekbones / nose bridge
-                    Ring(y = 0.22f, rx = 0.112f, rz = 0.120f, zOffset = 0.008f, nosePinch = 0.010f),   // brow / forehead
-                    Ring(y = 0.28f, rx = 0.094f, rz = 0.105f, zOffset = -0.005f),                      // upper skull
-                    Ring(y = 0.32f, rx = 0.048f, rz = 0.055f, zOffset = -0.010f)                       // crown
+                    Ring(y = -0.07f, rx = 0.056f, rz = 0.058f, zOffset = -0.010f),                     // sinewy neck base
+                    Ring(y = -0.01f, rx = 0.060f, rz = 0.070f, zOffset = 0.010f),                      // narrow chin / jaw
+                    Ring(y = 0.075f, rx = 0.095f, rz = 0.114f, zOffset = 0.018f, nosePinch = 0.016f),  // gaunt cheeks / nose tip
+                    Ring(y = 0.148f, rx = 0.112f, rz = 0.122f, zOffset = 0.014f, nosePinch = 0.025f),  // cheekbones / nose bridge
+                    Ring(y = 0.215f, rx = 0.115f, rz = 0.128f, zOffset = 0.012f, nosePinch = 0.014f),  // overhanging brow ridge
+                    Ring(y = 0.278f, rx = 0.096f, rz = 0.108f, zOffset = -0.004f),                     // upper skull
+                    Ring(y = 0.328f, rx = 0.048f, rz = 0.056f, zOffset = -0.010f)                      // crown
                 ),
-                segments = 14,
+                segments = 16,
                 uvFront = UV_FACE_FRONT,
                 uvBack = UV_FACE_BACK,
                 uvSide = UV_FACE_SIDE
             )
+            // Sculpted ears positioned cleanly on left and right sides of skull
+            for (side in floatArrayOf(-1f, 1f)) {
+                addRoundedDome(
+                    side * 0.108f, 0.155f, -0.002f,
+                    0.022f, 0.044f, 0.026f,
+                    3, 8,
+                    0.88f, 0.80f, 0.78f,
+                    TextureAtlasBuilder.TILE_WHITE_SOLID
+                )
+            }
         }.toFloatArray()
 
-        // 2. Creepy Slender Humanoid Torso
+        // 2. Slender Menacing Torso + Tattered Coat Skirt Hem & Raised Collar
         val torso = LowPolyMeshBuilder().apply {
+            // Tattered coat hem flaring subtly below the belt
             addOrganicRings(
                 rings = listOf(
-                    Ring(y = 0.00f, rx = 0.175f, rz = 0.110f, zOffset = 0.00f),
-                    Ring(y = 0.18f, rx = 0.158f, rz = 0.104f, zOffset = 0.01f),
-                    Ring(y = 0.42f, rx = 0.214f, rz = 0.132f, zOffset = 0.03f),
-                    Ring(y = 0.58f, rx = 0.234f, rz = 0.122f, zOffset = 0.04f),
-                    Ring(y = 0.66f, rx = 0.105f, rz = 0.085f, zOffset = 0.03f)
+                    Ring(y = -0.11f, rx = 0.198f, rz = 0.132f, zOffset = -0.005f),
+                    Ring(y = 0.01f, rx = 0.178f, rz = 0.114f, zOffset = 0.000f)
                 ),
                 segments = 12,
+                uvFront = UV_HOODIE_DARK,
+                uvBack = UV_HOODIE_DARK,
+                uvSide = UV_HOODIE_DARK,
+                tintR = 0.78f, tintG = 0.76f, tintB = 0.78f
+            )
+            // Broad shouldered coat torso
+            addOrganicRings(
+                rings = listOf(
+                    Ring(y = 0.00f, rx = 0.174f, rz = 0.110f, zOffset = 0.00f),
+                    Ring(y = 0.16f, rx = 0.156f, rz = 0.105f, zOffset = 0.012f),
+                    Ring(y = 0.38f, rx = 0.212f, rz = 0.134f, zOffset = 0.028f),
+                    Ring(y = 0.56f, rx = 0.244f, rz = 0.128f, zOffset = 0.038f),
+                    Ring(y = 0.65f, rx = 0.118f, rz = 0.092f, zOffset = 0.030f)
+                ),
+                segments = 14,
                 uvFront = UV_TORSO_FRONT,
                 uvBack = UV_TORSO_BACK,
                 uvSide = UV_HOODIE_DARK
             )
+            // Raised coat collar framing neck
+            addOrganicRings(
+                rings = listOf(
+                    Ring(y = 0.62f, rx = 0.116f, rz = 0.098f, zOffset = 0.016f),
+                    Ring(y = 0.70f, rx = 0.126f, rz = 0.106f, zOffset = 0.006f)
+                ),
+                segments = 12,
+                uvFront = UV_HOODIE_DARK,
+                uvBack = UV_HOODIE_DARK,
+                uvSide = UV_HOODIE_DARK,
+                tintR = 0.82f, tintG = 0.80f, tintB = 0.82f
+            )
         }.toFloatArray()
 
-        // 3. Slender Tapered Human Arms + Creepy Elongated Hands
+        // 3. Slender Tapered Human Arms + Layered Cuffs & Gaunt Hands
         fun buildArm(): FloatArray = LowPolyMeshBuilder().apply {
             addOrganicRings(
                 rings = listOf(
-                    Ring(y = -0.50f, rx = 0.042f, rz = 0.042f),
+                    Ring(y = -0.50f, rx = 0.044f, rz = 0.044f),
                     Ring(y = -0.28f, rx = 0.056f, rz = 0.058f),
-                    Ring(y = -0.06f, rx = 0.068f, rz = 0.068f),
-                    Ring(y = 0.04f, rx = 0.072f, rz = 0.070f)
+                    Ring(y = -0.06f, rx = 0.069f, rz = 0.069f),
+                    Ring(y = 0.04f, rx = 0.074f, rz = 0.072f)
                 ),
                 segments = 10,
                 uvFront = UV_SLEEVE,
@@ -213,8 +248,8 @@ object HaseebCharacterMesh {
             )
             addOrganicRings(
                 rings = listOf(
-                    Ring(y = -0.66f, rx = 0.020f, rz = 0.038f, zOffset = 0.02f),
-                    Ring(y = -0.58f, rx = 0.032f, rz = 0.052f, zOffset = 0.01f),
+                    Ring(y = -0.66f, rx = 0.018f, rz = 0.038f, zOffset = 0.022f),
+                    Ring(y = -0.58f, rx = 0.032f, rz = 0.052f, zOffset = 0.010f),
                     Ring(y = -0.50f, rx = 0.038f, rz = 0.042f, zOffset = 0.0f)
                 ),
                 segments = 8,
@@ -224,14 +259,14 @@ object HaseebCharacterMesh {
             )
         }.toFloatArray()
 
-        // 4. Tapered Human Legs + Feet
+        // 4. Tapered Human Legs + Heavy Work Boots
         fun buildLeg(): FloatArray = LowPolyMeshBuilder().apply {
             addOrganicRings(
                 rings = listOf(
-                    Ring(y = -0.72f, rx = 0.055f, rz = 0.058f),
+                    Ring(y = -0.71f, rx = 0.058f, rz = 0.062f),
                     Ring(y = -0.45f, rx = 0.074f, rz = 0.078f),
                     Ring(y = -0.18f, rx = 0.092f, rz = 0.096f),
-                    Ring(y = 0.02f, rx = 0.102f, rz = 0.104f)
+                    Ring(y = 0.02f, rx = 0.104f, rz = 0.106f)
                 ),
                 segments = 10,
                 uvFront = UV_PANTS_FRONT,
@@ -240,14 +275,15 @@ object HaseebCharacterMesh {
             )
             addOrganicRings(
                 rings = listOf(
-                    Ring(y = -0.79f, rx = 0.056f, rz = 0.105f, zOffset = 0.045f),
-                    Ring(y = -0.72f, rx = 0.052f, rz = 0.068f, zOffset = 0.015f)
+                    Ring(y = -0.80f, rx = 0.062f, rz = 0.118f, zOffset = 0.048f),
+                    Ring(y = -0.75f, rx = 0.058f, rz = 0.112f, zOffset = 0.042f),
+                    Ring(y = -0.68f, rx = 0.056f, rz = 0.072f, zOffset = 0.012f)
                 ),
-                segments = 8,
+                segments = 10,
                 uvFront = UV_PANTS_DARK,
                 uvBack = UV_PANTS_DARK,
                 uvSide = UV_PANTS_DARK,
-                tintR = 0.85f, tintG = 0.85f, tintB = 0.85f
+                tintR = 0.72f, tintG = 0.70f, tintB = 0.70f
             )
         }.toFloatArray()
 
@@ -255,11 +291,11 @@ object HaseebCharacterMesh {
             addOrganicRings(
                 rings = listOf(
                     Ring(y = -0.29f, rx = 0.056f, rz = 0.058f),
-                    Ring(y = -0.15f, rx = 0.064f, rz = 0.065f),
-                    Ring(y = -0.02f, rx = 0.070f, rz = 0.070f),
-                    Ring(y = 0.04f, rx = 0.072f, rz = 0.070f)
+                    Ring(y = -0.15f, rx = 0.065f, rz = 0.066f),
+                    Ring(y = -0.02f, rx = 0.072f, rz = 0.072f),
+                    Ring(y = 0.05f, rx = 0.078f, rz = 0.074f)
                 ),
-                segments = 10,
+                segments = 12,
                 uvFront = UV_SLEEVE,
                 uvBack = UV_HOODIE_DARK,
                 uvSide = UV_SLEEVE
@@ -267,9 +303,10 @@ object HaseebCharacterMesh {
         }.toFloatArray()
 
         fun buildForearm(): FloatArray = LowPolyMeshBuilder().apply {
+            // Forearm sleeve
             addOrganicRings(
                 rings = listOf(
-                    Ring(y = -0.24f, rx = 0.040f, rz = 0.040f),
+                    Ring(y = -0.23f, rx = 0.042f, rz = 0.042f),
                     Ring(y = -0.11f, rx = 0.049f, rz = 0.050f),
                     Ring(y = 0.02f, rx = 0.056f, rz = 0.056f)
                 ),
@@ -278,13 +315,26 @@ object HaseebCharacterMesh {
                 uvBack = UV_HOODIE_DARK,
                 uvSide = UV_SLEEVE
             )
+            // Rolled wrist cuff band
             addOrganicRings(
                 rings = listOf(
-                    Ring(y = -0.40f, rx = 0.020f, rz = 0.038f, zOffset = 0.020f),
-                    Ring(y = -0.32f, rx = 0.032f, rz = 0.052f, zOffset = 0.010f),
-                    Ring(y = -0.24f, rx = 0.038f, rz = 0.042f, zOffset = 0.0f)
+                    Ring(y = -0.255f, rx = 0.046f, rz = 0.046f),
+                    Ring(y = -0.220f, rx = 0.047f, rz = 0.047f)
                 ),
-                segments = 8,
+                segments = 10,
+                uvFront = UV_HOODIE_DARK,
+                uvBack = UV_HOODIE_DARK,
+                uvSide = UV_HOODIE_DARK,
+                tintR = 0.80f, tintG = 0.78f, tintB = 0.80f
+            )
+            // Bony palm + tapered clutching fingers
+            addOrganicRings(
+                rings = listOf(
+                    Ring(y = -0.41f, rx = 0.018f, rz = 0.036f, zOffset = 0.024f),
+                    Ring(y = -0.34f, rx = 0.030f, rz = 0.054f, zOffset = 0.014f),
+                    Ring(y = -0.25f, rx = 0.038f, rz = 0.042f, zOffset = 0.0f)
+                ),
+                segments = 10,
                 uvFront = UV_SKIN,
                 uvBack = UV_SKIN,
                 uvSide = UV_SKIN
@@ -295,10 +345,10 @@ object HaseebCharacterMesh {
             addOrganicRings(
                 rings = listOf(
                     Ring(y = -0.41f, rx = 0.076f, rz = 0.080f),
-                    Ring(y = -0.22f, rx = 0.091f, rz = 0.095f),
-                    Ring(y = 0.02f, rx = 0.102f, rz = 0.104f)
+                    Ring(y = -0.22f, rx = 0.092f, rz = 0.096f),
+                    Ring(y = 0.02f, rx = 0.104f, rz = 0.106f)
                 ),
-                segments = 10,
+                segments = 12,
                 uvFront = UV_PANTS_FRONT,
                 uvBack = UV_PANTS_DARK,
                 uvSide = UV_PANTS_FRONT
@@ -306,10 +356,11 @@ object HaseebCharacterMesh {
         }.toFloatArray()
 
         fun buildShin(): FloatArray = LowPolyMeshBuilder().apply {
+            // Trouser shin + cuff flare
             addOrganicRings(
                 rings = listOf(
-                    Ring(y = -0.33f, rx = 0.054f, rz = 0.058f),
-                    Ring(y = -0.16f, rx = 0.068f, rz = 0.072f),
+                    Ring(y = -0.31f, rx = 0.060f, rz = 0.064f),
+                    Ring(y = -0.16f, rx = 0.069f, rz = 0.073f),
                     Ring(y = 0.02f, rx = 0.076f, rz = 0.078f)
                 ),
                 segments = 10,
@@ -317,16 +368,18 @@ object HaseebCharacterMesh {
                 uvBack = UV_PANTS_DARK,
                 uvSide = UV_PANTS_FRONT
             )
+            // Heavy boot shaft, ankle & rounded toe box
             addOrganicRings(
                 rings = listOf(
-                    Ring(y = -0.40f, rx = 0.056f, rz = 0.106f, zOffset = 0.045f),
-                    Ring(y = -0.33f, rx = 0.052f, rz = 0.068f, zOffset = 0.015f)
+                    Ring(y = -0.405f, rx = 0.060f, rz = 0.118f, zOffset = 0.048f),
+                    Ring(y = -0.355f, rx = 0.057f, rz = 0.110f, zOffset = 0.042f),
+                    Ring(y = -0.295f, rx = 0.054f, rz = 0.068f, zOffset = 0.012f)
                 ),
-                segments = 8,
+                segments = 10,
                 uvFront = UV_PANTS_DARK,
                 uvBack = UV_PANTS_DARK,
                 uvSide = UV_PANTS_DARK,
-                tintR = 0.85f, tintG = 0.85f, tintB = 0.85f
+                tintR = 0.72f, tintG = 0.70f, tintB = 0.70f
             )
         }.toFloatArray()
 
@@ -356,38 +409,39 @@ object HaseebCharacterMesh {
     /**
      * Granny-style weathered wooden baseball bat gripped at y = 0f,
      * with dark cloth handle tape, tapered oak/mahogany barrel, dried bloodstains,
-     * rusted steel ferrule band, and protruding nails near the striking head.
+     * twin rusted steel reinforcement bands, and 6 jagged protruding nails near the striking head.
      */
     fun buildGrannyBat(): FloatArray = LowPolyMeshBuilder().apply {
         // Pommel knob at base of handle
-        addTaperedCylinder(0f, -0.105f, 0f, 0.032f, 0.020f, 0.032f, 12, 0.42f, 0.28f, 0.18f, TextureAtlasBuilder.TILE_MAHOGANY)
+        addTaperedCylinder(0f, -0.105f, 0f, 0.034f, 0.020f, 0.034f, 12, 0.42f, 0.28f, 0.18f, TextureAtlasBuilder.TILE_MAHOGANY)
         // Dark cloth-taped grip section (hand holds around y = 0)
-        addTaperedCylinder(0f, -0.073f, 0f, 0.019f, 0.022f, 0.233f, 12, 0.18f, 0.15f, 0.14f, TextureAtlasBuilder.TILE_FABRIC_SOFA)
+        addTaperedCylinder(0f, -0.072f, 0f, 0.020f, 0.023f, 0.232f, 12, 0.16f, 0.14f, 0.13f, TextureAtlasBuilder.TILE_FABRIC_SOFA)
         // Rusted grip-to-wood collar ring
-        addCylinder(0f, 0.155f, 0f, 0.0235f, 0.014f, 12, 0.38f, 0.34f, 0.32f, TextureAtlasBuilder.TILE_METAL)
+        addCylinder(0f, 0.155f, 0f, 0.0245f, 0.016f, 12, 0.40f, 0.36f, 0.34f, TextureAtlasBuilder.TILE_METAL)
         // Smoothly tapered hardwood shaft -> barrel
-        addTaperedCylinder(0f, 0.169f, 0f, 0.022f, 0.036f, 0.220f, 12, 0.68f, 0.46f, 0.26f, TextureAtlasBuilder.TILE_OAK_FLOOR)
-        addTaperedCylinder(0f, 0.389f, 0f, 0.036f, 0.047f, 0.175f, 12, 0.62f, 0.40f, 0.22f, TextureAtlasBuilder.TILE_MAHOGANY)
-        // Bloodstained upper striking barrel + iron reinforcement band
-        addTaperedCylinder(0f, 0.564f, 0f, 0.047f, 0.049f, 0.165f, 12, 0.48f, 0.18f, 0.14f, TextureAtlasBuilder.TILE_MAHOGANY)
-        addCylinder(0f, 0.640f, 0f, 0.0505f, 0.024f, 12, 0.34f, 0.32f, 0.34f, TextureAtlasBuilder.TILE_METAL)
-        addRoundedDome(0f, 0.729f, 0f, 0.049f, 0.026f, 0.049f, 3, 12, 0.44f, 0.16f, 0.13f, TextureAtlasBuilder.TILE_MAHOGANY)
+        addTaperedCylinder(0f, 0.171f, 0f, 0.023f, 0.038f, 0.220f, 12, 0.68f, 0.46f, 0.26f, TextureAtlasBuilder.TILE_OAK_FLOOR)
+        addTaperedCylinder(0f, 0.391f, 0f, 0.038f, 0.050f, 0.175f, 12, 0.60f, 0.38f, 0.21f, TextureAtlasBuilder.TILE_MAHOGANY)
+        // Bloodstained upper striking barrel + dual iron reinforcement bands
+        addTaperedCylinder(0f, 0.566f, 0f, 0.050f, 0.053f, 0.170f, 12, 0.46f, 0.16f, 0.13f, TextureAtlasBuilder.TILE_MAHOGANY)
+        addCylinder(0f, 0.545f, 0f, 0.0535f, 0.018f, 12, 0.36f, 0.34f, 0.36f, TextureAtlasBuilder.TILE_METAL)
+        addCylinder(0f, 0.665f, 0f, 0.0545f, 0.022f, 12, 0.34f, 0.32f, 0.34f, TextureAtlasBuilder.TILE_METAL)
+        addRoundedDome(0f, 0.736f, 0f, 0.053f, 0.028f, 0.053f, 3, 12, 0.44f, 0.15f, 0.12f, TextureAtlasBuilder.TILE_MAHOGANY)
 
-        // Grim rusted nails protruding from the upper barrel
-        val nailAngles = floatArrayOf(22f, 118f, 210f, 305f)
-        val nailHeights = floatArrayOf(0.58f, 0.67f, 0.61f, 0.70f)
+        // 6 jagged rusted nails protruding cleanly around the striking barrel
+        val nailAngles = floatArrayOf(15f, 75f, 138f, 202f, 268f, 325f)
+        val nailHeights = floatArrayOf(0.57f, 0.64f, 0.60f, 0.69f, 0.59f, 0.66f)
         for (i in nailAngles.indices) {
             val rad = Math.toRadians(nailAngles[i].toDouble())
             val dx = cos(rad).toFloat()
             val dz = sin(rad).toFloat()
             val ny = nailHeights[i]
-            val bx = dx * 0.044f
-            val bz = dz * 0.044f
+            val bx = dx * 0.048f
+            val bz = dz * 0.048f
             addPyramidTooth(
                 bx = bx, by = ny, bz = bz,
-                halfW = 0.0055f, halfD = 0.0055f,
-                tipX = dx * 0.088f, tipY = ny + 0.010f, tipZ = dz * 0.088f,
-                r = 0.62f, g = 0.58f, b = 0.56f,
+                halfW = 0.0065f, halfD = 0.0065f,
+                tipX = dx * 0.102f, tipY = ny + 0.014f, tipZ = dz * 0.102f,
+                r = 0.68f, g = 0.62f, b = 0.60f,
                 tileIndex = TextureAtlasBuilder.TILE_METAL
             )
         }

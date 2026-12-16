@@ -2,11 +2,16 @@ package com.example.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -14,6 +19,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -64,10 +71,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -283,8 +293,8 @@ fun GameHudScreen(
         // 6. Top Rusted Iron HUD Bar
         AnimatedVisibility(
             visible = uiState.screenState == GameScreenState.PLAYING && !uiState.isWakingUp,
-            enter = fadeIn(tween(280)),
-            exit = fadeOut(tween(180)),
+            enter = fadeIn(tween(300)) + slideInVertically(tween(300)) { -it / 2 },
+            exit = fadeOut(tween(180)) + slideOutVertically(tween(180)) { -it / 2 },
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
@@ -301,8 +311,11 @@ fun GameHudScreen(
         // 7. Escape Checklist Parchment Popover
         AnimatedVisibility(
             visible = uiState.showEscapeChecklist && uiState.screenState == GameScreenState.PLAYING && !uiState.isWakingUp,
-            enter = fadeIn(tween(200)) + scaleIn(initialScale = 0.95f, animationSpec = tween(200)),
-            exit = fadeOut(tween(160)) + scaleOut(targetScale = 0.95f, animationSpec = tween(160)),
+            enter = fadeIn(tween(220)) + scaleIn(
+                initialScale = 0.90f,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow)
+            ),
+            exit = fadeOut(tween(160)) + scaleOut(targetScale = 0.94f, animationSpec = tween(160)),
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .windowInsetsPadding(WindowInsets.safeDrawing)
@@ -314,7 +327,7 @@ fun GameHudScreen(
         // 8. Bottom Controls + Bear Trap Escape Bar (only once standing out of bed)
         AnimatedVisibility(
             visible = uiState.screenState == GameScreenState.PLAYING && !uiState.isWakingUp,
-            enter = fadeIn(tween(280)),
+            enter = fadeIn(tween(300)) + slideInVertically(tween(300)) { it / 4 },
             exit = fadeOut(tween(180)),
             modifier = Modifier.fillMaxSize()
         ) {
@@ -323,6 +336,7 @@ fun GameHudScreen(
                 RustedIronPanel(
                     borderColor = WarningCrimson,
                     showRivets = false,
+                    cornerRadius = 12.dp,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
@@ -342,14 +356,15 @@ fun GameHudScreen(
                             modifier = Modifier
                                 .width(230.dp)
                                 .height(8.dp)
-                                .clip(RoundedCornerShape(3.dp))
+                                .clip(RoundedCornerShape(6.dp))
                                 .background(RustedSteelTrack)
-                                .border(1.dp, OxidizedIronBorder, RoundedCornerShape(3.dp))
+                                .border(1.dp, OxidizedIronBorder, RoundedCornerShape(6.dp))
                         ) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxHeight()
                                     .fillMaxWidth(uiState.bearTrapEscapeProgress.coerceIn(0.03f, 1f))
+                                    .clip(RoundedCornerShape(6.dp))
                                     .background(AmberLantern)
                             )
                         }
@@ -459,8 +474,11 @@ fun GameHudScreen(
         // 11. Pause / Game Over / Escaped Overlays
         AnimatedVisibility(
             visible = uiState.screenState == GameScreenState.PAUSED,
-            enter = fadeIn(tween(220)) + scaleIn(initialScale = 0.96f, animationSpec = tween(220)),
-            exit = fadeOut(tween(180)) + scaleOut(targetScale = 0.96f, animationSpec = tween(180))
+            enter = fadeIn(tween(240)) + scaleIn(
+                initialScale = 0.92f,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow)
+            ),
+            exit = fadeOut(tween(180)) + scaleOut(targetScale = 0.95f, animationSpec = tween(180))
         ) {
             PauseOverlay(
                 uiState = uiState,
@@ -473,7 +491,10 @@ fun GameHudScreen(
 
         AnimatedVisibility(
             visible = uiState.screenState == GameScreenState.GAME_OVER,
-            enter = fadeIn(tween(320)) + scaleIn(initialScale = 0.96f, animationSpec = tween(320)),
+            enter = fadeIn(tween(340)) + scaleIn(
+                initialScale = 0.92f,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)
+            ),
             exit = fadeOut(tween(200))
         ) {
             GameOverOverlay(
@@ -485,7 +506,10 @@ fun GameHudScreen(
 
         AnimatedVisibility(
             visible = uiState.screenState == GameScreenState.ESCAPED,
-            enter = fadeIn(tween(320)) + scaleIn(initialScale = 0.96f, animationSpec = tween(320)),
+            enter = fadeIn(tween(340)) + scaleIn(
+                initialScale = 0.92f,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)
+            ),
             exit = fadeOut(tween(200))
         ) {
             EscapedVictoryOverlay(
@@ -498,8 +522,11 @@ fun GameHudScreen(
 
     AnimatedVisibility(
         visible = uiState.showSettingsDialog,
-        enter = fadeIn(tween(220)) + scaleIn(initialScale = 0.96f, animationSpec = tween(220)),
-        exit = fadeOut(tween(180)) + scaleOut(targetScale = 0.96f, animationSpec = tween(180))
+        enter = fadeIn(tween(240)) + scaleIn(
+            initialScale = 0.92f,
+            animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow)
+        ),
+        exit = fadeOut(tween(180)) + scaleOut(targetScale = 0.95f, animationSpec = tween(180))
     ) {
         SettingsDialog(
             uiState = uiState,
@@ -611,33 +638,48 @@ private fun CrosshairOverlay(
     canInteract: Boolean,
     modifier: Modifier = Modifier
 ) {
+    val dotScale by animateFloatAsState(
+        targetValue = if (canInteract) 1.35f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "crosshair_dot_scale"
+    )
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
     ) {
         Box(
             modifier = Modifier
-                .size(if (canInteract) 11.dp else 6.dp)
+                .size(8.dp)
+                .graphicsLayer {
+                    scaleX = dotScale
+                    scaleY = dotScale
+                }
                 .clip(CircleShape)
                 .background(if (canInteract) AmberGlow else BoneParchment.copy(alpha = 0.74f))
                 .border(1.5.dp, ManorVoid.copy(alpha = 0.80f), CircleShape)
         )
-        if (prompt != null) {
-            Spacer(modifier = Modifier.height(10.dp))
-            Surface(
-                shape = RoundedCornerShape(3.dp),
-                color = ManorCharcoal.copy(alpha = 0.90f),
-                border = BorderStroke(
-                    1.dp,
-                    if (canInteract) RivetBronze else OxidizedIronBorder.copy(alpha = 0.65f)
-                )
-            ) {
-                Text(
-                    text = prompt,
-                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.5.sp),
-                    color = if (canInteract) AmberGlow else BoneParchment,
-                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 4.dp)
-                )
+        AnimatedVisibility(
+            visible = prompt != null,
+            enter = fadeIn(tween(150)) + scaleIn(initialScale = 0.92f, animationSpec = tween(150)),
+            exit = fadeOut(tween(110))
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = ManorCharcoal.copy(alpha = 0.92f),
+                    border = BorderStroke(
+                        1.dp,
+                        if (canInteract) RivetBronze else OxidizedIronBorder.copy(alpha = 0.65f)
+                    )
+                ) {
+                    Text(
+                        text = prompt.orEmpty(),
+                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.5.sp),
+                        color = if (canInteract) AmberGlow else BoneParchment,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                    )
+                }
             }
         }
     }
@@ -660,14 +702,14 @@ private fun TopHudBar(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Surface(
-            shape = RoundedCornerShape(4.dp),
-            color = ManorCharcoal.copy(alpha = 0.86f),
+            shape = RoundedCornerShape(12.dp),
+            color = ManorCharcoal.copy(alpha = 0.88f),
             border = BorderStroke(1.dp, OxidizedIronBorder)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp)
             ) {
                 if (!uiState.difficulty.haseebPresent) {
                     Text(
@@ -698,13 +740,13 @@ private fun TopHudBar(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
-                shape = RoundedCornerShape(4.dp),
-                color = ManorCharcoal.copy(alpha = 0.86f),
+                shape = RoundedCornerShape(12.dp),
+                color = ManorCharcoal.copy(alpha = 0.88f),
                 border = BorderStroke(1.dp, OxidizedIronBorder)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 8.dp)
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.GraphicEq,
@@ -717,13 +759,14 @@ private fun TopHudBar(
                         modifier = Modifier
                             .width(36.dp)
                             .height(6.dp)
-                            .clip(RoundedCornerShape(2.dp))
+                            .clip(RoundedCornerShape(4.dp))
                             .background(RustedSteelTrack)
                     ) {
                         Box(
                             modifier = Modifier
                                 .fillMaxHeight()
                                 .fillMaxWidth(uiState.noiseLevel.coerceIn(0.06f, 1f))
+                                .clip(RoundedCornerShape(4.dp))
                                 .background(if (uiState.noiseLevel > 0.6f) WarningCrimson else AmberGlow)
                         )
                     }
@@ -731,20 +774,22 @@ private fun TopHudBar(
             }
 
             val anyRouteReady = uiState.frontLocks.allUnlocked || uiState.backyardLocks.allUnlocked
+            val checklistShape = RoundedCornerShape(12.dp)
             Surface(
-                shape = RoundedCornerShape(4.dp),
-                color = ManorCharcoal.copy(alpha = 0.88f),
+                shape = checklistShape,
+                color = ManorCharcoal.copy(alpha = 0.90f),
                 border = BorderStroke(
                     1.dp,
                     if (anyRouteReady) EscapeEmerald else RivetBronze
                 ),
                 modifier = Modifier
-                    .clickable(onClick = onToggleChecklist)
+                    .clip(checklistShape)
+                    .tactileSpringClickable { onToggleChecklist() }
                     .testTag("escape_checklist_button")
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Lock,
@@ -761,13 +806,24 @@ private fun TopHudBar(
                 }
             }
 
+            val pauseInteraction = remember { MutableInteractionSource() }
+            val pauseScale = rememberTactileScale(pauseInteraction, pressedScale = 0.90f)
             Surface(
                 shape = CircleShape,
-                color = ManorCharcoal.copy(alpha = 0.88f),
+                color = ManorCharcoal.copy(alpha = 0.90f),
                 border = BorderStroke(1.2.dp, OxidizedIronBorder),
-                modifier = Modifier.size(48.dp)
+                modifier = Modifier
+                    .size(48.dp)
+                    .graphicsLayer {
+                        scaleX = pauseScale
+                        scaleY = pauseScale
+                    }
             ) {
-                IconButton(onClick = onPause, modifier = Modifier.testTag("pause_button")) {
+                IconButton(
+                    onClick = onPause,
+                    interactionSource = pauseInteraction,
+                    modifier = Modifier.testTag("pause_button")
+                ) {
                     Icon(Icons.Default.Pause, contentDescription = "Pause game", tint = BoneParchment)
                 }
             }
@@ -786,6 +842,7 @@ private fun BottomRightControls(
     modifier: Modifier = Modifier
 ) {
     val held = uiState.heldItem
+    val haptics = LocalHapticFeedback.current
     Column(
         horizontalAlignment = Alignment.End,
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -801,14 +858,16 @@ private fun BottomRightControls(
                 }
                 else -> held.displayName
             }
+            val throwInteraction = remember { MutableInteractionSource() }
+            val throwScale = rememberTactileScale(throwInteraction, pressedScale = 0.88f)
             Surface(
-                shape = RoundedCornerShape(4.dp),
-                color = ManorCharcoal.copy(alpha = 0.90f),
+                shape = RoundedCornerShape(14.dp),
+                color = ManorCharcoal.copy(alpha = 0.92f),
                 border = BorderStroke(1.2.dp, RivetBronze)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 4.dp, bottom = 4.dp)
+                    modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp)
                 ) {
                     Icon(Icons.Default.Inventory2, contentDescription = null, tint = AmberGlow, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
@@ -819,12 +878,20 @@ private fun BottomRightControls(
                     )
                     Spacer(Modifier.width(6.dp))
                     Surface(
-                        onClick = onThrowItem,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onThrowItem()
+                        },
+                        interactionSource = throwInteraction,
                         shape = CircleShape,
                         color = WaxSealCrimson,
                         border = BorderStroke(1.2.dp, RivetBronze),
                         modifier = Modifier
                             .size(48.dp)
+                            .graphicsLayer {
+                                scaleX = throwScale
+                                scaleY = throwScale
+                            }
                             .testTag("throw_button")
                     ) {
                         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
@@ -846,13 +913,27 @@ private fun BottomRightControls(
         ) {
             if (held != null && held.isDefenseTool) {
                 val ready = held != ItemType.SHOCK_TASER || uiState.taserCooldownSec <= 0.05f
+                val toolInteraction = remember { MutableInteractionSource() }
+                val toolScale = rememberTactileScale(toolInteraction, pressedScale = 0.88f)
                 Surface(
                     shape = CircleShape,
                     color = if (ready) PatinaGreenDark else ManorCharcoal.copy(alpha = 0.84f),
                     border = BorderStroke(1.5.dp, if (ready) EscapeEmerald else OxidizedIronBorder),
-                    modifier = Modifier.size(50.dp)
+                    modifier = Modifier
+                        .size(50.dp)
+                        .graphicsLayer {
+                            scaleX = toolScale
+                            scaleY = toolScale
+                        }
                 ) {
-                    IconButton(onClick = onUseTool, modifier = Modifier.fillMaxSize().testTag("use_tool_button")) {
+                    IconButton(
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onUseTool()
+                        },
+                        interactionSource = toolInteraction,
+                        modifier = Modifier.fillMaxSize().testTag("use_tool_button")
+                    ) {
                         Icon(
                             imageVector = Icons.Default.Bolt,
                             contentDescription = "Use ${held.displayName}",
@@ -863,13 +944,27 @@ private fun BottomRightControls(
             }
 
             if (uiState.darkMode) {
+                val torchInteraction = remember { MutableInteractionSource() }
+                val torchScale = rememberTactileScale(torchInteraction, pressedScale = 0.88f)
                 Surface(
                     shape = CircleShape,
                     color = if (uiState.isFlashlightOn) ManorSurface else ManorCharcoal.copy(alpha = 0.84f),
                     border = BorderStroke(1.5.dp, if (uiState.isFlashlightOn) AmberGlow else OxidizedIronBorder),
-                    modifier = Modifier.size(50.dp)
+                    modifier = Modifier
+                        .size(50.dp)
+                        .graphicsLayer {
+                            scaleX = torchScale
+                            scaleY = torchScale
+                        }
                 ) {
-                    IconButton(onClick = onToggleFlashlight, modifier = Modifier.testTag("flashlight_button")) {
+                    IconButton(
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onToggleFlashlight()
+                        },
+                        interactionSource = torchInteraction,
+                        modifier = Modifier.testTag("flashlight_button")
+                    ) {
                         Icon(
                             imageVector = if (uiState.isFlashlightOn) Icons.Default.FlashlightOn else Icons.Default.FlashlightOff,
                             contentDescription = "Toggle flashlight",
@@ -880,13 +975,27 @@ private fun BottomRightControls(
             }
 
             val crouching = uiState.playerMode == PlayerMode.CROUCHING
+            val crouchInteraction = remember { MutableInteractionSource() }
+            val crouchScale = rememberTactileScale(crouchInteraction, pressedScale = 0.88f)
             Surface(
                 shape = CircleShape,
                 color = if (crouching) WaxSealCrimson else ManorCharcoal.copy(alpha = 0.84f),
                 border = BorderStroke(1.5.dp, if (crouching) RivetBronze else OxidizedIronBorder),
-                modifier = Modifier.size(50.dp)
+                modifier = Modifier
+                    .size(50.dp)
+                    .graphicsLayer {
+                        scaleX = crouchScale
+                        scaleY = crouchScale
+                    }
             ) {
-                IconButton(onClick = onToggleCrouch, modifier = Modifier.testTag("crouch_button")) {
+                IconButton(
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onToggleCrouch()
+                    },
+                    interactionSource = crouchInteraction,
+                    modifier = Modifier.testTag("crouch_button")
+                ) {
                     Icon(
                         imageVector = if (crouching) Icons.Default.AccessibilityNew else Icons.AutoMirrored.Filled.DirectionsRun,
                         contentDescription = if (crouching) "Stand up" else "Crouch",
@@ -895,13 +1004,36 @@ private fun BottomRightControls(
                 }
             }
 
+            val interactInteraction = remember { MutableInteractionSource() }
+            val interactPressed by interactInteraction.collectIsPressedAsState()
+            val interactScale by animateFloatAsState(
+                targetValue = when {
+                    interactPressed -> 0.88f
+                    uiState.canInteract -> 1.05f
+                    else -> 1f
+                },
+                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                label = "interact_scale"
+            )
             Surface(
                 shape = CircleShape,
                 color = if (uiState.canInteract) BloodRust else ManorSurface.copy(alpha = 0.88f),
                 border = BorderStroke(2.dp, if (uiState.canInteract) AmberGlow else OxidizedIronBorder),
-                modifier = Modifier.size(66.dp)
+                modifier = Modifier
+                    .size(66.dp)
+                    .graphicsLayer {
+                        scaleX = interactScale
+                        scaleY = interactScale
+                    }
             ) {
-                IconButton(onClick = onInteract, modifier = Modifier.fillMaxSize().testTag("interact_button")) {
+                IconButton(
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onInteract()
+                    },
+                    interactionSource = interactInteraction,
+                    modifier = Modifier.fillMaxSize().testTag("interact_button")
+                ) {
                     Icon(
                         imageVector = Icons.Default.PanTool,
                         contentDescription = "Interact",

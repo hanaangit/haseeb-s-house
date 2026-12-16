@@ -992,6 +992,7 @@ class MultiMaterialMeshBuilder {
         TextureAtlasBuilder.MAT_BARK_PINE -> 1.10f
         TextureAtlasBuilder.MAT_GRAVEL_PATH -> 1.15f
         TextureAtlasBuilder.MAT_MUD_SOIL -> 1.45f
+        TextureAtlasBuilder.MAT_BACKYARD_TERRAIN -> 1.65f
         TextureAtlasBuilder.MAT_DOOR_WOOD -> 1.10f
         TextureAtlasBuilder.MAT_DOOR_GATE -> 0.85f
         else -> 1.0f
@@ -1008,7 +1009,8 @@ class MultiMaterialMeshBuilder {
         TextureAtlasBuilder.MAT_PAINTING_STARRY,
         TextureAtlasBuilder.MAT_PAINTING_NIGHT_WATCH,
         TextureAtlasBuilder.MAT_NIGHT_SKY,
-        TextureAtlasBuilder.MAT_MOON_DISC -> true
+        TextureAtlasBuilder.MAT_MOON_DISC,
+        TextureAtlasBuilder.MAT_EXT_WINDOW_GLOW -> true
         else -> false
     }
 

@@ -484,7 +484,7 @@ class HaseebAiController(
                 lostSightTimer = 0f
                 routeToCoords(lastPlayerX, lastPlayerY, lastPlayerZ)
                 audioEngine.setHuntMusicActive(true)
-                audioEngine.playHaseebAlert()
+                audioEngine.playHaseebAlert(sourcePos = Vec3(posX, posY, posZ))
                 return
             }
         }
@@ -499,7 +499,7 @@ class HaseebAiController(
                 lostSightTimer = 0f
                 routeToCoords(evPos.x, evPos.y, evPos.z)
                 chaseReplanTimer = CHASE_REPLAN_INTERVAL
-                audioEngine.playHaseebAlert()
+                audioEngine.playHaseebAlert(sourcePos = Vec3(posX, posY, posZ))
             }
             return
         }
@@ -529,7 +529,7 @@ class HaseebAiController(
             alertLabel = "Haseeb heard something..."
         )
         if (event.intensity >= 0.55f) {
-            audioEngine.playHaseebAlert()
+            audioEngine.playHaseebAlert(sourcePos = Vec3(posX, posY, posZ))
         }
     }
 
@@ -575,10 +575,12 @@ class HaseebAiController(
         if (state == HaseebAiState.KNOCKING_OUT_PLAYER) {
             stateTimer += dt
             val punchAngle = when {
-                stateTimer < 0.30f -> -118f * (stateTimer / 0.30f)
-                stateTimer < 0.58f -> {
-                    val swing = ((stateTimer - 0.30f) / 0.28f).coerceIn(0f, 1f)
-                    -118f + swing * 208f
+                stateTimer < 0.28f -> -118f * (stateTimer / 0.28f)
+                stateTimer < 0.52f -> {
+                    val swing = ((stateTimer - 0.28f) / 0.24f).coerceIn(0f, 1f)
+                    // Fast ease-in whip for the nailed barrel impact
+                    val eased = swing * swing * (2.2f - 1.2f * swing)
+                    -118f + eased * 208f
                 }
                 else -> 90f
             }
@@ -694,11 +696,11 @@ class HaseebAiController(
             DifficultyLevel.HARD -> 18.5f
             DifficultyLevel.PRACTICE -> 0f
         }
-        val alertedOrClose = horizDist <= 4.5f ||
-            state == HaseebAiState.CHASING ||
+        val isAlertedState = state == HaseebAiState.CHASING ||
             state == HaseebAiState.INVESTIGATING_NOISE ||
             state == HaseebAiState.DISAPPOINTED_SEARCH
-        val maxHalfYawDeg = if (alertedOrClose) 85f else 62f
+        // Strictly forward-facing visual field of view (never behind his head)
+        val maxHalfYawDeg = if (isAlertedState) 72f else 56f
 
         val inFrontFov = if (horizDist < 0.06f) {
             false
@@ -713,36 +715,26 @@ class HaseebAiController(
                 canSeeSample(eyeX, eyeY, eyeZ, px, chestY, pz, horizDist, maxVisionRange) ||
                 canSeeSample(eyeX, eyeY, eyeZ, px, shinY, pz, horizDist, maxVisionRange))
 
-        // Close-proximity body sense: within 2.1m on same floor/stair ramp & NOT crouching silently
-        val sameFloorOrRamp = baseYDiff <= 1.6f &&
-            (baseYDiff <= 0.75f || onSameStairRamp(posX, posZ, px, pz))
-        val proximitySensed = horizDist <= 2.1f &&
-            sameFloorOrRamp &&
-            !isPlayerCrouching &&
-            !isPlayerHidden &&
-            (hasClear3dRay(eyeX, eyeY, eyeZ, px, chestY, pz) ||
-                hasClear3dRay(eyeX, eyeY, eyeZ, px, headY, pz))
+        val canSeePlayer = coneVision && !isPlayerHidden
 
-        if (proximitySensed && !coneVision && horizDist > 0.05f) {
-            val snapYaw = atan2(horizDx.toDouble(), horizDz.toDouble()).toFloat() * RAD_TO_DEG
-            yawDeg = snapYaw
-        }
-
-        val directGeomLos = coneVision || proximitySensed
-        val canSeePlayer = directGeomLos && !isPlayerHidden
-
-        // Detect hiding transition: saw hide OR heard hide toggle within 4.5m
+        // Detect hiding transition:
+        // - If Haseeb directly SAW the player duck into a hiding spot (coneVision), he locks on (CHASING -> WAITING_AT_HIDE)
+        // - If Haseeb only HEARD a nearby hide door/bed rustle on the same floor with NO wall in between, he turns & investigates the sound instead of wall-hacking!
         if (!wasPlayerHiddenLastTick && isPlayerHidden) {
-            val heardHideClose = horizDist <= 4.5f && baseYDiff <= 2.2f
-            sawPlayerEnterHide = (coneVision && horizDist < 14.5f && baseYDiff <= 4.2f) || heardHideClose
-            heardHideNotSeen = !coneVision && heardHideClose
+            val sawDirectHide = coneVision && horizDist < 14.5f && baseYDiff <= 4.2f
+            val heardHideUnobstructed = !sawDirectHide &&
+                horizDist <= 4.5f &&
+                baseYDiff <= 1.8f &&
+                hasClear3dRay(eyeX, eyeY, eyeZ, px, chestY, pz, unlockedDoorsBlock = true)
+            sawPlayerEnterHide = sawDirectHide
+            heardHideNotSeen = false
             if (sawPlayerEnterHide) {
                 hasHideSpotPos = true
                 hideTargetX = px
                 hideTargetY = py
                 hideTargetZ = pz
                 if (state != HaseebAiState.CHASING) {
-                    audioEngine.playHaseebAlert()
+                    audioEngine.playHaseebAlert(sourcePos = Vec3(posX, posY, posZ))
                     stateTimer = 0f
                 }
                 patrolPauseTimer = 0f
@@ -757,6 +749,17 @@ class HaseebAiController(
                 audioEngine.setHuntMusicActive(true)
             } else {
                 hasHideSpotPos = false
+                if (heardHideUnobstructed && state != HaseebAiState.CHASING) {
+                    activeNoiseUrgency = maxOf(activeNoiseUrgency, 0.72f)
+                    patrolPauseTimer = 0f
+                    state = HaseebAiState.INVESTIGATING_NOISE
+                    stateTimer = 0f
+                    hasTargetWorldPos = true
+                    targetWorldX = px
+                    targetWorldY = py
+                    targetWorldZ = pz
+                    routeToCoords(px, py, pz)
+                }
             }
         }
         if (!isPlayerHidden) {
@@ -772,7 +775,7 @@ class HaseebAiController(
         if (canSeePlayer) {
             val enteringChase = state != HaseebAiState.CHASING
             if (enteringChase) {
-                audioEngine.playHaseebAlert()
+                audioEngine.playHaseebAlert(sourcePos = Vec3(posX, posY, posZ))
                 stateTimer = 0f
                 chaseReplanTimer = 0f
             }
@@ -1031,10 +1034,12 @@ class HaseebAiController(
             if (haseebStepAcc >= 1.02f) {
                 haseebStepAcc = 0f
                 val stepDist = dist3dWeighted(posX, posY, posZ, px, py, pz)
+                val hPos = Vec3(posX, posY, posZ)
                 audioEngine.playHaseebFootstep(
                     stepDist,
                     chasing = state == HaseebAiState.CHASING,
-                    surface = HouseLayoutBuilder.getFootstepSurface(Vec3(posX, posY, posZ))
+                    surface = HouseLayoutBuilder.getFootstepSurface(hPos),
+                    sourcePos = hPos
                 )
             }
         }
@@ -1891,7 +1896,7 @@ class HaseebAiController(
                 door.isOpen = true
                 doorPushTimer = 0.55f
                 val dist = if (hasLastPlayerPos) dist3dWeighted(posX, posY, posZ, lastPlayerX, lastPlayerY, lastPlayerZ) else 0f
-                audioEngine.playDoorCreak(true, distance = dist)
+                audioEngine.playDoorCreak(true, distance = dist, sourcePos = door.hingePos)
             }
         }
     }
@@ -2702,7 +2707,7 @@ class HaseebAiController(
         resetProgressWindow()
         audioEngine.setHuntMusicActive(false)
         if (playSound) {
-            audioEngine.playHaseebDisappointed()
+            audioEngine.playHaseebDisappointed(sourcePos = Vec3(posX, posY, posZ))
         }
 
         // Aim room scan briefly toward nearest hide spot in current room (without cheating)
@@ -2733,7 +2738,7 @@ class HaseebAiController(
         stateTimer = 0f
         yawDeg = atan2((px - posX).toDouble(), (pz - posZ).toDouble()).toFloat() * RAD_TO_DEG
         audioEngine.setHuntMusicActive(false)
-        audioEngine.playKnockoutCatch()
+        audioEngine.playKnockoutCatch(sourcePos = Vec3(posX, posY, posZ))
         onPlayerCaught()
     }
 

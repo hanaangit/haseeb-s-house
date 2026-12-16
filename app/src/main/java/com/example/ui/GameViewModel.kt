@@ -414,7 +414,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         engine.moveInputX = 0f
         engine.moveInputY = 0f
         persistCurrentRun()
-        audioEngine.pauseAllMusic()
+        audioEngine.pauseAllMusic(immediate = true)
     }
 
     fun onAppForegrounded() {

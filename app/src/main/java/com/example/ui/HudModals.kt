@@ -86,7 +86,7 @@ fun EscapeChecklistCard(
                     style = MaterialTheme.typography.titleMedium.copy(fontSize = 13.5.sp),
                     color = InkCharcoal
                 )
-                IconButton(onClick = onClose, modifier = Modifier.size(36.dp)) {
+                IconButton(onClick = onClose) {
                     Icon(Icons.Default.Close, contentDescription = "Close", tint = WaxSealCrimson, modifier = Modifier.size(18.dp))
                 }
             }
@@ -326,7 +326,7 @@ fun EscapedVictoryOverlay(
                     textAlign = TextAlign.Center
                 )
                 Surface(
-                    shape = RoundedCornerShape(3.dp),
+                    shape = RoundedCornerShape(10.dp),
                     color = ManorCharcoal.copy(alpha = 0.90f),
                     border = BorderStroke(1.dp, ParchmentBurnEdge),
                     modifier = Modifier.fillMaxWidth()

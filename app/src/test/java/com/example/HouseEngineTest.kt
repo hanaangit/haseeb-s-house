@@ -214,14 +214,19 @@ class HouseEngineTest {
         haseeb.onGameStarted(1, DifficultyLevel.NORMAL)
         haseeb.restoreFromSave(Vec3(0f, 0f, 4.8f), yawDeg = 180f, aiState = HaseebAiState.PATROL, stunRemainingSec = 0f)
 
-        // 1. Standing 2.6m behind his back (> 2.1m body sense) -> must NOT detect
+        // 1. Standing 2.6m behind his back -> must NOT detect
         haseeb.onTick(0.05f, playerPos = Vec3(0.0f, 0.0f, 7.4f), isPlayerHidden = false, isPlayerCrouching = false) {}
-        assertFalse("Haseeb must NOT see player beyond 2.1m behind his back", haseeb.snapshot.hasLineOfSight)
+        assertFalse("Haseeb must NOT see player behind his back", haseeb.snapshot.hasLineOfSight)
         assertEquals(HaseebAiState.PATROL, haseeb.snapshot.aiState)
 
-        // 2. Crouching silently 1.4m behind his back -> must NOT detect
+        // 2. Crouching or even standing 1.4m behind his back -> must NOT see through the back of his head!
         haseeb.onTick(0.05f, playerPos = Vec3(0.0f, 0.0f, 6.2f), isPlayerHidden = false, isPlayerCrouching = true) {}
-        assertFalse("Haseeb must NOT detect silently crouching player behind his back", haseeb.snapshot.hasLineOfSight)
+        assertFalse("Haseeb must NOT see player behind his back while crouching", haseeb.snapshot.hasLineOfSight)
+        assertEquals(HaseebAiState.PATROL, haseeb.snapshot.aiState)
+
+        haseeb.configureWorld(singleWp, emptyList()) { _, _ -> true }
+        haseeb.onTick(0.05f, playerPos = Vec3(0.0f, 0.0f, 6.2f), isPlayerHidden = false, isPlayerCrouching = false) {}
+        assertFalse("Haseeb must NOT see through the back of his head even at close standing range", haseeb.snapshot.hasLineOfSight)
         assertEquals(HaseebAiState.PATROL, haseeb.snapshot.aiState)
 
         // 3. Through walls directly in front -> must NOT detect
@@ -230,12 +235,11 @@ class HouseEngineTest {
         assertFalse("Haseeb must NOT see player through walls", haseeb.snapshot.hasLineOfSight)
         assertEquals(HaseebAiState.PATROL, haseeb.snapshot.aiState)
 
-        // 4. Close-proximity body sense: standing (not crouching) within 2.1m behind -> snaps & chases!
+        // 4. Directly ahead in forward FOV with clear LOS -> sees & chases!
         haseeb.configureWorld(singleWp, emptyList()) { _, _ -> true }
-        haseeb.onTick(0.05f, playerPos = Vec3(0.0f, 0.0f, 6.2f), isPlayerHidden = false, isPlayerCrouching = false) {}
-        assertTrue("Standing within 2.1m behind Haseeb must trigger close-proximity detection", haseeb.snapshot.hasLineOfSight)
+        haseeb.onTick(0.05f, playerPos = Vec3(0.0f, 0.0f, 1.8f), isPlayerHidden = false, isPlayerCrouching = false) {}
+        assertTrue("Player directly ahead in forward FOV must be spotted", haseeb.snapshot.hasLineOfSight)
         assertEquals(HaseebAiState.CHASING, haseeb.snapshot.aiState)
-        assertTrue("Haseeb must snap toward +Z player (yaw near 0)", kotlin.math.abs(haseeb.snapshot.yawDeg) < 20f || haseeb.snapshot.yawDeg > 340f)
         audio.release()
     }
 
@@ -739,24 +743,23 @@ class HouseEngineTest {
         haseeb.onNoiseEmitted(NoiseEvent(2L, Vec3(-6.0f, 0f, 5.3f), radius = 14f, intensity = 0.96f, sourceLabel = "Vase"))
         assertEquals(HaseebAiState.INVESTIGATING_NOISE, haseeb.snapshot.aiState)
 
-        // Player hides behind Haseeb within 4.5m -> heard hide toggle triggers pursuit & catch!
+        // Player hides cleanly unobstructed near Haseeb (3.4m behind) -> investigates noise instead of psychic wall-hack!
         haseeb.onGameStarted(1, DifficultyLevel.NORMAL)
         haseeb.restoreFromSave(Vec3(0f, 0f, 4.8f), yawDeg = 180f, aiState = HaseebAiState.PATROL, stunRemainingSec = 0f)
-        val hideSpotPos = Vec3(0.0f, 0.0f, 8.2f) // 3.4m directly behind Haseeb (< 4.5m)
+        val hideSpotPos = Vec3(0.0f, 0.0f, 8.2f)
         haseeb.onTick(0.05f, playerPos = hideSpotPos, isPlayerHidden = false, isPlayerCrouching = true) {}
         assertEquals(HaseebAiState.PATROL, haseeb.snapshot.aiState)
 
         haseeb.onTick(0.05f, playerPos = hideSpotPos, isPlayerHidden = true, isPlayerCrouching = true) {}
-        assertEquals(HaseebAiState.CHASING, haseeb.snapshot.aiState)
-        assertEquals("HASEEB HEARD YOU HIDE!", haseeb.snapshot.alertLabel)
+        assertEquals(HaseebAiState.INVESTIGATING_NOISE, haseeb.snapshot.aiState)
 
-        var caught = false
-        repeat(100) {
-            if (!caught) {
-                haseeb.onTick(0.05f, playerPos = hideSpotPos, isPlayerHidden = true, isPlayerCrouching = true) { caught = true }
-            }
-        }
-        assertTrue("Haseeb must march to close audible hide spot and pull player out", caught)
+        // When separated by a real solid wall (Foyer -1.2f vs Living Room -4.2f across x=-3.2f wall at z=7.0f), hide toggle must NOT leak player location
+        haseeb.onGameStarted(1, DifficultyLevel.NORMAL)
+        haseeb.restoreFromSave(Vec3(-1.2f, 0f, 7.0f), yawDeg = 90f, aiState = HaseebAiState.PATROL, stunRemainingSec = 0f)
+        val behindWallHidePos = Vec3(-4.2f, 0.0f, 7.0f)
+        haseeb.onTick(0.05f, playerPos = behindWallHidePos, isPlayerHidden = false, isPlayerCrouching = true) {}
+        haseeb.onTick(0.05f, playerPos = behindWallHidePos, isPlayerHidden = true, isPlayerCrouching = true) {}
+        assertEquals("Wall-occluded hide toggle must not leak player location to Haseeb", HaseebAiState.PATROL, haseeb.snapshot.aiState)
         audio.release()
     }
 
@@ -889,7 +892,8 @@ class HouseEngineTest {
         )
         assertTrue(
             "Pale moon disc batch must exist",
-            (batches[com.example.game.render.TextureAtlasBuilder.MAT_MOON_DISC]?.size ?: 0) > 0
+            ((batches[com.example.game.render.TextureAtlasBuilder.MAT_MOON_DISC]?.size ?: 0) +
+                (world.blendBatches[com.example.game.render.TextureAtlasBuilder.MAT_MOON_DISC]?.size ?: 0)) > 0
         )
     }
 
@@ -1639,16 +1643,16 @@ class HouseEngineTest {
             lawnHeights.max() - lawnHeights.min() > 0.01f || lawnHeights.any { kotlin.math.abs(it) > 0.015f }
         )
 
-        // Blend batches (12-float stride: pos3, nrm3, uv2, col3, alpha1) for mud/gravel melts & rug fringes
-        val gravelVerts = world.blendBatches[TextureAtlasBuilder.MAT_GRAVEL_PATH]
-        val mudVerts = world.blendBatches[TextureAtlasBuilder.MAT_MUD_SOIL]
+        // Single-pass splatted terrain batch (11-float stride) + alpha blend batches (12-float stride) for rug fringes & moon
+        val terrainVerts = world.staticBatches[TextureAtlasBuilder.MAT_BACKYARD_TERRAIN]
         val fringeVerts = world.blendBatches[TextureAtlasBuilder.MAT_BED_LINEN]
-        assertNotNull("MAT_GRAVEL_PATH blendBatch must exist", gravelVerts)
-        assertNotNull("MAT_MUD_SOIL blendBatch must exist", mudVerts)
+        val moonVerts = world.blendBatches[TextureAtlasBuilder.MAT_MOON_DISC]
+        assertNotNull("MAT_BACKYARD_TERRAIN single-pass staticBatch must exist", terrainVerts)
         assertNotNull("Woven rug fringe blendBatch must exist", fringeVerts)
-        assertTrue(gravelVerts!!.isNotEmpty() && gravelVerts.size % 12 == 0)
-        assertTrue(mudVerts!!.isNotEmpty() && mudVerts.size % 12 == 0)
+        assertNotNull("Moon disc blendBatch must exist", moonVerts)
+        assertTrue(terrainVerts!!.isNotEmpty() && terrainVerts.size % 11 == 0)
         assertTrue(fringeVerts!!.isNotEmpty() && fringeVerts.size % 12 == 0)
+        assertTrue(moonVerts!!.isNotEmpty() && moonVerts.size % 12 == 0)
 
         // Military concertina razor wire atop brick walls (y > 2.65 along z=-18.5 & x=±11.5)
         val metalVerts = world.staticBatches[TextureAtlasBuilder.TILE_METAL]
@@ -1785,6 +1789,33 @@ class HouseEngineTest {
             "Haseeb must steer around backyard trees to reach player (minDist=$minDistTree, caught=$caughtBehindTree)",
             caughtBehindTree || minDistTree < 1.65f
         )
+        audio.release()
+    }
+
+    @Test
+    fun spatialAudioPanningOcclusionAndFadeControlsWork() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val audio = GameAudioEngine(context)
+
+        // Listener at origin facing -Z (yaw = 0 -> right vector is +X)
+        audio.updateSpatialListener(Vec3(0f, 1.65f, 0f), yawDeg = 0f, isOutdoors = true) { _, _ -> true }
+        val (rightSrcLeft, rightSrcRight) = audio.computeSpatialGains(Vec3(5.0f, 1.65f, 0f), baseGain = 1.0f)
+        assertTrue("Sound to listener's right (+X) must pan louder to right ear (L=$rightSrcLeft, R=$rightSrcRight)", rightSrcRight > rightSrcLeft * 2f)
+
+        val (leftSrcLeft, leftSrcRight) = audio.computeSpatialGains(Vec3(-5.0f, 1.65f, 0f), baseGain = 1.0f)
+        assertTrue("Sound to listener's left (-X) must pan louder to left ear (L=$leftSrcLeft, R=$leftSrcRight)", leftSrcLeft > leftSrcRight * 2f)
+
+        // Wall occlusion attenuates spatial gain cleanly
+        audio.updateSpatialListener(Vec3(0f, 1.65f, 0f), yawDeg = 0f, isOutdoors = false) { _, _ -> false }
+        val (_, occludedRight) = audio.computeSpatialGains(Vec3(5.0f, 1.65f, 0f), baseGain = 1.0f)
+        assertTrue("Wall occlusion must damp spatial gain ($occludedRight < $rightSrcRight)", occludedRight < rightSrcRight * 0.65f)
+
+        // Smooth fade transitions execute safely without exceptions
+        audio.startMenuMusic(inGame = false)
+        audio.setHuntMusicActive(true)
+        audio.setHuntMusicActive(false)
+        audio.pauseAllMusic(immediate = false)
+        audio.pauseAllMusic(immediate = true)
         audio.release()
     }
 }

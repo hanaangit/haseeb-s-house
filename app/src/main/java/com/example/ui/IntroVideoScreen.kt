@@ -198,7 +198,10 @@ fun IntroVideoScreen(
     val showSkipButton = elapsedVideoMs >= 15_000L
     val holdScale by animateFloatAsState(
         targetValue = if (isHoldingSkip) 1.05f else 1.0f,
-        animationSpec = tween(160),
+        animationSpec = androidx.compose.animation.core.spring(
+            dampingRatio = androidx.compose.animation.core.Spring.DampingRatioMediumBouncy,
+            stiffness = androidx.compose.animation.core.Spring.StiffnessMedium
+        ),
         label = "skip_hold_scale"
     )
 
@@ -238,17 +241,18 @@ fun IntroVideoScreen(
                 .padding(top = 14.dp, end = 16.dp)
         ) {
             val remainingSec = ceil((1f - holdProgress) * 5f).toInt().coerceIn(1, 5)
+            val skipShape = RoundedCornerShape(12.dp)
             Surface(
-                shape = RoundedCornerShape(4.dp),
+                shape = skipShape,
                 color = ManorCharcoal.copy(alpha = 0.90f),
                 modifier = Modifier
                     .scale(holdScale)
                     .height(50.dp)
-                    .clip(RoundedCornerShape(4.dp))
+                    .clip(skipShape)
                     .border(
                         width = if (isHoldingSkip) 1.8.dp else 1.2.dp,
                         color = if (isHoldingSkip) RivetBronze else OxidizedIronBorder,
-                        shape = RoundedCornerShape(4.dp)
+                        shape = skipShape
                     )
                     .pointerInput(Unit) {
                         awaitEachGesture {

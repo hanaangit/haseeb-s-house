@@ -1,36 +1,46 @@
 package com.example.ui
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -51,18 +61,59 @@ import com.example.ui.theme.ScorchedVellum
 import com.example.ui.theme.WaxSealCrimson
 
 @Composable
+fun rememberTactileScale(
+    interactionSource: MutableInteractionSource,
+    pressedScale: Float = 0.93f
+): Float {
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) pressedScale else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "tactile_press_scale"
+    )
+    return scale
+}
+
+fun Modifier.tactileSpringClickable(
+    pressedScale: Float = 0.94f,
+    enableHaptics: Boolean = true,
+    onClick: () -> Unit
+): Modifier = composed {
+    val interactionSource = remember { MutableInteractionSource() }
+    val scale = rememberTactileScale(interactionSource, pressedScale)
+    val haptics = LocalHapticFeedback.current
+    this
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
+        .clickable(
+            interactionSource = interactionSource,
+            indication = ripple()
+        ) {
+            if (enableHaptics) {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            }
+            onClick()
+        }
+}
+
+@Composable
 fun RustedIronPanel(
     modifier: Modifier = Modifier,
     borderColor: Color = OxidizedIronBorder,
     showRivets: Boolean = true,
+    cornerRadius: Dp = 14.dp,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val shape = RoundedCornerShape(4.dp)
+    val shape = RoundedCornerShape(cornerRadius)
     Box(
         modifier = modifier
             .clip(shape)
             .drawBehind {
-                // Oxidized dark iron base gradient
                 drawRect(
                     brush = Brush.verticalGradient(
                         colors = listOf(
@@ -72,7 +123,6 @@ fun RustedIronPanel(
                         )
                     )
                 )
-                // Subtle brushed horizontal wear grain & rust patches
                 val stripeCount = 10
                 for (i in 0 until stripeCount) {
                     val y = (size.height / stripeCount) * i + 3f
@@ -83,7 +133,6 @@ fun RustedIronPanel(
                         strokeWidth = 1.2f
                     )
                 }
-                // Warm rust corrosion vignette in top-left & bottom-right corners
                 drawRect(
                     brush = Brush.radialGradient(
                         colors = listOf(BloodRust.copy(alpha = 0.14f), Color.Transparent),
@@ -91,19 +140,20 @@ fun RustedIronPanel(
                         radius = size.maxDimension * 0.55f
                     )
                 )
-                // Inner beveled wrought-iron hairline
                 val inset = 4.dp.toPx()
-                drawRect(
-                    color = borderColor.copy(alpha = 0.45f),
+                val innerRadius = (cornerRadius - 3.dp).coerceAtLeast(4.dp).toPx()
+                drawRoundRect(
+                    color = borderColor.copy(alpha = 0.42f),
                     topLeft = Offset(inset, inset),
                     size = Size(
                         (size.width - inset * 2f).coerceAtLeast(0f),
                         (size.height - inset * 2f).coerceAtLeast(0f)
                     ),
+                    cornerRadius = CornerRadius(innerRadius, innerRadius),
                     style = Stroke(width = 1.dp.toPx())
                 )
-                if (showRivets && size.width > 40f && size.height > 40f) {
-                    val rOffset = 8.dp.toPx()
+                if (showRivets && size.width > 56f && size.height > 56f) {
+                    val rOffset = 11.dp.toPx()
                     val rivetRadius = 2.4.dp.toPx()
                     val corners = listOf(
                         Offset(rOffset, rOffset),
@@ -127,14 +177,14 @@ fun RustedIronPanel(
 fun WornParchmentPanel(
     modifier: Modifier = Modifier,
     showCornerTacks: Boolean = true,
+    cornerRadius: Dp = 14.dp,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val shape = RoundedCornerShape(3.dp)
+    val shape = RoundedCornerShape(cornerRadius)
     Box(
         modifier = modifier
             .clip(shape)
             .drawBehind {
-                // Aged vellum gradient from cream highlight to tea-stained sepia edges
                 drawRect(
                     brush = Brush.radialGradient(
                         colors = listOf(
@@ -146,7 +196,6 @@ fun WornParchmentPanel(
                         radius = size.maxDimension * 0.78f
                     )
                 )
-                // Scorched burn vignette around perimeter
                 drawRect(
                     brush = Brush.verticalGradient(
                         colors = listOf(
@@ -157,7 +206,6 @@ fun WornParchmentPanel(
                         )
                     )
                 )
-                // Faint horizontal manuscript ruling lines
                 val lineSpacing = 22.dp.toPx()
                 var y = 26.dp.toPx()
                 while (y < size.height - 16.dp.toPx()) {
@@ -169,19 +217,20 @@ fun WornParchmentPanel(
                     )
                     y += lineSpacing
                 }
-                // Inner sepia ink framing line
                 val inset = 5.dp.toPx()
-                drawRect(
+                val innerRadius = (cornerRadius - 3.dp).coerceAtLeast(4.dp).toPx()
+                drawRoundRect(
                     color = ParchmentBurnEdge.copy(alpha = 0.55f),
                     topLeft = Offset(inset, inset),
                     size = Size(
                         (size.width - inset * 2f).coerceAtLeast(0f),
                         (size.height - inset * 2f).coerceAtLeast(0f)
                     ),
+                    cornerRadius = CornerRadius(innerRadius, innerRadius),
                     style = Stroke(width = 1.dp.toPx())
                 )
-                if (showCornerTacks && size.width > 48f && size.height > 48f) {
-                    val tOff = 10.dp.toPx()
+                if (showCornerTacks && size.width > 56f && size.height > 56f) {
+                    val tOff = 12.dp.toPx()
                     val r = 2.6.dp.toPx()
                     listOf(
                         Offset(tOff, tOff),
@@ -207,17 +256,31 @@ fun ForgedActionButton(
     borderColor: Color = RivetBronze,
     contentColor: Color = BoneParchment,
     minHeight: Dp = 48.dp,
+    cornerRadius: Dp = 12.dp,
     contentPadding: PaddingValues = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
     content: @Composable RowScope.() -> Unit
 ) {
-    val shape = RoundedCornerShape(4.dp)
+    val shape: Shape = RoundedCornerShape(cornerRadius)
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressScale = rememberTactileScale(interactionSource, pressedScale = 0.94f)
+    val haptics = LocalHapticFeedback.current
+
     Surface(
-        onClick = onClick,
+        onClick = {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onClick()
+        },
+        interactionSource = interactionSource,
         shape = shape,
         color = containerColor,
         contentColor = contentColor,
         border = BorderStroke(1.3.dp, borderColor),
-        modifier = modifier.heightIn(min = minHeight)
+        modifier = modifier
+            .heightIn(min = minHeight)
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -228,20 +291,22 @@ fun ForgedActionButton(
                     drawRect(
                         brush = Brush.verticalGradient(
                             colors = listOf(
-                                Color.White.copy(alpha = 0.09f),
+                                Color.White.copy(alpha = 0.11f),
                                 Color.Transparent,
                                 ManorVoid.copy(alpha = 0.28f)
                             )
                         )
                     )
                     val inset = 3.dp.toPx()
-                    drawRect(
+                    val innerR = (cornerRadius - 2.dp).coerceAtLeast(4.dp).toPx()
+                    drawRoundRect(
                         color = borderColor.copy(alpha = 0.35f),
                         topLeft = Offset(inset, inset),
                         size = Size(
                             (size.width - inset * 2f).coerceAtLeast(0f),
                             (size.height - inset * 2f).coerceAtLeast(0f)
                         ),
+                        cornerRadius = CornerRadius(innerR, innerR),
                         style = Stroke(width = 0.8.dp.toPx())
                     )
                 }
@@ -260,7 +325,7 @@ fun WaxSealStamp(
     textColor: Color = BoneParchment
 ) {
     Surface(
-        shape = RoundedCornerShape(3.dp),
+        shape = RoundedCornerShape(10.dp),
         color = sealColor.copy(alpha = 0.92f),
         border = BorderStroke(1.dp, borderColor),
         modifier = modifier

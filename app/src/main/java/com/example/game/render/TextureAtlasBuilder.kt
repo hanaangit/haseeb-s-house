@@ -56,6 +56,8 @@ object TextureAtlasBuilder {
     const val MAT_PAINTING_NIGHT_WATCH = 30
     const val MAT_GRAVEL_PATH = 31
     const val MAT_MUD_SOIL = 32
+    const val MAT_BACKYARD_TERRAIN = 33
+    const val MAT_EXT_WINDOW_GLOW = 34
 
     /**
      * Uploads dedicated high-resolution GL textures (bundled CC0 photo maps + paintings)
@@ -97,8 +99,9 @@ object TextureAtlasBuilder {
         map[MAT_BED_LINEN] = uploadDrawableTexture(context, R.drawable.tex_bed_linen, repeat = true)
         map[MAT_ROOF_SHINGLE] = uploadDrawableTexture(context, R.drawable.tex_roof_shingle, repeat = true)
         map[MAT_BARK_PINE] = uploadDrawableTexture(context, R.drawable.tex_pine_bark, repeat = true)
-        gen(MAT_NIGHT_SKY, 512, repeat = false) { px, s -> renderHauntedNightSky(px, s) }
+        gen(MAT_NIGHT_SKY, 512, repeat = true) { px, s -> renderHauntedNightSky(px, s) }
         gen(MAT_MOON_DISC, 256, repeat = false) { px, s -> renderPaleMoonDisc(px, s) }
+        gen(MAT_EXT_WINDOW_GLOW, 256, repeat = false) { px, s -> renderLitManorWindow(px, s) }
 
         map[MAT_PAINTING_ADAM] = uploadDrawableTexture(context, R.drawable.painting_creation_adam, repeat = false)
         map[MAT_PAINTING_MONA] = uploadDrawableTexture(context, R.drawable.painting_mona_lisa, repeat = false)
@@ -249,6 +252,14 @@ object TextureAtlasBuilder {
         val ig = (g * 255f).toInt().coerceIn(0, 255)
         val ib = (b * 255f).toInt().coerceIn(0, 255)
         return Color.rgb(ir, ig, ib)
+    }
+
+    private fun rgba(r: Float, g: Float, b: Float, a: Float): Int {
+        val ir = (r * 255f).toInt().coerceIn(0, 255)
+        val ig = (g * 255f).toInt().coerceIn(0, 255)
+        val ib = (b * 255f).toInt().coerceIn(0, 255)
+        val ia = (a * 255f).toInt().coerceIn(0, 255)
+        return Color.argb(ia, ir, ig, ib)
     }
 
     // =========================================================================
@@ -849,17 +860,27 @@ object TextureAtlasBuilder {
     private fun renderHauntedNightSky(px: IntArray, s: Int) {
         val invS = 1f / s
         for (y in 0 until s) {
-            val v = y * invS // 0 = sky zenith, 1 = misty horizon
+            val v = y * invS // 0 = zenith, 1 = stormy mist horizon
             for (x in 0 until s) {
                 val u = x * invS
                 val horizon = v.coerceIn(0f, 1f)
-                val cloud = fbmTile(u * 2f, v * 1.5f, 4, 3, 2903) * 0.09f
-                val mistGlow = (horizon * horizon) * 0.16f + cloud * horizon
-                val starSeed = hash2((u * 180f).toInt(), (v * 180f).toInt(), 2917)
-                val star = if (horizon < 0.65f && starSeed > 0.996f) 0.42f * (1f - horizon) else 0f
-                val r = (0.030f + mistGlow * 0.68f + star).coerceIn(0f, 1f)
-                val g = (0.044f + mistGlow * 0.86f + star).coerceIn(0f, 1f)
-                val b = (0.088f + mistGlow * 1.15f + star * 1.1f).coerceIn(0f, 1f)
+                val cloudBase = fbmTile(u * 3f, v * 2f, 4, 4, 2903)
+                val cloudWisps = fbmTile(u * 5f + 0.17f, v * 3f, 6, 3, 2969)
+                val stormCloud = ((cloudBase * 0.65f + cloudWisps * 0.35f) - 0.36f).coerceIn(0f, 1f)
+                val cloudSilver = (stormCloud * (1.25f - horizon * 0.45f)).coerceIn(0f, 0.55f)
+                val horizonMist = (horizon * horizon * horizon) * 0.24f
+
+                val starCellX = (u * 220f).toInt()
+                val starCellY = (v * 140f).toInt()
+                val starSeed = hash2(starCellX, starCellY, 2917)
+                val clearSkyFactor = (1f - stormCloud * 2.2f).coerceIn(0f, 1f)
+                val star = if (horizon < 0.58f && starSeed > 0.994f) {
+                    (0.55f + (starSeed - 0.994f) * 60f) * (1f - horizon) * clearSkyFactor
+                } else 0f
+
+                val r = (0.018f + cloudSilver * 0.22f + horizonMist * 0.45f + star * 0.90f).coerceIn(0f, 1f)
+                val g = (0.028f + cloudSilver * 0.30f + horizonMist * 0.62f + star * 0.95f).coerceIn(0f, 1f)
+                val b = (0.062f + cloudSilver * 0.48f + horizonMist * 0.98f + star * 1.10f).coerceIn(0f, 1f)
                 px[y * s + x] = rgb(r, g, b)
             }
         }
@@ -872,14 +893,47 @@ object TextureAtlasBuilder {
             for (x in 0 until s) {
                 val u = x * invS - 0.5f
                 val d = sqrt(u * u + v * v) * 2f // 0 center, 1 edge
-                val crater = fbmTile(u + 0.5f, v + 0.5f, 5, 3, 3001) * 0.18f
-                val disc = if (d < 0.82f) {
-                    val limb = (1f - (d / 0.82f) * 0.25f)
-                    (0.95f - crater) * limb
+                val crater = fbmTile(u + 0.5f, v + 0.5f, 5, 3, 3001) * 0.20f
+                if (d < 0.48f) {
+                    val normD = d / 0.48f
+                    val limb = 1f - normD * normD * 0.22f
+                    val tone = (0.98f - crater * 0.85f) * limb
+                    px[y * s + x] = rgba(tone * 0.93f, tone * 0.97f, (tone * 1.05f).coerceAtMost(1f), 1.0f)
                 } else {
-                    (1f - ((d - 0.82f) / 0.22f).coerceIn(0f, 1f)) * 0.35f
+                    val haloT = (1f - ((d - 0.48f) / 0.52f).coerceIn(0f, 1f))
+                    val alpha = haloT * haloT * 0.62f
+                    px[y * s + x] = rgba(0.68f, 0.78f, 0.96f, alpha)
                 }
-                px[y * s + x] = rgb(disc * 0.94f, disc * 0.97f, (disc * 1.05f).coerceAtMost(1f))
+            }
+        }
+    }
+
+    /**
+     * Warm amber-lit Victorian multi-pane exterior manor window with dark wood mullions and soft curtain shading.
+     */
+    private fun renderLitManorWindow(px: IntArray, s: Int) {
+        val invS = 1f / s
+        for (y in 0 until s) {
+            val v = y * invS
+            for (x in 0 until s) {
+                val u = x * invS
+                val inBorder = u < 0.08f || u > 0.92f || v < 0.06f || v > 0.94f
+                val inMullionX = abs(u - 0.50f) < 0.032f
+                val inMullionY = abs(v - 0.36f) < 0.028f || abs(v - 0.68f) < 0.028f
+                if (inBorder || inMullionX || inMullionY) {
+                    val woodNoise = tileNoise(u * 4f, v * 8f, 16, 3109) * 0.04f
+                    px[y * s + x] = rgb(0.14f + woodNoise, 0.10f + woodNoise * 0.7f, 0.08f)
+                } else {
+                    val centerGlow = (1f - ((abs(u - 0.5f) * 1.3f) * (abs(u - 0.5f) * 1.3f) + (v - 0.55f) * (v - 0.55f) * 1.1f)).coerceIn(0.25f, 1f)
+                    val drapeWave = 0.82f + 0.18f * sin(u * 26f)
+                    val curtainEdge = if (u < 0.22f || u > 0.78f) 0.55f * drapeWave else 1.0f
+                    val glow = centerGlow * curtainEdge
+                    px[y * s + x] = rgb(
+                        (0.92f * glow).coerceIn(0.12f, 1f),
+                        (0.64f * glow).coerceIn(0.08f, 0.85f),
+                        (0.28f * glow).coerceIn(0.04f, 0.45f)
+                    )
+                }
             }
         }
     }
