@@ -222,9 +222,9 @@ fun LoadingManorScreen(
                         letters.forEachIndexed { index, ch ->
                             AnimatedVisibility(
                                 visible = index < startupLettersCount,
-                                enter = fadeIn(tween(150)) + scaleIn(
+                                enter = fadeIn(tween(95)) + scaleIn(
                                     initialScale = 0.72f,
-                                    animationSpec = tween(190, easing = FastOutSlowInEasing)
+                                    animationSpec = tween(120, easing = FastOutSlowInEasing)
                                 ),
                                 exit = fadeOut(tween(120))
                             ) {
@@ -252,7 +252,7 @@ fun LoadingManorScreen(
                 ) {
                     androidx.compose.animation.AnimatedVisibility(
                         visible = startupShowEnjoy,
-                        enter = fadeIn(tween(340)) + slideInVertically(tween(340)) { it / 3 },
+                        enter = fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 3 },
                         exit = fadeOut(tween(150))
                     ) {
                         Column(

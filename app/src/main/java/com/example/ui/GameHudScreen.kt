@@ -920,11 +920,20 @@ private fun WakeUpEyelidOverlay(
     day: Int,
     isPractice: Boolean
 ) {
-    val closedAmt = (1f - openFraction.coerceIn(0f, 1f))
-    val lidFraction = (closedAmt * 0.36f).coerceIn(0f, 0.36f)
-    val lidAlpha = (0.35f + closedAmt * 0.57f).coerceIn(0f, 0.92f)
+    val open = openFraction.coerceIn(0f, 1f)
+    val closedAmt = 1f - open
+    val solidBlackAlpha = (1f - ((open - 0.04f) / 0.24f).coerceIn(0f, 1f))
+    val lidFraction = (closedAmt * 0.50f).coerceIn(0f, 0.50f)
+    val lidAlpha = (0.35f + closedAmt * 0.65f).coerceIn(0f, 1f)
     Box(modifier = Modifier.fillMaxSize()) {
-        if (lidFraction > 0.005f) {
+        if (solidBlackAlpha > 0.005f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = solidBlackAlpha))
+            )
+        }
+        if (lidFraction > 0.005f && solidBlackAlpha < 0.995f) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -934,7 +943,7 @@ private fun WakeUpEyelidOverlay(
                         Brush.verticalGradient(
                             colors = listOf(
                                 Color.Black.copy(alpha = lidAlpha),
-                                Color.Black.copy(alpha = lidAlpha * 0.72f),
+                                Color.Black.copy(alpha = lidAlpha * 0.78f),
                                 Color.Transparent
                             )
                         )
@@ -949,20 +958,20 @@ private fun WakeUpEyelidOverlay(
                         Brush.verticalGradient(
                             colors = listOf(
                                 Color.Transparent,
-                                Color.Black.copy(alpha = lidAlpha * 0.72f),
+                                Color.Black.copy(alpha = lidAlpha * 0.78f),
                                 Color.Black.copy(alpha = lidAlpha)
                             )
                         )
                     )
             )
         }
-        val captionAlpha = (closedAmt * 1.45f).coerceIn(0f, 1f)
-        if (captionAlpha > 0.08f) {
+        val captionAlpha = (1f - ((open - 0.05f) / 0.42f).coerceIn(0f, 1f))
+        if (captionAlpha > 0.02f) {
             Text(
                 text = if (isPractice) "PRACTICE" else "DAY $day",
                 style = MaterialTheme.typography.displayMedium.copy(
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = 4.sp
+                    letterSpacing = 6.sp
                 ),
                 color = BoneParchment.copy(alpha = captionAlpha),
                 modifier = Modifier.align(Alignment.Center)

@@ -150,6 +150,7 @@ class HouseEngine(
         private set
     var wakeEyelidOpen = 1f
         private set
+    private var wakeUpBedAudioPlayed = false
 
     var isCollapsing = false
         private set
@@ -297,21 +298,23 @@ class HouseEngine(
     private fun beginWakeUpAnimation(playAudioImmediately: Boolean = false) {
         isWakingUp = true
         wakeTimer = 0f
-        wakeEyelidOpen = 0.18f
+        wakeEyelidOpen = 0f
         eyeHeight = 0.98f
         cameraRollDeg = 18f
         pitchDeg = 14f
+        wakeUpBedAudioPlayed = false
         if (playAudioImmediately) {
             audioEngine.playDayShowing()
-            audioEngine.playWakeUpFromBed()
         }
     }
 
     fun triggerWakeUpAudioAfterLoading() {
         synchronized(lock) {
             if (isWakingUp) {
+                wakeTimer = 0f
+                wakeEyelidOpen = 0f
+                wakeUpBedAudioPlayed = false
                 audioEngine.playDayShowing()
-                audioEngine.playWakeUpFromBed()
             }
         }
     }
@@ -808,18 +811,24 @@ class HouseEngine(
             if (isWakingUp) {
                 val wakeDt = dtRaw.coerceIn(0.001f, 0.16f)
                 wakeTimer += wakeDt
-                val standFrac = ((wakeTimer - 0.32f) / 1.56f).coerceIn(0f, 1f)
+                if (wakeTimer >= 2.85f && !wakeUpBedAudioPlayed) {
+                    wakeUpBedAudioPlayed = true
+                    audioEngine.playWakeUpFromBed()
+                }
+                val revealElapsed = (wakeTimer - 2.85f).coerceAtLeast(0f)
+                val standFrac = ((wakeTimer - 3.15f) / 1.56f).coerceIn(0f, 1f)
                 val smooth = standFrac * standFrac * (3f - 2f * standFrac)
                 eyeHeight = 0.98f + smooth * (1.65f - 0.98f)
                 cameraRollDeg = 18f * (1f - smooth)
                 pitchDeg = 14f * (1f - smooth)
                 wakeEyelidOpen = when {
-                    wakeTimer < 0.38f -> 0.18f + (wakeTimer / 0.38f) * 0.62f
-                    wakeTimer < 0.54f -> 0.80f - ((wakeTimer - 0.38f) / 0.16f) * 0.24f
-                    wakeTimer < 1.18f -> 0.56f + ((wakeTimer - 0.54f) / 0.64f) * 0.44f
+                    revealElapsed <= 0f -> 0f
+                    revealElapsed < 0.42f -> (revealElapsed / 0.42f) * 0.78f
+                    revealElapsed < 0.60f -> 0.78f - ((revealElapsed - 0.42f) / 0.18f) * 0.24f
+                    revealElapsed < 1.24f -> 0.54f + ((revealElapsed - 0.60f) / 0.64f) * 0.46f
                     else -> 1f
                 }.coerceIn(0f, 1f)
-                if (wakeTimer >= 1.90f) {
+                if (wakeTimer >= 4.75f) {
                     isWakingUp = false
                     wakeEyelidOpen = 1f
                     cameraRollDeg = 0f
@@ -909,84 +918,86 @@ class HouseEngine(
             stepThrownItems(dt)
             animateEntities(dt)
 
-            // On Normal/Hard patrol, Haseeb sets bear traps at high-traffic choke points
-            val maxTraps = if (difficulty == DifficultyLevel.HARD) 4 else 3
-            if (haseebSnapshot.isActive &&
-                haseebSnapshot.aiState == HaseebAiState.PATROL &&
-                difficulty != DifficultyLevel.EASY &&
-                world.bearTraps.size < maxTraps
-            ) {
-                haseebTrapDropTimer -= dt
-                if (haseebTrapDropTimer <= 0f) {
-                    haseebTrapDropTimer = if (difficulty == DifficultyLevel.HARD) 18f else 24f
-                    val hp = haseebSnapshot.position
-                    var matchedChoke: Vec3? = null
-                    for (spot in trapChokeSpots) {
-                        if (abs(spot.y - hp.y) < 0.45f &&
-                            hp.horizontalDistTo(spot) < 1.35f &&
-                            spot.horizontalDistTo(playerPos) > 3.0f
-                        ) {
-                            var tooClose = false
-                            for (existing in world.bearTraps) {
-                                if (abs(existing.pos.y - spot.y) < 0.8f && existing.pos.horizontalDistTo(spot) < 2.2f) {
-                                    tooClose = true
+            if (!(isWakingUp && wakeTimer < 2.85f)) {
+                // On Normal/Hard patrol, Haseeb sets bear traps at high-traffic choke points
+                val maxTraps = if (difficulty == DifficultyLevel.HARD) 4 else 3
+                if (haseebSnapshot.isActive &&
+                    haseebSnapshot.aiState == HaseebAiState.PATROL &&
+                    difficulty != DifficultyLevel.EASY &&
+                    world.bearTraps.size < maxTraps
+                ) {
+                    haseebTrapDropTimer -= dt
+                    if (haseebTrapDropTimer <= 0f) {
+                        haseebTrapDropTimer = if (difficulty == DifficultyLevel.HARD) 18f else 24f
+                        val hp = haseebSnapshot.position
+                        var matchedChoke: Vec3? = null
+                        for (spot in trapChokeSpots) {
+                            if (abs(spot.y - hp.y) < 0.45f &&
+                                hp.horizontalDistTo(spot) < 1.35f &&
+                                spot.horizontalDistTo(playerPos) > 3.0f
+                            ) {
+                                var tooClose = false
+                                for (existing in world.bearTraps) {
+                                    if (abs(existing.pos.y - spot.y) < 0.8f && existing.pos.horizontalDistTo(spot) < 2.2f) {
+                                        tooClose = true
+                                        break
+                                    }
+                                }
+                                if (!tooClose) {
+                                    matchedChoke = spot
                                     break
                                 }
                             }
-                            if (!tooClose) {
-                                matchedChoke = spot
-                                break
-                            }
+                        }
+                        if (matchedChoke != null) {
+                            world.bearTraps.add(
+                                BearTrapEntity(
+                                    id = "trap_haseeb_${world.bearTraps.size}",
+                                    pos = matchedChoke,
+                                    setterGraceSec = 4.5f
+                                )
+                            )
+                            audioEngine.playBearTrapDrop(distance = matchedChoke.horizontalDistTo(playerPos))
+                        } else {
+                            // Retry shortly when passing a choke point instead of sleeping full 24s
+                            haseebTrapDropTimer = 2.0f
                         }
                     }
-                    if (matchedChoke != null) {
-                        world.bearTraps.add(
-                            BearTrapEntity(
-                                id = "trap_haseeb_${world.bearTraps.size}",
-                                pos = matchedChoke,
-                                setterGraceSec = 4.5f
-                            )
-                        )
-                        audioEngine.playBearTrapDrop(distance = matchedChoke.horizontalDistTo(playerPos))
-                    } else {
-                        // Retry shortly when passing a choke point instead of sleeping full 24s
-                        haseebTrapDropTimer = 2.0f
-                    }
                 }
-            }
 
-            haseebController.onTick(
-                dt = dt,
-                playerPos = playerPos,
-                isPlayerHidden = playerMode == PlayerMode.HIDING,
-                isPlayerCrouching = playerMode == PlayerMode.CROUCHING
-            ) {
-                // Haseeb caught player (pulled from hiding spot OR open catch)!
-                if (playerMode == PlayerMode.HIDING && activeHideSpot != null) {
-                    val spot = activeHideSpot!!
-                    wasPulledFromHiding = true
-                    pullStartPos = Vec3(spot.hideCameraPos.x, spot.exitPos.y, spot.hideCameraPos.z)
-                    pullEndPos = spot.exitPos
-                    playerPos = pullStartPos
-                    eyeHeight = 0.42f
-                    activeHideSpot = null
-                    playerMode = PlayerMode.STANDING
-                } else {
-                    wasPulledFromHiding = false
-                    val hPos = haseebController.snapshot.position
-                    val sep = playerPos - hPos
-                    val dist = sep.horizontalDistTo(Vec3(0f, 0f, 0f))
-                    if (dist < 0.98f && dist > 0.02f) {
-                        val push = (1.05f - dist)
-                        moveWithCollision((sep.x / dist) * push, (sep.z / dist) * push)
+                haseebController.onTick(
+                    dt = dt,
+                    playerPos = playerPos,
+                    isPlayerHidden = playerMode == PlayerMode.HIDING,
+                    isPlayerCrouching = playerMode == PlayerMode.CROUCHING
+                ) {
+                    // Haseeb caught player (pulled from hiding spot OR open catch)!
+                    if (playerMode == PlayerMode.HIDING && activeHideSpot != null) {
+                        val spot = activeHideSpot!!
+                        wasPulledFromHiding = true
+                        pullStartPos = Vec3(spot.hideCameraPos.x, spot.exitPos.y, spot.hideCameraPos.z)
+                        pullEndPos = spot.exitPos
+                        playerPos = pullStartPos
+                        eyeHeight = 0.42f
+                        activeHideSpot = null
+                        playerMode = PlayerMode.STANDING
+                    } else {
+                        wasPulledFromHiding = false
+                        val hPos = haseebController.snapshot.position
+                        val sep = playerPos - hPos
+                        val dist = sep.horizontalDistTo(Vec3(0f, 0f, 0f))
+                        if (dist < 0.98f && dist > 0.02f) {
+                            val push = (1.05f - dist)
+                            moveWithCollision((sep.x / dist) * push, (sep.z / dist) * push)
+                        }
                     }
+                    trappedTimer = 0f
+                    isWakingUp = false
+                    wakeEyelidOpen = 1f
+                    isCollapsing = true
+                    collapseTimer = 0f
+                    knockoutFlashAlpha = 0.25f
                 }
-                trappedTimer = 0f
-                isWakingUp = false
-                wakeEyelidOpen = 1f
-                isCollapsing = true
-                collapseTimer = 0f
-                knockoutFlashAlpha = 0.25f
             }
 
             tickBearTraps(dt)
@@ -1735,7 +1746,7 @@ class HouseEngine(
             return activeHideSpot!!.hideCameraPos
         }
         if (isWakingUp) {
-            val standFrac = ((wakeTimer - 0.32f) / 1.56f).coerceIn(0f, 1f)
+            val standFrac = ((wakeTimer - 3.15f) / 1.56f).coerceIn(0f, 1f)
             val smooth = standFrac * standFrac * (3f - 2f * standFrac)
             val bedPillowX = -10.42f
             val bedPillowZ = 2.30f

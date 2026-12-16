@@ -80,20 +80,31 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             if (_uiState.value.screenState == GameScreenState.STARTUP_LOADING) {
                 audioEngine.playStartupAhtmgVoice()
             }
-            val letterThresholdsMs = intArrayOf(390, 1440, 2530, 3540, 4530)
-            val enjoyThresholdMs = 5020
+            // Exact onset timings of pure uncut ElevenLabs AHTMG audio (ms):
+            // A=120ms, H=1230ms, T=2650ms, M=3930ms, G=5140ms, Enjoy!=6090ms (7079ms total)
+            val letterThresholdsMs = intArrayOf(95, 1190, 2610, 3890, 5100)
+            val enjoyThresholdMs = 6050
             val startWallMs = System.currentTimeMillis()
             var lastRealPosMs = -1
+            var voiceCompletedAtMs = -1L
 
             while (_uiState.value.screenState == GameScreenState.STARTUP_LOADING) {
+                val nowMs = System.currentTimeMillis()
+                val wallElapsedMs = (nowMs - startWallMs).toInt()
+                val voiceActive = audioEngine.isStartupVoiceActive()
+                val voiceDone = audioEngine.isStartupVoiceCompleted()
+
                 val playerPosMs = audioEngine.getStartupVoicePositionMs()
                 if (playerPosMs >= 0) {
                     lastRealPosMs = maxOf(lastRealPosMs, playerPosMs)
                 }
-                val wallElapsedMs = (System.currentTimeMillis() - startWallMs).toInt()
+
                 val syncMs = when {
-                    audioEngine.isStartupVoiceCompleted() -> 6000
-                    lastRealPosMs > 0 -> maxOf(lastRealPosMs, wallElapsedMs.coerceAtMost(lastRealPosMs + 120))
+                    voiceDone -> {
+                        if (voiceCompletedAtMs < 0L) voiceCompletedAtMs = nowMs
+                        7100
+                    }
+                    voiceActive -> lastRealPosMs.coerceAtLeast(0)
                     else -> wallElapsedMs
                 }
 
@@ -113,14 +124,16 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
 
-                val audioDone = audioEngine.isStartupVoiceCompleted() ||
-                    (!audioEngine.isStartupVoiceActive() && wallElapsedMs >= 5800) ||
-                    wallElapsedMs >= 6400
-                val glReady = cur.isMenuGlFirstFrameReady || wallElapsedMs >= 6600
-                if (revealedCount >= 5 && showEnjoy && audioDone && glReady) {
+                val bgTailDone = !audioEngine.isStartupBgActive() ||
+                    (voiceCompletedAtMs >= 0L && (nowMs - voiceCompletedAtMs) >= 340L)
+                val audioFinished = (voiceDone && bgTailDone) ||
+                    (!voiceActive && !voiceDone && wallElapsedMs >= 7400) ||
+                    wallElapsedMs >= 8800
+                val glReady = cur.isMenuGlFirstFrameReady || wallElapsedMs >= 8800
+                if (revealedCount >= 5 && showEnjoy && audioFinished && glReady) {
                     break
                 }
-                delay(25)
+                delay(16)
             }
 
             if (_uiState.value.screenState != GameScreenState.STARTUP_LOADING) return@launch
@@ -131,8 +144,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     loadingProgress = 1.0f
                 )
             }
-            delay(240)
+            delay(180)
             if (_uiState.value.screenState == GameScreenState.STARTUP_LOADING) {
+                audioEngine.stopStartupAhtmgVoice()
                 audioEngine.startMenuMusic(inGame = false)
                 _uiState.update { it.copy(screenState = GameScreenState.TITLE) }
             }

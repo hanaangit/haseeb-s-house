@@ -63,6 +63,7 @@ class GameAudioEngine(private val context: Context) {
     private var dayShowingPlayer: MediaPlayer? = null
     private var wakeUpBedPlayer: MediaPlayer? = null
     private var startupVoicePlayer: MediaPlayer? = null
+    private var startupBgPlayer: MediaPlayer? = null
 
     @Volatile
     private var startupVoiceCompleted = false
@@ -147,6 +148,8 @@ class GameAudioEngine(private val context: Context) {
             runCatching {
                 val v = field.coerceIn(0.25f, 1f)
                 startupVoicePlayer?.setVolume(v, v)
+                val bgV = (v * 0.90f).coerceIn(0f, 1f)
+                startupBgPlayer?.setVolume(bgV, bgV)
             }
         }
 
@@ -366,13 +369,77 @@ class GameAudioEngine(private val context: Context) {
             startupVoicePlayer?.release()
         }
         startupVoicePlayer = null
-        val created = runCatching {
-            val afd = context.resources.openRawResourceFd(R.raw.sfx_ahtmg_startup)
+        runCatching {
+            startupBgPlayer?.stop()
+            startupBgPlayer?.release()
+        }
+        startupBgPlayer = null
+
+        val createdVoice = createPreparedSpeechOrAudioPlayer(
+            resId = R.raw.sfx_ahtmg_startup,
+            contentType = AudioAttributes.CONTENT_TYPE_SPEECH
+        )
+        val createdBg = createPreparedSpeechOrAudioPlayer(
+            resId = R.raw.sfx_startup_bg,
+            contentType = AudioAttributes.CONTENT_TYPE_MUSIC
+        )
+
+        if (createdVoice == null) {
+            runCatching { createdBg?.release() }
+            // Do not mark startupVoiceCompleted = true immediately on Robolectric/headless audio-less tests
+            return
+        }
+
+        runCatching {
+            val vol = sfxVolume.coerceIn(0.65f, 1f)
+            if (createdBg != null) {
+                val bgVol = (vol * 0.90f).coerceIn(0f, 1f)
+                createdBg.setVolume(bgVol, bgVol)
+                createdBg.setOnCompletionListener { completed ->
+                    runCatching { completed.release() }
+                    if (startupBgPlayer === completed) {
+                        startupBgPlayer = null
+                    }
+                }
+                createdBg.setOnErrorListener { failed, _, _ ->
+                    runCatching { failed.release() }
+                    if (startupBgPlayer === failed) {
+                        startupBgPlayer = null
+                    }
+                    true
+                }
+                startupBgPlayer = createdBg
+            }
+
+            createdVoice.setVolume(vol, vol)
+            createdVoice.setOnCompletionListener { completed ->
+                startupVoiceCompleted = true
+                runCatching { completed.release() }
+                if (startupVoicePlayer === completed) {
+                    startupVoicePlayer = null
+                }
+            }
+            createdVoice.setOnErrorListener { failed, _, _ ->
+                runCatching { failed.release() }
+                if (startupVoicePlayer === failed) {
+                    startupVoicePlayer = null
+                }
+                true
+            }
+            startupVoicePlayer = createdVoice
+            createdBg?.start()
+            createdVoice.start()
+        }
+    }
+
+    private fun createPreparedSpeechOrAudioPlayer(resId: Int, contentType: Int): MediaPlayer? {
+        return runCatching {
+            val afd = context.resources.openRawResourceFd(resId)
             val mp = MediaPlayer()
             mp.setAudioAttributes(
                 AudioAttributes.Builder()
                     .setUsage(AudioAttributes.USAGE_GAME)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .setContentType(contentType)
                     .setLegacyStreamType(AudioManager.STREAM_MUSIC)
                     .build()
             )
@@ -381,33 +448,7 @@ class GameAudioEngine(private val context: Context) {
             mp.prepare()
             mp
         }.getOrElse {
-            runCatching { MediaPlayer.create(context, R.raw.sfx_ahtmg_startup) }.getOrNull()
-        }
-
-        if (created == null) {
-            // Do not mark startupVoiceCompleted = true immediately on Robolectric/headless audio-less tests
-            return
-        }
-
-        runCatching {
-            val vol = sfxVolume.coerceIn(0.65f, 1f)
-            created.setVolume(vol, vol)
-            created.setOnCompletionListener { completed ->
-                startupVoiceCompleted = true
-                runCatching { completed.release() }
-                if (startupVoicePlayer === completed) {
-                    startupVoicePlayer = null
-                }
-            }
-            created.setOnErrorListener { failed, _, _ ->
-                runCatching { failed.release() }
-                if (startupVoicePlayer === failed) {
-                    startupVoicePlayer = null
-                }
-                true
-            }
-            startupVoicePlayer = created
-            created.start()
+            runCatching { MediaPlayer.create(context, resId) }.getOrNull()
         }
     }
 
@@ -420,12 +461,19 @@ class GameAudioEngine(private val context: Context) {
 
     fun isStartupVoiceActive(): Boolean = startupVoicePlayer != null && !startupVoiceCompleted
 
+    fun isStartupBgActive(): Boolean = startupBgPlayer != null
+
     fun isStartupVoiceCompleted(): Boolean = startupVoiceCompleted
 
     fun pauseStartupAhtmgVoice() {
         runCatching {
             if (startupVoicePlayer?.isPlaying == true) {
                 startupVoicePlayer?.pause()
+            }
+        }
+        runCatching {
+            if (startupBgPlayer?.isPlaying == true) {
+                startupBgPlayer?.pause()
             }
         }
     }
@@ -438,8 +486,15 @@ class GameAudioEngine(private val context: Context) {
             return
         }
         runCatching {
+            val vol = sfxVolume.coerceIn(0.65f, 1f)
+            startupBgPlayer?.let { bg ->
+                if (!bg.isPlaying) {
+                    val bgVol = (vol * 0.90f).coerceIn(0f, 1f)
+                    bg.setVolume(bgVol, bgVol)
+                    bg.start()
+                }
+            }
             if (!mp.isPlaying) {
-                val vol = sfxVolume.coerceIn(0.65f, 1f)
                 mp.setVolume(vol, vol)
                 mp.start()
             }
@@ -453,6 +508,11 @@ class GameAudioEngine(private val context: Context) {
             startupVoicePlayer?.release()
         }
         startupVoicePlayer = null
+        runCatching {
+            startupBgPlayer?.stop()
+            startupBgPlayer?.release()
+        }
+        startupBgPlayer = null
     }
 
     private fun computeTargetMenuGain(): Float {

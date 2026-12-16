@@ -66,8 +66,8 @@ class HouseEngineTest {
         val engine = HouseEngine(audio, haseeb)
         engine.newGame(difficulty = DifficultyLevel.PRACTICE, darkMode = false, seed = 123L)
 
-        // Wait for wake-up animation to finish
-        repeat(45) {
+        // Wait for black Day screen + wake-up animation to finish
+        repeat(100) {
             engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
         }
 
@@ -309,7 +309,7 @@ class HouseEngineTest {
 
         engine.newGame(difficulty = DifficultyLevel.NORMAL, darkMode = false, seed = 99L)
         assertTrue("Wake-up animation should start active on spawn", engine.isWakingUp)
-        assertTrue("Eyelids should begin nearly closed on wake-up", engine.wakeEyelidOpen < 0.25f)
+        assertEquals("Screen should begin fully black on Day 1", 0.0f, engine.wakeEyelidOpen, 0.01f)
         assertTrue("Player camera should start lying on the Master Bedroom bed", engine.getEyePosition().x < -10.0f)
 
         val lockedYaw = engine.yawDeg
@@ -323,16 +323,41 @@ class HouseEngineTest {
         engine.moveInputX = 0f
         engine.moveInputY = 0f
 
-        repeat(45) {
+        // After 2.50s (50 steps * 0.05s), Day 1 black screen is still holding cleanly
+        repeat(50) {
+            engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
+        }
+        assertTrue("Day 1 black screen should still be holding at ~2.5s", engine.isWakingUp)
+        assertEquals("Screen should remain fully black during ~2.85s Day 1 hold", 0.0f, engine.wakeEyelidOpen, 0.01f)
+
+        // Finish remaining ~2.50s (5.05s total > 4.75s)
+        repeat(50) {
             engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
         }
 
-        assertFalse("Wake-up animation should finish cleanly after ~1.90s", engine.isWakingUp)
+        assertFalse("Wake-up animation should finish cleanly after ~4.75s", engine.isWakingUp)
         assertEquals(1.0f, engine.wakeEyelidOpen, 0.01f)
         assertEquals(1.65f, engine.eyeHeight, 0.03f)
         assertTrue("Standing camera should end beside the bed", engine.getEyePosition().x > -8.6f)
         engine.addLookDelta(35f, 0f, 1.0f)
         assertTrue("Look should unlock once standing", engine.yawDeg != lockedYaw)
+
+        // Verify Day 2 after collapse also holds the ~3s black screen before waking up
+        val nextDayMethod = engine.javaClass.getDeclaredMethod("startNextDayAfterCollapse")
+        nextDayMethod.isAccessible = true
+        nextDayMethod.invoke(engine)
+        assertEquals(2, engine.currentDay)
+        assertTrue("Day 2 should start with wake-up/black screen active", engine.isWakingUp)
+        assertEquals("Day 2 should start on full black screen", 0.0f, engine.wakeEyelidOpen, 0.01f)
+        repeat(50) {
+            engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
+        }
+        assertTrue("Day 2 black screen should still be holding at ~2.5s", engine.isWakingUp)
+        assertEquals("Day 2 should stay black during ~2.85s hold", 0.0f, engine.wakeEyelidOpen, 0.01f)
+        repeat(50) {
+            engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
+        }
+        assertFalse("Day 2 wake-up should finish after ~4.75s", engine.isWakingUp)
         audio.release()
     }
 
@@ -366,7 +391,7 @@ class HouseEngineTest {
         engine.newGame(difficulty = DifficultyLevel.PRACTICE, darkMode = false, seed = 77L)
 
         // Advance wake-up
-        repeat(40) {
+        repeat(100) {
             engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
         }
 
@@ -422,7 +447,7 @@ class HouseEngineTest {
         val engine = HouseEngine(audio, haseeb)
         engine.newGame(difficulty = DifficultyLevel.NORMAL, darkMode = false, seed = 88L)
 
-        repeat(40) {
+        repeat(100) {
             engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
         }
 
@@ -460,7 +485,7 @@ class HouseEngineTest {
         val engine = HouseEngine(audio, haseeb)
         engine.newGame(difficulty = DifficultyLevel.NORMAL, darkMode = false, seed = 101L)
 
-        repeat(40) {
+        repeat(100) {
             engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
         }
 
@@ -776,7 +801,7 @@ class HouseEngineTest {
         val haseeb = HaseebAiController(audio)
         val engine = HouseEngine(audio, haseeb)
         engine.newGame(difficulty = DifficultyLevel.PRACTICE, darkMode = false, seed = 77L)
-        repeat(45) {
+        repeat(100) {
             engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
         }
 
@@ -982,7 +1007,7 @@ class HouseEngineTest {
         val haseeb = HaseebAiController(audio)
         val engine = HouseEngine(audio, haseeb)
         engine.newGame(difficulty = DifficultyLevel.PRACTICE, darkMode = false, seed = 42L)
-        repeat(45) {
+        repeat(100) {
             engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
         }
 
@@ -1074,7 +1099,7 @@ class HouseEngineTest {
         val haseeb = HaseebAiController(audio)
         val engine = HouseEngine(audio, haseeb)
         engine.newGame(difficulty = DifficultyLevel.PRACTICE, darkMode = false, seed = 101L)
-        repeat(45) {
+        repeat(100) {
             engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
         }
 
@@ -1132,7 +1157,7 @@ class HouseEngineTest {
         val haseeb = HaseebAiController(audio)
         val engine = HouseEngine(audio, haseeb)
         engine.newGame(difficulty = DifficultyLevel.NORMAL, darkMode = false, seed = 55L)
-        repeat(45) {
+        repeat(100) {
             engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
         }
 
@@ -1222,7 +1247,7 @@ class HouseEngineTest {
         val haseeb = HaseebAiController(audio)
         val engine = HouseEngine(audio, haseeb)
         engine.newGame(difficulty = DifficultyLevel.PRACTICE, darkMode = false, seed = 42L)
-        repeat(45) {
+        repeat(100) {
             engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
         }
         val door = engine.world.doors.first { it.lockType == com.example.game.model.DoorLockType.NONE }
@@ -1254,7 +1279,7 @@ class HouseEngineTest {
         val haseeb = HaseebAiController(audio)
         val engine = HouseEngine(audio, haseeb)
         engine.newGame(difficulty = DifficultyLevel.PRACTICE, darkMode = false, seed = 42L)
-        repeat(45) {
+        repeat(100) {
             engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
         }
 
@@ -1341,6 +1366,7 @@ class HouseEngineTest {
         assertEquals(5, vm.uiState.value.startupLettersCount)
         assertTrue(vm.uiState.value.startupShowEnjoy)
         assertTrue(vm.audioEngine.isStartupVoiceCompleted())
+        assertFalse(vm.audioEngine.isStartupBgActive())
         vm.audioEngine.release()
     }
 
@@ -1398,7 +1424,7 @@ class HouseEngineTest {
         val haseeb = HaseebAiController(audio)
         val engine = HouseEngine(audio, haseeb)
         engine.newGame(difficulty = DifficultyLevel.PRACTICE, darkMode = false, seed = 77L)
-        repeat(45) {
+        repeat(100) {
             engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
         }
 
@@ -1473,7 +1499,7 @@ class HouseEngineTest {
         val haseeb = HaseebAiController(audio)
         val engine = HouseEngine(audio, haseeb)
         engine.newGame(difficulty = DifficultyLevel.PRACTICE, darkMode = false, seed = 42L)
-        repeat(45) {
+        repeat(100) {
             engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
         }
 
