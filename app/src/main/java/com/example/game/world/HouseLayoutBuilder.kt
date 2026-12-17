@@ -71,6 +71,7 @@ data class BuiltHouseWorld(
     val characterBarrierColliders: List<Aabb> = emptyList(),
     val losBlockingBoxes: List<Aabb>,
     val floorSupports: List<FloorSupport>,
+    val rugTops: List<FloorSupport> = emptyList(),
     val stairRamps: List<StairRamp>,
     val waypoints: List<WaypointNode>,
     val doors: MutableList<DoorEntity>,
@@ -132,6 +133,7 @@ object HouseLayoutBuilder {
         val characterBarriers = ArrayList<Aabb>(16)
         val losBlockers = ArrayList<Aabb>(220)
         val floors = ArrayList<FloorSupport>(44)
+        val rugTops = ArrayList<FloorSupport>(10)
         val stairs = ArrayList<StairRamp>(4)
         val doors = ArrayList<DoorEntity>()
         val cabinets = ArrayList<DoorEntity>()
@@ -186,6 +188,7 @@ object HouseLayoutBuilder {
                 maxX - 0.02f, yFringe, maxZ + fLen, 0f, 1f, 0f, 3f, 1f, 0.88f, 0.84f, 0.74f, 0.0f,
                 minX + 0.02f, yFringe, maxZ + fLen, 0f, 1f, 0f, 0f, 1f, 0.88f, 0.84f, 0.74f, 0.0f
             )
+            rugTops.add(FloorSupport(minX, maxX, minZ, maxZ, floorY + 0.002f + height))
         }
 
         fun addFloorSlab(
@@ -483,6 +486,39 @@ object HouseLayoutBuilder {
             mesh.addRoundedDome(cx, ceilingY - 0.46f, cz, 0.09f, 0.10f, 0.09f, 3, 8, 1.0f, 0.94f, 0.78f, TextureAtlasBuilder.TILE_LAMP_GLOW)
         }
 
+        fun addWallSconce(wx: Float, wy: Float, wz: Float, facing: String) {
+            val dx = when (facing) {
+                "EAST" -> 1f
+                "WEST" -> -1f
+                else -> 0f
+            }
+            val dz = when (facing) {
+                "SOUTH" -> 1f
+                "NORTH" -> -1f
+                else -> 0f
+            }
+            // Brass wall backplate
+            if (dx != 0f) {
+                val x0 = minOf(wx, wx + dx * 0.028f)
+                val x1 = maxOf(wx, wx + dx * 0.028f)
+                addBox(x0, wy - 0.11f, wz - 0.07f, x1, wy + 0.11f, wz + 0.07f, TextureAtlasBuilder.TILE_METAL, TINT_BRASS, collide = false)
+                val armX0 = minOf(wx + dx * 0.02f, wx + dx * 0.14f)
+                val armX1 = maxOf(wx + dx * 0.02f, wx + dx * 0.14f)
+                addBox(armX0, wy - 0.015f, wz - 0.015f, armX1, wy + 0.015f, wz + 0.015f, TextureAtlasBuilder.TILE_METAL, TINT_BRASS, collide = false)
+            } else {
+                val z0 = minOf(wz, wz + dz * 0.028f)
+                val z1 = maxOf(wz, wz + dz * 0.028f)
+                addBox(wx - 0.07f, wy - 0.11f, z0, wx + 0.07f, wy + 0.11f, z1, TextureAtlasBuilder.TILE_METAL, TINT_BRASS, collide = false)
+                val armZ0 = minOf(wz + dz * 0.02f, wz + dz * 0.14f)
+                val armZ1 = maxOf(wz + dz * 0.02f, wz + dz * 0.14f)
+                addBox(wx - 0.015f, wy - 0.015f, armZ0, wx + 0.015f, wy + 0.015f, armZ1, TextureAtlasBuilder.TILE_METAL, TINT_BRASS, collide = false)
+            }
+            val bx = wx + dx * 0.14f
+            val bz = wz + dz * 0.14f
+            mesh.addTaperedCylinder(bx, wy - 0.02f, bz, 0.025f, 0.065f, 0.055f, 8, TINT_BRASS.first, TINT_BRASS.second, TINT_BRASS.third, TextureAtlasBuilder.TILE_METAL)
+            mesh.addRoundedDome(bx, wy + 0.025f, bz, 0.075f, 0.095f, 0.075f, 3, 8, 1.0f, 0.94f, 0.78f, TextureAtlasBuilder.TILE_LAMP_GLOW)
+        }
+
         fun addGrandfatherClock(cx: Float, floorY: Float, cz: Float, facing: String) {
             addBox(cx - 0.32f, floorY + 0.002f, cz - 0.28f, cx + 0.32f, floorY + 0.39f, cz + 0.28f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
             addBox(cx - 0.26f, floorY + 0.38f, cz - 0.24f, cx + 0.26f, floorY + 1.63f, cz + 0.24f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
@@ -755,12 +791,12 @@ object HouseLayoutBuilder {
         addBox(2.882f, -2.998f, -6.02f, 3.02f, -0.225f, -1.024f, TextureAtlasBuilder.TILE_BASEMENT_STONE, TINT_WHITE, collide = true, blocksLos = true)
 
         // =========================================================================
-        // 3. BASEMENT WALLS & CELLAR PROPS (Y = -3.0 .. -0.22)
+        // 3. BASEMENT WALLS & CELLAR PROPS (Y = -3.0 .. -0.20)
         // =========================================================================
-        addWallX(-6.12f, 6.12f, -9.0f, -3.0f, -0.22f, TextureAtlasBuilder.TILE_BASEMENT_STONE)
-        addWallX(-6.12f, 6.12f, 2.0f, -3.0f, -0.22f, TextureAtlasBuilder.TILE_BASEMENT_STONE)
-        addWallZ(-6.0f, -9.0f, 2.0f, -3.0f, -0.22f, TextureAtlasBuilder.TILE_BASEMENT_STONE)
-        addWallZ(6.0f, -9.0f, 2.0f, -3.0f, -0.22f, TextureAtlasBuilder.TILE_BASEMENT_STONE)
+        addWallX(-6.12f, 6.12f, -9.0f, -3.0f, -0.20f, TextureAtlasBuilder.TILE_BASEMENT_STONE)
+        addWallX(-6.12f, 6.12f, 2.0f, -3.0f, -0.20f, TextureAtlasBuilder.TILE_BASEMENT_STONE)
+        addWallZ(-6.0f, -9.0f, 2.0f, -3.0f, -0.20f, TextureAtlasBuilder.TILE_BASEMENT_STONE)
+        addWallZ(6.0f, -9.0f, 2.0f, -3.0f, -0.20f, TextureAtlasBuilder.TILE_BASEMENT_STONE)
 
         // Cylindrical Boiler / Furnace + Overhead Copper Steam Pipes + Gauge
         mesh.addCylinder(-4.9f, -3.0f, -7.8f, 0.72f, 2.0f, 12, 0.28f, 0.30f, 0.34f, TextureAtlasBuilder.TILE_METAL)
@@ -794,10 +830,9 @@ object HouseLayoutBuilder {
         addHollowCabinetUnit(-5.7f, -3.0f, -4.2f, -4.5f, -2.12f, -1.6f, openFace = "EAST", bodyTile = TextureAtlasBuilder.MAT_OAK_FURNITURE, bodyTint = TINT_OAK_WOOD)
         // Recessed deep drawer (seated 0.64m deep inside the cellar bench bay!)
         drawers.add(DrawerEntity("drawer_basement_bench", "Cellar Bench Drawer", Vec3(-4.82f, -2.38f, -2.9f), 0.64f, 0.20f, 0.96f, Vec3(1f, 0f, 0f), maxSlide = 0.40f))
-        mesh.addCylinder(-1.5f, -0.68f, -2.5f, 0.02f, 0.45f, 6, 0.3f, 0.3f, 0.3f, TextureAtlasBuilder.TILE_METAL)
-        mesh.addRoundedDome(-1.5f, -0.78f, -2.5f, 0.10f, 0.12f, 0.10f, 3, 8, 1f, 0.96f, 0.85f, TextureAtlasBuilder.TILE_LAMP_GLOW)
-        mesh.addCylinder(3.80f, -0.68f, -4.80f, 0.02f, 0.45f, 6, 0.3f, 0.3f, 0.3f, TextureAtlasBuilder.TILE_METAL)
-        mesh.addRoundedDome(3.80f, -0.78f, -4.80f, 0.10f, 0.12f, 0.10f, 3, 8, 1f, 0.96f, 0.85f, TextureAtlasBuilder.TILE_LAMP_GLOW)
+        addCeilingPendantLamp(-1.50f, -0.22f, -2.50f)
+        addCeilingPendantLamp(3.80f, -0.22f, -4.80f)
+        addWallSconce(-2.50f, -0.82f, 1.88f, "NORTH")
 
         val breakerBoxBox = Aabb(-3.08f, -2.12f, 1.56f, -1.92f, -1.06f, 1.94f)
 
@@ -889,8 +924,9 @@ object HouseLayoutBuilder {
         // =========================================================================
         // --- MAIN FOYER ---
         addRug(-1.1f, 0.0f, 4.0f, 1.1f, 9.2f)
-        addChandelier(0.0f, 2.80f, 5.7f)
-        addCeilingPendantLamp(0.0f, 2.80f, -4.80f)
+        addChandelier(0.0f, 2.78f, 5.7f)
+        addCeilingPendantLamp(0.0f, 2.78f, -4.80f)
+        addWallSconce(-1.158f, 2.40f, 0.70f, "WEST")
         addHollowCabinetUnit(1.8f, 0.0f, 7.6f, 2.9f, 0.82f, 9.1f, openFace = "WEST", midShelfY = 0.40f)
         cabinets.add(DoorEntity("cab_foyer_console", "Foyer Console Cabinet", Vec3(1.80f, 0.05f, 7.68f), 1.34f, 0.70f, 0.05f, -90f, -198f, woodColor = TINT_WARM_WOOD))
         addPottedPlant(2.55f, 0.0f, 6.85f, scale = 0.95f)
@@ -905,7 +941,7 @@ object HouseLayoutBuilder {
 
         // --- BIG LIVING ROOM (X -11.5..-3.2, Z 1.2..9.5) ---
         addRug(-9.8f, 0.0f, 3.6f, -5.8f, 7.2f)
-        addCeilingPendantLamp(-7.20f, 2.80f, 5.10f)
+        addCeilingPendantLamp(-7.20f, 2.78f, 5.10f)
         // Brick Fireplace + Stepped Oak Mantlepiece + Hearth Apron + Fire Irons + Logs & Embers
         addBox(-11.378f, 0.002f, 3.6f, -10.35f, 2.85f, 6.6f, TextureAtlasBuilder.TILE_FIREPLACE_BRICK)
         addBox(-10.348f, 0.003f, 3.55f, -9.96f, 0.092f, 6.65f, TextureAtlasBuilder.TILE_BASEMENT_STONE, TINT_WHITE, collide = false)
@@ -1003,9 +1039,10 @@ object HouseLayoutBuilder {
         }
         addBox(10.195f, 0.22f, 4.98f, 10.222f, 0.74f, 5.74f, TextureAtlasBuilder.TILE_METAL, Triple(0.18f, 0.20f, 0.24f), collide = false)
         addBox(10.17f, 0.65f, 5.08f, 10.198f, 0.69f, 5.64f, TextureAtlasBuilder.TILE_METAL, TINT_CHROME, collide = false)
-        // Tapered copper-hood range extractor
+        // Tapered copper-hood range extractor + warm under-hood task light
         addBox(10.35f, 2.02f, 4.88f, 11.376f, 2.16f, 5.86f, TextureAtlasBuilder.TILE_METAL, Triple(0.42f, 0.44f, 0.48f), collide = false)
         addBox(10.65f, 2.156f, 5.10f, 11.376f, 2.85f, 5.64f, TextureAtlasBuilder.TILE_METAL, Triple(0.36f, 0.38f, 0.42f), collide = false)
+        mesh.addRoundedDome(10.82f, 2.01f, 5.37f, 0.14f, 0.025f, 0.34f, 3, 8, 1.0f, 0.94f, 0.78f, TextureAtlasBuilder.TILE_LAMP_GLOW)
         // Recessed stainless sink + gooseneck spout + dual taps
         addBox(10.38f, 0.96f, 6.20f, 11.12f, 0.992f, 7.10f, TextureAtlasBuilder.TILE_METAL, Triple(0.32f, 0.34f, 0.38f), collide = false)
         mesh.addCylinder(11.16f, 0.98f, 6.65f, 0.032f, 0.25f, 8, TINT_CHROME.first, TINT_CHROME.second, TINT_CHROME.third, TextureAtlasBuilder.TILE_METAL)
@@ -1042,9 +1079,10 @@ object HouseLayoutBuilder {
         addTableWithChairs(6.6f, 0.0f, 5.2f, 1.5f, 2.4f, chairsCount = 4)
         mesh.addChamferedBox(6.35f, 0.756f, 4.25f, 6.85f, 0.776f, 6.15f, bevel = 0.008f, r = 1f, g = 1f, b = 1f, materialId = TextureAtlasBuilder.TILE_RUG_RED)
         mesh.addCylinder(6.60f, 0.775f, 5.75f, 0.13f, 0.02f, 10, TINT_PORCELAIN.first, TINT_PORCELAIN.second, TINT_PORCELAIN.third, TextureAtlasBuilder.TILE_WHITE_SOLID)
-        addChandelier(6.6f, 2.80f, 5.2f)
+        addChandelier(6.6f, 2.78f, 5.2f)
 
         // --- REDESIGNED WARM CREAM MARBLE & SLATE WASHROOM (X -11.5..-3.2, Z -9.0..1.2) ---
+        addCeilingPendantLamp(-7.20f, 2.78f, -4.40f)
         // 1) Ivory Porcelain Alcove Bathtub + Cream Basin + Tarnished Brass Faucet & Shower + Crimson Bath Mat
         addBox(-11.24f, 0.002f, -8.74f, -9.42f, 0.14f, -5.96f, TextureAtlasBuilder.TILE_WHITE_SOLID, TINT_PORCELAIN, collide = false)
         addBox(-11.15f, 0.136f, -8.62f, -9.52f, 0.155f, -6.08f, TextureAtlasBuilder.TILE_BATHROOM, TINT_MARBLE_IVORY, collide = false)
@@ -1110,7 +1148,8 @@ object HouseLayoutBuilder {
 
         // --- BIG STUDY & SAFE ROOM (X 3.2..11.5, Z -9.0..1.2) ---
         addRug(5.2f, 0.0f, -6.5f, 9.6f, -2.2f)
-        addCeilingPendantLamp(7.30f, 2.80f, -4.50f)
+        addCeilingPendantLamp(7.30f, 2.78f, -4.50f)
+        addWallSconce(11.38f, 2.20f, -2.35f, "WEST")
         // Executive Desk with real hollowed pedestal chest, leather desk blotter & brass inkwell
         addHollowCabinetUnit(7.80f, 0.0f, -6.75f, 8.65f, 0.70f, -4.85f, openFace = "WEST", bodyTint = TINT_DARK_WOOD, midShelfY = 0.36f)
         addTableWithChairs(8.5f, 0.0f, -5.8f, 1.4f, 2.2f, chairsCount = 2)
@@ -1152,36 +1191,36 @@ object HouseLayoutBuilder {
         addBox(10.08f, 1.36f, -1.84f, 11.37f, 1.44f, -0.46f, TextureAtlasBuilder.TILE_METAL, TINT_CHROME, collide = false)
 
         // =========================================================================
-        // 6. SECOND FLOOR WALLS, WIDENED HALLWAY & FURNISHED BEDROOMS/NURSERY/ATTIC (Y = 3.0 .. 6.0)
+        // 6. SECOND FLOOR WALLS, WIDENED HALLWAY & FURNISHED BEDROOMS/NURSERY/ATTIC (Y = 3.0 .. 6.04)
         // =========================================================================
         addWallX(
-            -11.62f, 11.62f, -9.0f, 3.0f, 6.0f, TextureAtlasBuilder.TILE_WALLPAPER,
+            -11.62f, 11.62f, -9.0f, 3.0f, 6.04f, TextureAtlasBuilder.TILE_WALLPAPER,
             northTile = TextureAtlasBuilder.MAT_ROOF_SHINGLE, northTint = tintExtShingle,
             southTile = TextureAtlasBuilder.TILE_WALLPAPER, southTint = TINT_WALL
         )
         addWallX(
-            -11.62f, 11.62f, 9.5f, 3.0f, 6.0f, TextureAtlasBuilder.TILE_WALLPAPER,
+            -11.62f, 11.62f, 9.5f, 3.0f, 6.04f, TextureAtlasBuilder.TILE_WALLPAPER,
             doorMinX = -0.75f, doorMaxX = 0.75f,
             northTile = TextureAtlasBuilder.TILE_WALLPAPER, northTint = TINT_WALL,
             southTile = TextureAtlasBuilder.MAT_ROOF_SHINGLE, southTint = tintExtShingle
         )
         addWallZ(
-            -11.5f, -9.0f, 9.5f, 3.0f, 6.0f, TextureAtlasBuilder.TILE_WALLPAPER,
+            -11.5f, -9.0f, 9.5f, 3.0f, 6.04f, TextureAtlasBuilder.TILE_WALLPAPER,
             westTile = TextureAtlasBuilder.MAT_ROOF_SHINGLE, westTint = tintExtShingle,
             eastTile = TextureAtlasBuilder.TILE_WALLPAPER, eastTint = TINT_WALL
         )
         addWallZ(
-            11.5f, -9.0f, 9.5f, 3.0f, 6.0f, TextureAtlasBuilder.TILE_WALLPAPER,
+            11.5f, -9.0f, 9.5f, 3.0f, 6.04f, TextureAtlasBuilder.TILE_WALLPAPER,
             westTile = TextureAtlasBuilder.TILE_WALLPAPER, westTint = TINT_WALL,
             eastTile = TextureAtlasBuilder.MAT_ROOF_SHINGLE, eastTint = tintExtShingle
         )
 
-        addWallZ(-4.6f, -1.0f, 9.5f, 3.0f, 6.0f, TextureAtlasBuilder.TILE_WALLPAPER, doorMinZ = 4.6f, doorMaxZ = 6.1f)
-        addWallX(-11.379f, -4.48f, -1.0f, 3.0f, 6.0f, TextureAtlasBuilder.TILE_WALLPAPER)
-        addWallZ(-4.6f, -9.0f, -1.0f, 3.0f, 6.0f, TextureAtlasBuilder.TILE_WALLPAPER, doorMinZ = -4.6f, doorMaxZ = -3.1f)
-        addWallZ(4.6f, -1.0f, 9.5f, 3.0f, 6.0f, TextureAtlasBuilder.TILE_WALLPAPER, doorMinZ = 4.6f, doorMaxZ = 6.1f)
-        addWallX(4.48f, 11.379f, -1.0f, 3.0f, 6.0f, TextureAtlasBuilder.TILE_WALLPAPER)
-        addWallZ(4.6f, -9.0f, -1.0f, 3.0f, 6.0f, TextureAtlasBuilder.TILE_WALLPAPER, doorMinZ = -4.6f, doorMaxZ = -3.1f)
+        addWallZ(-4.6f, -1.0f, 9.5f, 3.0f, 6.04f, TextureAtlasBuilder.TILE_WALLPAPER, doorMinZ = 4.6f, doorMaxZ = 6.1f)
+        addWallX(-11.379f, -4.48f, -1.0f, 3.0f, 6.04f, TextureAtlasBuilder.TILE_WALLPAPER)
+        addWallZ(-4.6f, -9.0f, -1.0f, 3.0f, 6.04f, TextureAtlasBuilder.TILE_WALLPAPER, doorMinZ = -4.6f, doorMaxZ = -3.1f)
+        addWallZ(4.6f, -1.0f, 9.5f, 3.0f, 6.04f, TextureAtlasBuilder.TILE_WALLPAPER, doorMinZ = 4.6f, doorMaxZ = 6.1f)
+        addWallX(4.48f, 11.379f, -1.0f, 3.0f, 6.04f, TextureAtlasBuilder.TILE_WALLPAPER)
+        addWallZ(4.6f, -9.0f, -1.0f, 3.0f, 6.04f, TextureAtlasBuilder.TILE_WALLPAPER, doorMinZ = -4.6f, doorMaxZ = -3.1f)
 
         // 2nd Floor Doorway Thresholds
         mesh.addThreshold(-4.74f, -4.46f, 4.6f, 6.1f, 3.0f)
@@ -1193,7 +1232,8 @@ object HouseLayoutBuilder {
         // --- WIDENED UPPER HALLWAY ---
         addRug(-1.6f, 3.0f, 4.4f, 1.6f, 7.6f)
         addRoundTable(0.0f, 3.0f, 6.0f, radius = 0.85f)
-        addChandelier(0.0f, 6.04f, 6.0f)
+        addChandelier(0.0f, 6.03f, 6.0f)
+        addCeilingPendantLamp(0.0f, 6.03f, -4.50f)
         addPottedPlant(-4.0f, 3.0f, 8.8f, scale = 0.9f)
         addPottedPlant(4.0f, 3.0f, 8.8f, scale = 0.9f)
         // Hallway Upholstered Bench along East South Wall
@@ -1203,7 +1243,7 @@ object HouseLayoutBuilder {
 
         // --- MASTER BEDROOM (Spawn Room) — Layered Realistic Carved Four-Poster Canopy/Finial Bed ---
         addRug(-10.0f, 3.0f, 2.5f, -5.6f, 7.6f)
-        addCeilingPendantLamp(-8.00f, 6.04f, 4.80f)
+        addCeilingPendantLamp(-8.00f, 6.03f, 4.80f)
         // Side rail apron & slats keeping 0.42m open crawl gap under bed (3.00..3.42)
         addBox(-11.022f, 3.42f, 1.32f, -8.84f, 3.55f, 3.28f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD)
         // Paneled Headboard + stepped crown + turned finial posts
@@ -1254,7 +1294,7 @@ object HouseLayoutBuilder {
 
         // --- GUEST BEDROOM — Layered Carved Oak/Emerald Bed ---
         addRug(5.8f, 3.0f, 2.4f, 9.8f, 7.2f)
-        addCeilingPendantLamp(8.00f, 6.04f, 4.80f)
+        addCeilingPendantLamp(8.00f, 6.03f, 4.80f)
         addBox(8.84f, 3.42f, 1.62f, 11.002f, 3.55f, 3.58f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD)
         addBox(11.00f, 3.002f, 1.58f, 11.22f, 4.244f, 3.62f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD)
         addBox(10.96f, 3.64f, 1.78f, 11.004f, 4.14f, 3.42f, TextureAtlasBuilder.MAT_OAK_FURNITURE, TINT_OAK_WOOD, collide = false)
@@ -1300,7 +1340,7 @@ object HouseLayoutBuilder {
         addSofa(cx = 10.55f, floorY = 3.0f, cz = 7.9f, length = 1.05f, depth = 0.88f, facing = "WEST", tint = TINT_SOFA_VELVET_PLUM)
 
         // --- DARK NURSERY (X -11.5..-4.6, Z -9.0..-1.0, Y=3.0) ---
-        addCeilingPendantLamp(-8.00f, 6.04f, -5.00f)
+        addCeilingPendantLamp(-8.00f, 6.03f, -5.00f)
         // THE SCREAM (4th Gallery Painting) mounted in ornate frame on Dark Nursery East Wall facing West!
         addFramedPainting(-4.72f, 4.68f, -7.15f, artWidth = 0.98f, artHeight = 0.98f, facing = "WEST", paintingMatId = TextureAtlasBuilder.MAT_PAINTING_SCREAM)
         addBox(-11.3f, 3.002f, -8.5f, -10.2f, 5.1f, -6.9f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, blocksLos = true)
@@ -1339,7 +1379,7 @@ object HouseLayoutBuilder {
         addSofa(cx = -10.55f, floorY = 3.0f, cz = -2.30f, length = 1.05f, depth = 0.88f, facing = "EAST", tint = TINT_SOFA_VELVET_PLUM)
 
         // --- ATTIC WORKSHOP (X 4.6..11.5, Z -9.0..-1.0, Y=3.0) ---
-        addCeilingPendantLamp(8.00f, 6.04f, -5.00f)
+        addCeilingPendantLamp(8.00f, 6.03f, -5.00f)
         addHollowCabinetUnit(8.8f, 3.0f, -8.7f, 11.3f, 3.88f, -6.5f, openFace = "SOUTH", bodyTile = TextureAtlasBuilder.MAT_OAK_FURNITURE, bodyTint = TINT_OAK_WOOD, midShelfY = 3.44f)
         drawers.add(DrawerEntity("drawer_attic_bench", "Workshop Drawer", Vec3(9.45f, 3.64f, -6.82f), 1.06f, 0.20f, 0.64f, Vec3(0f, 0f, 1f), maxSlide = 0.40f, woodColor = TINT_OAK_WOOD))
         cabinets.add(DoorEntity("cab_attic_bench", "Workshop Cabinet", Vec3(10.12f, 3.04f, -6.50f), 1.08f, 0.74f, 0.045f, 0f, -108f, woodColor = TINT_OAK_WOOD))
@@ -1364,9 +1404,9 @@ object HouseLayoutBuilder {
         mesh.addCylinder(8.4f, 3.0f, -7.2f, 0.04f, 0.52f, 8, TINT_DARK_WOOD.first, TINT_DARK_WOOD.second, TINT_DARK_WOOD.third, TextureAtlasBuilder.TILE_MAHOGANY)
         mesh.addCylinder(8.4f, 3.50f, -7.2f, 0.24f, 0.05f, 10, TINT_OAK_WOOD.first, TINT_OAK_WOOD.second, TINT_OAK_WOOD.third, TextureAtlasBuilder.MAT_OAK_FURNITURE)
 
-        // Sculpted cross-pein workbench hammers resting naturally on workbenches
-        staticPropAnchors.add(StaticPropPlacement("prop_hammer_attic", Vec3(10.05f, 3.882f, -7.45f), yawDeg = 32f, pitchDeg = 90f, rollDeg = 12f, scale = 1.0f))
-        staticPropAnchors.add(StaticPropPlacement("prop_hammer_shed", Vec3(-9.75f, 0.842f, -16.25f), yawDeg = -48f, pitchDeg = 90f, rollDeg = 0f, scale = 1.0f))
+        // Sculpted claw hammers lying flat on Attic & Shed workbenches
+        staticPropAnchors.add(StaticPropPlacement("prop_hammer_attic", Vec3(10.05f, 3.882f, -7.45f), yawDeg = 32f, pitchDeg = 0f, rollDeg = 0f, scale = 1.0f))
+        staticPropAnchors.add(StaticPropPlacement("prop_hammer_shed", Vec3(-9.75f, 0.842f, -16.25f), yawDeg = -48f, pitchDeg = 0f, rollDeg = 0f, scale = 1.0f))
 
         // =========================================================================
         // 6B. ORGANIC CONTOURED BACKYARD, RAZOR-WIRE WALLS, TOOL SHED & WISHING WELL
@@ -1404,6 +1444,8 @@ object HouseLayoutBuilder {
         addHollowCabinetUnit(-10.2f, 0.0f, -17.2f, -9.1f, 0.84f, -14.0f, openFace = "EAST", bodyTile = TextureAtlasBuilder.MAT_OAK_FURNITURE, bodyTint = TINT_OAK_WOOD, midShelfY = 0.42f)
         drawers.add(DrawerEntity("drawer_shed_toolbox", "Shed Toolbox Drawer", Vec3(-9.41f, 0.62f, -14.9f), 0.62f, 0.20f, 1.15f, Vec3(1f, 0f, 0f), maxSlide = 0.40f, woodColor = TINT_OAK_WOOD))
         cabinets.add(DoorEntity("cab_shed_bench", "Shed Storage Cabinet", Vec3(-9.10f, 0.05f, -17.0f), 1.18f, 0.72f, 0.045f, -90f, 20f, woodColor = TINT_OAK_WOOD))
+        addBox(-10.28f, 2.46f, -15.48f, -6.32f, 2.58f, -15.32f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
+        addCeilingPendantLamp(-8.30f, 2.50f, -15.40f)
 
         // Sculpted Granny Wishing Well (X: 5.5, Z: -14.5) — Stone Wall Ring, Deep Shaft, Timber Posts & Shingled Gable Roof
         mesh.addTaperedCylinder(5.5f, 0.0f, -14.5f, 0.98f, 0.94f, 0.16f, 16, 0.76f, 0.78f, 0.80f, TextureAtlasBuilder.TILE_BASEMENT_STONE)
@@ -1557,11 +1599,14 @@ object HouseLayoutBuilder {
             addBox(px - 0.20f, 0.0f, 12.22f, px + 0.20f, 0.24f, 12.62f, TextureAtlasBuilder.TILE_BASEMENT_STONE, stoneTrimTint, collide = false)
             addBox(px - 0.20f, 2.74f, 12.22f, px + 0.20f, 2.90f, 12.62f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
         }
-        // Front & Backyard Porch Warm Hanging Lanterns
+        // Front Porch, Backyard Porch & Upper Balcony Warm Hanging Lanterns
         mesh.addCylinder(0.0f, 2.46f, 9.95f, 0.025f, 0.42f, 6, 0.2f, 0.2f, 0.22f, TextureAtlasBuilder.TILE_METAL)
         mesh.addRoundedDome(0.0f, 2.38f, 9.95f, 0.13f, 0.14f, 0.13f, 3, 8, 1.0f, 0.88f, 0.62f, TextureAtlasBuilder.TILE_LAMP_GLOW)
         mesh.addCylinder(0.0f, 2.46f, -9.35f, 0.025f, 0.42f, 6, 0.2f, 0.2f, 0.22f, TextureAtlasBuilder.TILE_METAL)
         mesh.addRoundedDome(0.0f, 2.38f, -9.35f, 0.13f, 0.14f, 0.13f, 3, 8, 1.0f, 0.88f, 0.62f, TextureAtlasBuilder.TILE_LAMP_GLOW)
+        addBox(-0.03f, 5.84f, 9.62f, 0.03f, 5.90f, 9.98f, TextureAtlasBuilder.TILE_METAL, Triple(0.20f, 0.20f, 0.22f), collide = false)
+        mesh.addCylinder(0.0f, 5.71f, 9.95f, 0.022f, 0.18f, 6, 0.2f, 0.2f, 0.22f, TextureAtlasBuilder.TILE_METAL)
+        mesh.addRoundedDome(0.0f, 5.65f, 9.95f, 0.12f, 0.13f, 0.12f, 3, 8, 1.0f, 0.88f, 0.62f, TextureAtlasBuilder.TILE_LAMP_GLOW)
 
         // Helper for Recessed Warm-Lit Mullioned Exterior Windows (never z-fighting against walls)
         fun addExteriorWindowZ(cx: Float, bottomY: Float, zWallOuter: Float, facingNorth: Boolean, w: Float = 1.38f, h: Float = 1.56f) {
@@ -1920,6 +1965,7 @@ object HouseLayoutBuilder {
             characterBarrierColliders = characterBarriers,
             losBlockingBoxes = losBlockers,
             floorSupports = floors,
+            rugTops = rugTops,
             stairRamps = stairs,
             waypoints = waypoints,
             doors = doors,

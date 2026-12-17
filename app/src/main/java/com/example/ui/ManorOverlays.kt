@@ -647,7 +647,7 @@ fun HowToEscapeDialog(onDismiss: () -> Unit) {
                 GuideRow(
                     Icons.Default.DoorFront,
                     "Throw & Defend",
-                    "Throw held items (Throw / F) to draw Haseeb elsewhere or shatter decor. Use Pepper Spray or Shock Taser (Use / Space) to stun him."
+                    "Throw held items (Throw / F) to draw Haseeb elsewhere. Use Pepper Spray or Shock Taser (Use / Space) to stun him."
                 )
                 GuideRow(
                     Icons.Default.NightShelter,

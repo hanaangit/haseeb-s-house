@@ -175,59 +175,59 @@ enum class ItemType(
     ),
     TABLE_LAMP(
         displayName = "Table Lamp",
-        shortHint = "Heavy manor lamp. Throw to lure Haseeb (1-in-10 shatter chance).",
+        shortHint = "Heavy manor lamp. Throw to distract or lure Haseeb.",
         colorRgb = Triple(0.94f, 0.84f, 0.56f),
         isDecorProp = true,
-        breakChanceOnThrow = 0.10f
+        breakChanceOnThrow = 0f
     ),
     CERAMIC_VASE(
         displayName = "Ceramic Vase",
-        shortHint = "Fragile porcelain vase. Throw to lure Haseeb (1-in-10 shatter chance).",
+        shortHint = "Heavy porcelain vase. Throw to clatter and lure Haseeb.",
         colorRgb = Triple(0.82f, 0.44f, 0.36f),
         isDecorProp = true,
-        breakChanceOnThrow = 0.10f
+        breakChanceOnThrow = 0f
     ),
     METAL_KETTLE(
         displayName = "Copper Kettle",
-        shortHint = "Noisy kitchen kettle. Throw to distract Haseeb (1-in-10 break chance).",
+        shortHint = "Noisy kitchen kettle. Throw to clang and distract Haseeb.",
         colorRgb = Triple(0.76f, 0.46f, 0.28f),
         isDecorProp = true,
-        breakChanceOnThrow = 0.10f
+        breakChanceOnThrow = 0f
     ),
     VINTAGE_RADIO(
         displayName = "Vintage Radio",
         shortHint = "Antique wooden radio. Throw to crash and lure Haseeb.",
         colorRgb = Triple(0.62f, 0.40f, 0.24f),
         isDecorProp = true,
-        breakChanceOnThrow = 0.10f
+        breakChanceOnThrow = 0f
     ),
     HARDCOVER_BOOK(
         displayName = "Leather Tome",
         shortHint = "Heavy bound volume. Throw to create a loud thud.",
         colorRgb = Triple(0.56f, 0.20f, 0.18f),
         isDecorProp = true,
-        breakChanceOnThrow = 0.10f
+        breakChanceOnThrow = 0f
     ),
     BRASS_CANDLESTICK(
         displayName = "Brass Candlestick",
         shortHint = "Solid brass taper holder. Rings loudly when thrown.",
         colorRgb = Triple(0.88f, 0.72f, 0.28f),
         isDecorProp = true,
-        breakChanceOnThrow = 0.10f
+        breakChanceOnThrow = 0f
     ),
     ALARM_CLOCK(
         displayName = "Alarm Clock",
         shortHint = "Twin-bell bedside clock. Throw to ring & lure Haseeb.",
         colorRgb = Triple(0.78f, 0.78f, 0.82f),
         isDecorProp = true,
-        breakChanceOnThrow = 0.10f
+        breakChanceOnThrow = 0f
     ),
     PORCELAIN_MUG(
         displayName = "Porcelain Mug",
-        shortHint = "Glazed ceramic mug. Clatters or shatters when thrown.",
+        shortHint = "Glazed ceramic mug. Clatters loudly when thrown.",
         colorRgb = Triple(0.90f, 0.88f, 0.84f),
         isDecorProp = true,
-        breakChanceOnThrow = 0.10f
+        breakChanceOnThrow = 0f
     )
 }
 
@@ -239,71 +239,117 @@ data class ItemPhysicsSpec(
     val rolliness: Float,
     val tippedPitchDeg: Float,
     val tippedRollDeg: Float,
-    val staysFlat: Boolean = false
-)
+    val staysFlat: Boolean = false,
+    val halfX: Float = 0.08f,
+    val height: Float = 0.20f,
+    val halfZ: Float = 0.08f,
+    val settleRadius: Float = projRadius
+) {
+    /**
+     * Exact lowest local-Y vertex offset after applying the same transform order as HouseRenderer:
+     * `Ry(yaw) * Rx(pitch) * Rz(roll) * T(0, -pivotY, 0)` where pivotY is centerLocalY when tipped.
+     */
+    fun computeOrientedMinY(pitchDeg: Float, rollDeg: Float): Float {
+        val isTipped = kotlin.math.abs(pitchDeg) > 1f || kotlin.math.abs(rollDeg) > 1f
+        val pivotY = if (isTipped) centerLocalY else 0f
+        val pRad = Math.toRadians(pitchDeg.toDouble())
+        val rRad = Math.toRadians(rollDeg.toDouble())
+        val cp = kotlin.math.cos(pRad).toFloat()
+        val sp = kotlin.math.sin(pRad).toFloat()
+        val cr = kotlin.math.cos(rRad).toFloat()
+        val sr = kotlin.math.sin(rRad).toFloat()
+        var minY = Float.MAX_VALUE
+        for (sx in floatArrayOf(-halfX, halfX)) {
+            for (sy in floatArrayOf(0f, height)) {
+                for (sz in floatArrayOf(-halfZ, halfZ)) {
+                    val y0 = sy - pivotY
+                    val y1 = sx * sr + y0 * cr
+                    val y2 = y1 * cp - sz * sp
+                    if (y2 < minY) minY = y2
+                }
+            }
+        }
+        return minY
+    }
+}
 
 fun ItemType.physicsSpec(): ItemPhysicsSpec = when (this) {
     ItemType.PADLOCK_KEY,
     ItemType.SAFE_KEY,
     ItemType.GATE_KEY -> ItemPhysicsSpec(
-        centerLocalY = 0.144f, projRadius = 0.070f, restContactRadius = 0.020f,
-        bounciness = 0.24f, rolliness = 0.15f, tippedPitchDeg = 90f, tippedRollDeg = 0f
+        centerLocalY = 0.078f, projRadius = 0.065f, restContactRadius = 0.011f,
+        bounciness = 0.22f, rolliness = 0.14f, tippedPitchDeg = 90f, tippedRollDeg = 0f,
+        halfX = 0.032f, height = 0.156f, halfZ = 0.008f, settleRadius = 0.09f
     )
     ItemType.CROWBAR -> ItemPhysicsSpec(
-        centerLocalY = 0.224f, projRadius = 0.085f, restContactRadius = 0.024f,
-        bounciness = 0.22f, rolliness = 0.18f, tippedPitchDeg = 0f, tippedRollDeg = 90f
+        centerLocalY = 0.225f, projRadius = 0.085f, restContactRadius = 0.021f,
+        bounciness = 0.22f, rolliness = 0.16f, tippedPitchDeg = 0f, tippedRollDeg = 90f,
+        halfX = 0.018f, height = 0.450f, halfZ = 0.052f, settleRadius = 0.23f
     )
     ItemType.WRENCH -> ItemPhysicsSpec(
-        centerLocalY = 0.188f, projRadius = 0.080f, restContactRadius = 0.022f,
-        bounciness = 0.24f, rolliness = 0.16f, tippedPitchDeg = 90f, tippedRollDeg = 0f
+        centerLocalY = 0.188f, projRadius = 0.080f, restContactRadius = 0.021f,
+        bounciness = 0.22f, rolliness = 0.15f, tippedPitchDeg = 90f, tippedRollDeg = 0f,
+        halfX = 0.051f, height = 0.375f, halfZ = 0.018f, settleRadius = 0.19f
     )
     ItemType.FUSE -> ItemPhysicsSpec(
-        centerLocalY = 0.122f, projRadius = 0.068f, restContactRadius = 0.056f,
-        bounciness = 0.32f, rolliness = 0.72f, tippedPitchDeg = 90f, tippedRollDeg = 0f
+        centerLocalY = 0.050f, projRadius = 0.055f, restContactRadius = 0.023f,
+        bounciness = 0.28f, rolliness = 0.68f, tippedPitchDeg = 90f, tippedRollDeg = 0f,
+        halfX = 0.020f, height = 0.100f, halfZ = 0.020f, settleRadius = 0.06f
     )
     ItemType.CUTTING_PLIERS -> ItemPhysicsSpec(
-        centerLocalY = 0.152f, projRadius = 0.072f, restContactRadius = 0.020f,
-        bounciness = 0.22f, rolliness = 0.15f, tippedPitchDeg = 90f, tippedRollDeg = 0f
+        centerLocalY = 0.139f, projRadius = 0.072f, restContactRadius = 0.027f,
+        bounciness = 0.22f, rolliness = 0.14f, tippedPitchDeg = 90f, tippedRollDeg = 0f,
+        halfX = 0.044f, height = 0.278f, halfZ = 0.024f, settleRadius = 0.15f
     )
     ItemType.PEPPER_SPRAY -> ItemPhysicsSpec(
-        centerLocalY = 0.125f, projRadius = 0.065f, restContactRadius = 0.046f,
-        bounciness = 0.34f, rolliness = 0.78f, tippedPitchDeg = 90f, tippedRollDeg = 0f
+        centerLocalY = 0.081f, projRadius = 0.060f, restContactRadius = 0.031f,
+        bounciness = 0.30f, rolliness = 0.72f, tippedPitchDeg = 90f, tippedRollDeg = 0f,
+        halfX = 0.028f, height = 0.162f, halfZ = 0.028f, settleRadius = 0.09f
     )
     ItemType.SHOCK_TASER -> ItemPhysicsSpec(
-        centerLocalY = 0.092f, projRadius = 0.075f, restContactRadius = 0.036f,
-        bounciness = 0.25f, rolliness = 0.22f, tippedPitchDeg = 0f, tippedRollDeg = 90f
+        centerLocalY = 0.065f, projRadius = 0.072f, restContactRadius = 0.029f,
+        bounciness = 0.22f, rolliness = 0.20f, tippedPitchDeg = 0f, tippedRollDeg = 90f,
+        halfX = 0.026f, height = 0.130f, halfZ = 0.125f, settleRadius = 0.13f
     )
     ItemType.TABLE_LAMP -> ItemPhysicsSpec(
-        centerLocalY = 0.185f, projRadius = 0.115f, restContactRadius = 0.112f,
-        bounciness = 0.26f, rolliness = 0.48f, tippedPitchDeg = 84f, tippedRollDeg = 0f
+        centerLocalY = 0.172f, projRadius = 0.115f, restContactRadius = 0.145f,
+        bounciness = 0.24f, rolliness = 0.25f, tippedPitchDeg = 84f, tippedRollDeg = 0f,
+        halfX = 0.125f, height = 0.345f, halfZ = 0.125f, settleRadius = 0.18f
     )
     ItemType.CERAMIC_VASE -> ItemPhysicsSpec(
-        centerLocalY = 0.161f, projRadius = 0.115f, restContactRadius = 0.112f,
-        bounciness = 0.30f, rolliness = 0.78f, tippedPitchDeg = 86f, tippedRollDeg = 0f
+        centerLocalY = 0.161f, projRadius = 0.105f, restContactRadius = 0.090f,
+        bounciness = 0.26f, rolliness = 0.72f, tippedPitchDeg = 88f, tippedRollDeg = 0f,
+        halfX = 0.082f, height = 0.322f, halfZ = 0.082f, settleRadius = 0.17f
     )
     ItemType.METAL_KETTLE -> ItemPhysicsSpec(
-        centerLocalY = 0.112f, projRadius = 0.105f, restContactRadius = 0.096f,
-        bounciness = 0.30f, rolliness = 0.62f, tippedPitchDeg = 84f, tippedRollDeg = 0f
+        centerLocalY = 0.091f, projRadius = 0.105f, restContactRadius = 0.003f,
+        bounciness = 0.22f, rolliness = 0.15f, tippedPitchDeg = 0f, tippedRollDeg = 0f,
+        staysFlat = true, halfX = 0.128f, height = 0.182f, halfZ = 0.115f, settleRadius = 0.14f
     )
     ItemType.VINTAGE_RADIO -> ItemPhysicsSpec(
-        centerLocalY = 0.092f, projRadius = 0.095f, restContactRadius = 0.070f,
-        bounciness = 0.22f, rolliness = 0.20f, tippedPitchDeg = 88f, tippedRollDeg = 0f
+        centerLocalY = 0.150f, projRadius = 0.095f, restContactRadius = 0.003f,
+        bounciness = 0.20f, rolliness = 0.12f, tippedPitchDeg = 0f, tippedRollDeg = 0f,
+        staysFlat = true, halfX = 0.130f, height = 0.300f, halfZ = 0.072f, settleRadius = 0.15f
     )
     ItemType.HARDCOVER_BOOK -> ItemPhysicsSpec(
-        centerLocalY = 0.022f, projRadius = 0.080f, restContactRadius = 0.004f,
-        bounciness = 0.18f, rolliness = 0.24f, tippedPitchDeg = 0f, tippedRollDeg = 0f, staysFlat = true
+        centerLocalY = 0.022f, projRadius = 0.085f, restContactRadius = 0.003f,
+        bounciness = 0.18f, rolliness = 0.15f, tippedPitchDeg = 0f, tippedRollDeg = 0f,
+        staysFlat = true, halfX = 0.096f, height = 0.044f, halfZ = 0.125f, settleRadius = 0.14f
     )
     ItemType.BRASS_CANDLESTICK -> ItemPhysicsSpec(
-        centerLocalY = 0.152f, projRadius = 0.075f, restContactRadius = 0.056f,
-        bounciness = 0.28f, rolliness = 0.56f, tippedPitchDeg = 84f, tippedRollDeg = 0f
+        centerLocalY = 0.141f, projRadius = 0.075f, restContactRadius = 0.076f,
+        bounciness = 0.24f, rolliness = 0.28f, tippedPitchDeg = 97f, tippedRollDeg = 0f,
+        halfX = 0.056f, height = 0.282f, halfZ = 0.056f, settleRadius = 0.15f
     )
     ItemType.ALARM_CLOCK -> ItemPhysicsSpec(
-        centerLocalY = 0.094f, projRadius = 0.075f, restContactRadius = 0.036f,
-        bounciness = 0.28f, rolliness = 0.34f, tippedPitchDeg = 86f, tippedRollDeg = 0f
+        centerLocalY = 0.064f, projRadius = 0.075f, restContactRadius = 0.003f,
+        bounciness = 0.22f, rolliness = 0.18f, tippedPitchDeg = 0f, tippedRollDeg = 0f,
+        staysFlat = true, halfX = 0.062f, height = 0.129f, halfZ = 0.066f, settleRadius = 0.08f
     )
     ItemType.PORCELAIN_MUG -> ItemPhysicsSpec(
         centerLocalY = 0.054f, projRadius = 0.068f, restContactRadius = 0.052f,
-        bounciness = 0.24f, rolliness = 0.30f, tippedPitchDeg = 88f, tippedRollDeg = 0f
+        bounciness = 0.22f, rolliness = 0.28f, tippedPitchDeg = 88f, tippedRollDeg = 0f,
+        halfX = 0.068f, height = 0.108f, halfZ = 0.047f, settleRadius = 0.08f
     )
 }
 

@@ -27,6 +27,8 @@ class HouseShader {
     val uEmissiveLoc: Int
     val uLightPosRadLoc: Int
     val uLightColorLoc: Int
+    val uLightBoundsMinLoc: Int
+    val uLightBoundsMaxLoc: Int
 
     init {
         val vs = compileShader(GLES20.GL_VERTEX_SHADER, VERTEX_SHADER)
@@ -61,6 +63,8 @@ class HouseShader {
         uEmissiveLoc = GLES20.glGetUniformLocation(programId, "uEmissive")
         uLightPosRadLoc = GLES20.glGetUniformLocation(programId, "uLightPosRad")
         uLightColorLoc = GLES20.glGetUniformLocation(programId, "uLightColor")
+        uLightBoundsMinLoc = GLES20.glGetUniformLocation(programId, "uLightBoundsMin")
+        uLightBoundsMaxLoc = GLES20.glGetUniformLocation(programId, "uLightBoundsMax")
     }
 
     private fun compileShader(type: Int, src: String): Int {
@@ -71,7 +75,7 @@ class HouseShader {
     }
 
     companion object {
-        const val MAX_ACTIVE_LIGHTS = 18
+        const val MAX_ACTIVE_LIGHTS = 26
 
         private const val VERTEX_SHADER = """
             uniform mat4 uMvp;
@@ -100,7 +104,11 @@ class HouseShader {
         """
 
         private const val FRAGMENT_SHADER = """
+            #ifdef GL_FRAGMENT_PRECISION_HIGH
+            precision highp float;
+            #else
             precision mediump float;
+            #endif
             uniform sampler2D uTexture;
             uniform sampler2D uTexMud;
             uniform sampler2D uTexGravel;
@@ -113,8 +121,10 @@ class HouseShader {
             uniform float uIsTerrain;
             uniform float uIsSky;
             uniform float uEmissive;
-            uniform vec4 uLightPosRad[18];
-            uniform vec4 uLightColor[18];
+            uniform vec4 uLightPosRad[26];
+            uniform vec4 uLightColor[26];
+            uniform vec4 uLightBoundsMin[26];
+            uniform vec4 uLightBoundsMax[26];
 
             varying vec3 vWorldPos;
             varying vec3 vNormal;
@@ -196,49 +206,50 @@ class HouseShader {
                 return col;
             }
 
-            float getFloorBand(float y) {
-                if (y < -0.15) return 0.0;
-                if (y < 2.90) return 1.0;
-                return 2.0;
-            }
-
-            bool isIndoorPoint(vec3 p) {
-                return abs(p.x) < 11.42 && p.z > -8.92 && p.z < 9.42;
-            }
-
-            bool isInStairwell(vec3 p) {
-                bool foyerStair = (p.x > -2.95 && p.x < -1.05 && p.z > -1.75 && p.z < 3.15);
-                bool cellarStair = (p.x > 1.05 && p.x < 3.00 && p.z > -6.20 && p.z < -0.85);
-                return foyerStair || cellarStair;
-            }
-
-            vec3 calcPointLight(vec4 posRad, vec4 colSpec, vec3 n, vec3 pos, vec3 viewDir) {
+            vec3 calcPointLight(
+                vec4 posRad,
+                vec4 colSpec,
+                vec3 bMin,
+                vec3 bMax,
+                vec3 n,
+                vec3 pos,
+                vec3 viewDir
+            ) {
                 float radius = posRad.w;
                 if (radius <= 0.01) return vec3(0.0);
+
+                // Smoothly contain each light inside its own room/floor/yard enclosure
+                // so illumination never bleeds through solid brick/plaster walls or slabs.
+                vec3 edgeFade = smoothstep(bMin - 0.11, bMin + 0.11, pos) *
+                                smoothstep(bMax + 0.11, bMax - 0.11, pos);
+                float roomMask = edgeFade.x * edgeFade.y * edgeFade.z;
+                if (roomMask <= 0.001) return vec3(0.0);
+
                 vec3 toLight = posRad.xyz - pos;
                 float distSq = dot(toLight, toLight);
                 float radSq = radius * radius;
                 if (distSq >= radSq) return vec3(0.0);
 
-                // Prevent indoor fixtures from bleeding straight through concrete/oak floor slabs
-                if (isIndoorPoint(pos) && isIndoorPoint(posRad.xyz) && !isInStairwell(pos)) {
-                    if (abs(getFloorBand(pos.y) - getFloorBand(posRad.y)) > 0.5) {
-                        return vec3(0.0);
-                    }
-                }
-
                 float invD = inversesqrt(max(distSq, 0.0001));
                 float d = distSq * invD;
                 vec3 l = toLight * invD;
-                float diff = max(dot(n, l), 0.0);
+
+                float nDotL = dot(n, l);
+                float directDiff = max(nDotL, 0.0);
+                // Soft interior wall-bounce fill keeps ceilings/corners natural without patchy hotspots
+                float wrapBounce = clamp(nDotL * 0.35 + 0.35, 0.0, 0.45) * 0.28;
+                float diff = directDiff * 0.88 + wrapBounce;
+
                 float att = 1.0 - (d / radius);
-                att = att * att * (0.45 + 0.55 * att);
+                att = att * att * (0.38 + 0.62 * att);
+
                 vec3 h = normalize(l + viewDir);
                 float nh = max(dot(n, h), 0.0);
                 float nh2 = nh * nh;
                 float nh4 = nh2 * nh2;
-                float spec = (nh4 * nh4 * nh2) * colSpec.w;
-                return colSpec.rgb * (diff + spec) * att;
+                float spec = (nh4 * nh4 * nh4) * colSpec.w * directDiff;
+
+                return colSpec.rgb * (diff + spec) * (att * roomMask);
             }
 
             void main() {
@@ -270,39 +281,33 @@ class HouseShader {
 
                 // Directional hemisphere bounce prevents bland flat shadows indoors
                 float upMix = n.y * 0.5 + 0.5;
-                vec3 brightShadow = mix(vec3(0.20, 0.20, 0.23), vec3(0.36, 0.35, 0.39), upMix);
-                vec3 darkShadow = mix(vec3(0.045, 0.048, 0.062), vec3(0.090, 0.092, 0.112), upMix);
+                vec3 brightShadow = mix(vec3(0.20, 0.21, 0.24), vec3(0.35, 0.34, 0.38), upMix);
+                vec3 darkShadow = mix(vec3(0.045, 0.048, 0.062), vec3(0.085, 0.088, 0.108), upMix);
                 vec3 lighting = mix(brightShadow, darkShadow, uDarkMode);
 
-                // Calm moonlit rim & skylight outside the manor
-                float isOutdoor = clamp(
-                    step(9.45, vWorldPos.z) + step(vWorldPos.z, -8.95) + step(11.42, abs(vWorldPos.x)) + step(5.95, vWorldPos.y),
-                    0.0, 1.0
-                );
+                // Smooth moonlight strictly outside the manor walls and above the 2nd floor ceiling (y <= 6.03 is indoor)
+                float outSideX = smoothstep(11.42, 11.62, abs(vWorldPos.x));
+                float outFrontZ = smoothstep(9.44, 9.64, vWorldPos.z);
+                float outBackZ = smoothstep(-8.94, -9.14, vWorldPos.z);
+                float outRoofY = smoothstep(6.08, 6.26, vWorldPos.y);
+                float isOutdoor = clamp(max(max(outSideX, outFrontZ), max(outBackZ, outRoofY)), 0.0, 1.0);
                 float moonDiff = max(dot(n, normalize(vec3(0.14, 0.36, 0.92))), 0.0);
                 vec3 moonAmbient = mix(vec3(0.11, 0.15, 0.24), vec3(0.06, 0.09, 0.16), uDarkMode);
                 vec3 moonDirect = vec3(0.30, 0.39, 0.58) * moonDiff;
                 lighting += (moonAmbient + moonDirect) * isOutdoor;
 
-                // Permanent manor lighting across all 18 physical lamps & lanterns (zero distance popping)
-                lighting += calcPointLight(uLightPosRad[0], uLightColor[0], n, vWorldPos, viewDir);
-                lighting += calcPointLight(uLightPosRad[1], uLightColor[1], n, vWorldPos, viewDir);
-                lighting += calcPointLight(uLightPosRad[2], uLightColor[2], n, vWorldPos, viewDir);
-                lighting += calcPointLight(uLightPosRad[3], uLightColor[3], n, vWorldPos, viewDir);
-                lighting += calcPointLight(uLightPosRad[4], uLightColor[4], n, vWorldPos, viewDir);
-                lighting += calcPointLight(uLightPosRad[5], uLightColor[5], n, vWorldPos, viewDir);
-                lighting += calcPointLight(uLightPosRad[6], uLightColor[6], n, vWorldPos, viewDir);
-                lighting += calcPointLight(uLightPosRad[7], uLightColor[7], n, vWorldPos, viewDir);
-                lighting += calcPointLight(uLightPosRad[8], uLightColor[8], n, vWorldPos, viewDir);
-                lighting += calcPointLight(uLightPosRad[9], uLightColor[9], n, vWorldPos, viewDir);
-                lighting += calcPointLight(uLightPosRad[10], uLightColor[10], n, vWorldPos, viewDir);
-                lighting += calcPointLight(uLightPosRad[11], uLightColor[11], n, vWorldPos, viewDir);
-                lighting += calcPointLight(uLightPosRad[12], uLightColor[12], n, vWorldPos, viewDir);
-                lighting += calcPointLight(uLightPosRad[13], uLightColor[13], n, vWorldPos, viewDir);
-                lighting += calcPointLight(uLightPosRad[14], uLightColor[14], n, vWorldPos, viewDir);
-                lighting += calcPointLight(uLightPosRad[15], uLightColor[15], n, vWorldPos, viewDir);
-                lighting += calcPointLight(uLightPosRad[16], uLightColor[16], n, vWorldPos, viewDir);
-                lighting += calcPointLight(uLightPosRad[17], uLightColor[17], n, vWorldPos, viewDir);
+                // Permanent room-contained manor lighting across all 26 physical lamps & lanterns
+                for (int i = 0; i < 26; i++) {
+                    lighting += calcPointLight(
+                        uLightPosRad[i],
+                        uLightColor[i],
+                        uLightBoundsMin[i].xyz,
+                        uLightBoundsMax[i].xyz,
+                        n,
+                        vWorldPos,
+                        viewDir
+                    );
+                }
 
                 // Focused warm-tungsten player flashlight beam in Dark Mode
                 if (uDarkMode > 0.5 && uFlashOn > 0.5 && camDist < 17.5) {

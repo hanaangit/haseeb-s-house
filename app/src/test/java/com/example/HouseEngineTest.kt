@@ -15,6 +15,7 @@ import com.example.game.model.NoiseEvent
 import com.example.game.model.TargetFps
 import com.example.game.model.Vec3
 import com.example.game.model.WaypointNode
+import com.example.game.model.physicsSpec
 import com.example.game.render.MeshShapes
 import com.example.game.render.ObjMeshLoader
 import com.example.game.render.TextureAtlasBuilder
@@ -1020,7 +1021,11 @@ class HouseEngineTest {
             engine.world.well.crankProgress >= 0.99f
         )
 
-        // 2. Decor props have 1-in-10 shatter chance on ground impact; non-decor WRENCH never shatters
+        // 2. Decor props must never shatter on impact (breakChanceOnThrow == 0f across all items)
+        for (type in ItemType.entries) {
+            assertEquals("${type.name} must never shatter on throw", 0f, type.breakChanceOnThrow, 0.0001f)
+        }
+
         val propRngField = engine.javaClass.getDeclaredField("propRng")
         propRngField.isAccessible = true
         propRngField.set(engine, kotlin.random.Random(42L))
@@ -1048,15 +1053,15 @@ class HouseEngineTest {
                 engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
             }
             val countAfter = engine.world.items.size
-            assertTrue("Thrown item should have settled or shattered cleanly", engine.thrownItems.isEmpty())
+            assertTrue("Thrown item should have settled cleanly", engine.thrownItems.isEmpty())
             if (countAfter == countBefore) {
                 shatteredCount++
             } else if (countAfter == countBefore + 1) {
                 intactCount++
             }
         }
-        assertTrue("Some thrown lamps must land intact (intactCount=$intactCount)", intactCount > 0)
-        assertTrue("1-in-10 thrown lamps should shatter over 45 throws (shatteredCount=$shatteredCount)", shatteredCount > 0)
+        assertEquals("All 45 thrown lamps must land intact (intactCount=$intactCount)", 45, intactCount)
+        assertEquals("Zero thrown lamps should shatter (shatteredCount=$shatteredCount)", 0, shatteredCount)
 
         // Ensure standard tools like WRENCH never shatter
         val beforeWrench = engine.world.items.size
@@ -1676,8 +1681,7 @@ class HouseEngineTest {
         val objPaths = listOf(
             "models/ceramic_vase.obj" to 0.34f,
             "models/crowbar.obj" to 0.45f,
-            "models/adjustable_wrench.obj" to 0.375f,
-            "models/cross_pein_hammer.obj" to 0.34f
+            "models/adjustable_wrench.obj" to 0.375f
         )
         for ((path, h) in objPaths) {
             val verts = ObjMeshLoader.loadAsset(context, path, targetHeight = h)
@@ -1685,6 +1689,13 @@ class HouseEngineTest {
             assertTrue("OBJ asset $path must have >100 triangles", verts!!.size >= 11 * 300)
             assertEquals("OBJ stride must be 11 floats", 0, verts.size % 11)
         }
+
+        val hammerGlb = com.example.game.render.GlbMeshLoader.loadAsset(context, "models/claw-hammer.glb", targetMaxDim = 0.34f)
+        assertNotNull("GLB asset models/claw-hammer.glb must load", hammerGlb)
+        assertTrue("claw-hammer.glb must contain triangle vertices", hammerGlb!!.vertices.size >= 11 * 300)
+        assertEquals("GLB stride must be 11 floats", 0, hammerGlb.vertices.size % 11)
+        assertNotNull("claw-hammer.glb embedded baseColor texture bytes must be extracted", hammerGlb.baseColorImageBytes)
+        assertTrue("claw-hammer.glb baseColor JPEG must be non-empty", hammerGlb.baseColorImageBytes!!.size > 1000)
 
         val sculptedMeshes = listOf(
             MeshShapes.buildSculptedWoodDoorLeaf(),
@@ -1895,6 +1906,87 @@ class HouseEngineTest {
         assertTrue("Basement ceiling must have glowing cellar fixtures ($basementGlow)", basementGlow > 40)
         assertTrue("Ground floor must have glowing room fixtures ($groundGlow)", groundGlow > 120)
         assertTrue("Second floor must have glowing room fixtures ($secondFloorGlow)", secondFloorGlow > 120)
+        audio.release()
+    }
+
+    @Test
+    fun everyItemTypeRestsFlushOnFloorsAndRugsAndNewFixturesExist() {
+        for (type in ItemType.entries) {
+            val spec = type.physicsSpec()
+            val restPitch = if (spec.staysFlat) 0f else spec.tippedPitchDeg
+            val restRoll = if (spec.staysFlat) 0f else spec.tippedRollDeg
+            val clearance = spec.computeOrientedMinY(restPitch, restRoll) + spec.restContactRadius
+            assertTrue(
+                "${type.name} resting clearance must sit flush above support (-0.002..0.008m), got $clearance",
+                clearance in -0.002f..0.008f
+            )
+            assertTrue(
+                "${type.name} settleRadius (${spec.settleRadius}) must be >= projRadius (${spec.projRadius})",
+                spec.settleRadius >= spec.projRadius
+            )
+        }
+
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val audio = GameAudioEngine(context)
+        val haseeb = HaseebAiController(audio)
+        val engine = HouseEngine(audio, haseeb)
+        engine.newGame(difficulty = DifficultyLevel.PRACTICE, darkMode = false, seed = 42L)
+        repeat(100) {
+            engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
+        }
+
+        val heldField = engine.javaClass.getDeclaredField("heldItem")
+        heldField.isAccessible = true
+        val heldChargesField = engine.javaClass.getDeclaredField("heldItemCharges")
+        heldChargesField.isAccessible = true
+        val posField = engine.javaClass.getDeclaredField("playerPos")
+        posField.isAccessible = true
+        val yawField = engine.javaClass.getDeclaredField("yawDeg")
+        yawField.isAccessible = true
+        val pitchField = engine.javaClass.getDeclaredField("pitchDeg")
+        pitchField.isAccessible = true
+
+        // Throw HARDCOVER_BOOK onto Foyer Persian Rug (X -1.1..1.1, Z 4.0..9.2)
+        posField.set(engine, Vec3(0.0f, 0.0f, 4.5f))
+        yawField.setFloat(engine, 180f)
+        pitchField.setFloat(engine, -32f)
+        heldField.set(engine, ItemType.HARDCOVER_BOOK)
+        heldChargesField.setInt(engine, 1)
+        assertTrue(engine.throwHeldItem())
+        repeat(80) {
+            engine.step(0.025f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
+        }
+        assertTrue(engine.thrownItems.isEmpty())
+        val landedBook = engine.world.items.last()
+        assertEquals(ItemType.HARDCOVER_BOOK, landedBook.type)
+        assertEquals(0f, landedBook.restPitchDeg, 0.01f)
+        assertEquals(0f, landedBook.restRollDeg, 0.01f)
+        assertTrue(
+            "Book landed on foyer rug must rest on top of rug (>= 0.020m), got y=${landedBook.position.y}",
+            landedBook.position.y in 0.020f..0.035f
+        )
+
+        // Verify newly added physical lamp/sconce/lantern fixtures exist in glow geometry
+        val glowVerts = engine.world.staticBatches[TextureAtlasBuilder.TILE_LAMP_GLOW]!!
+        fun hasGlowNear(tx: Float, ty: Float, tz: Float): Boolean {
+            var idx = 0
+            while (idx + 10 < glowVerts.size) {
+                val dx = glowVerts[idx] - tx
+                val dy = glowVerts[idx + 1] - ty
+                val dz = glowVerts[idx + 2] - tz
+                if (dx * dx + dy * dy + dz * dz < 0.20f * 0.20f) return true
+                idx += 11
+            }
+            return false
+        }
+        assertTrue("Foyer stairwell sconce glow must exist", hasGlowNear(-1.30f, 2.43f, 0.70f))
+        assertTrue("Bathroom ceiling pendant glow must exist", hasGlowNear(-7.20f, 2.34f, -4.40f))
+        assertTrue("Study East sconce glow must exist", hasGlowNear(11.24f, 2.23f, -2.35f))
+        assertTrue("Upper North Hallway pendant glow must exist", hasGlowNear(0.0f, 5.58f, -4.50f))
+        assertTrue("Cellar Breaker sconce glow must exist", hasGlowNear(-2.50f, -0.79f, 1.74f))
+        assertTrue("Upper Balcony lantern glow must exist", hasGlowNear(0.0f, 5.65f, 9.95f))
+        assertTrue("Tool Shed pendant glow must exist", hasGlowNear(-8.30f, 2.04f, -15.40f))
+
         audio.release()
     }
 }

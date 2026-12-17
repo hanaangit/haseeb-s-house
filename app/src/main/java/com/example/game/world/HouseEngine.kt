@@ -521,9 +521,9 @@ class HouseEngine(
                         target.item.type.maxCharges
                     }
                     if (prev != null) {
-                        val dropPos = if (target.item.containerId == null && (kotlin.math.abs(target.item.restPitchDeg) > 1f || kotlin.math.abs(target.item.restRollDeg) > 1f)) {
-                            val supportY = solveProjectileSupportY(target.item.position.x, target.item.position.z, target.item.position.y + 0.1f)
-                            Vec3(target.item.position.x, supportY, target.item.position.z)
+                        val dropPos = if (target.item.containerId == null) {
+                            val supportY = solveProjectileSupportY(target.item.position.x, target.item.position.z, target.item.position.y + 0.15f)
+                            Vec3(target.item.position.x, supportY + 0.002f, target.item.position.z)
                         } else {
                             target.item.position
                         }
@@ -1273,6 +1273,11 @@ class HouseEngine(
                 bestY = floor.surfaceY
             }
         }
+        for (rug in world.rugTops) {
+            if (rug.containsXZ(x, z) && rug.surfaceY <= curY + 0.25f && rug.surfaceY > bestY) {
+                bestY = rug.surfaceY
+            }
+        }
         for (box in world.wallAndPropColliders) {
             val h = box.maxY - box.minY
             if (h in 0.16f..1.38f &&
@@ -1297,7 +1302,14 @@ class HouseEngine(
             resolvedY <= 0.02f &&
             curY >= -0.5f
         ) {
-            val terrainY = BackyardTerrain.heightAt(x, z)
+            val centerTerrainY = BackyardTerrain.heightAt(x, z)
+            var terrainY = centerTerrainY
+            for ((ox, oz) in listOf(-0.12f to 0f, 0.12f to 0f, 0f to -0.12f, 0f to 0.12f)) {
+                val sampleH = BackyardTerrain.heightAt(x + ox, z + oz)
+                if (sampleH > terrainY && sampleH - centerTerrainY < 0.08f) {
+                    terrainY = sampleH
+                }
+            }
             if (terrainY <= curY + 0.25f) return terrainY
         }
         return resolvedY
@@ -1490,6 +1502,10 @@ class HouseEngine(
 
                 val supportY = solveProjectileSupportY(nextX, nextZ, item.pos.y)
                 val floorCenterY = supportY + spec.restContactRadius
+                val airborneMinY = supportY + maxOf(
+                    spec.restContactRadius,
+                    -spec.computeOrientedMinY(item.pitchDeg, item.rollDeg) + 0.003f
+                )
                 val timedOut = item.ageSec > 2.25f
 
                 if (!item.isGroundedRolling) {
@@ -1501,23 +1517,8 @@ class HouseEngine(
                         item.yawDeg = (Math.toDegrees(atan2(vx.toDouble(), vz.toDouble())).toFloat() + 360f) % 360f
                     }
 
-                    if ((nextY <= floorCenterY && vy <= 0f) || timedOut) {
-                        // Evaluate 1-in-10 decor break chance once on primary ground impact
-                        if (!item.hasCheckedBreak) {
-                            item.hasCheckedBreak = true
-                            val breaks = item.type.isDecorProp &&
-                                item.type.breakChanceOnThrow > 0f &&
-                                propRng.nextFloat() < item.type.breakChanceOnThrow
-                            if (breaks) {
-                                val shatterPos = Vec3(nextX, floorCenterY, nextZ)
-                                audioEngine.playCeramicShatter(sourcePos = shatterPos)
-                                emitNoise(shatterPos, radius = 16.5f, intensity = 1.0f, label = "Shattered ${item.type.displayName}")
-                                settled = true
-                                break
-                            }
-                        }
-
-                        val hitFloorPos = Vec3(nextX, floorCenterY, nextZ)
+                    if ((nextY <= airborneMinY && vy <= 0f) || timedOut) {
+                        val hitFloorPos = Vec3(nextX, airborneMinY, nextZ)
                         if (!item.bounced) {
                             item.bounced = true
                             audioEngine.playDropItem(item.type, lightImpact = false, sourcePos = hitFloorPos)
@@ -1532,7 +1533,7 @@ class HouseEngine(
                         val bounceVy = (-vy * spec.bounciness).coerceAtMost(2.5f)
                         if (!timedOut && bounceVy > 0.80f && item.bounceCount < 3) {
                             item.bounceCount++
-                            nextY = floorCenterY + 0.005f
+                            nextY = airborneMinY + 0.005f
                             vy = bounceVy
                             val horizKeep = 0.58f + spec.rolliness * 0.24f
                             vx *= horizKeep
@@ -1550,6 +1551,9 @@ class HouseEngine(
                             vz *= horizRetention
                             item.pitchDeg = if (spec.staysFlat) 0f else spec.tippedPitchDeg * item.sideSign
                             item.rollDeg = if (spec.staysFlat) 0f else spec.tippedRollDeg * item.sideSign
+                            if (spec.staysFlat || spec.rolliness <= 0.35f) {
+                                item.barrelSpinDeg = 0f
+                            }
                         }
                     }
                 } else {
@@ -1574,6 +1578,8 @@ class HouseEngine(
                             if (!spec.staysFlat && spec.rolliness > 0.35f) {
                                 val rEff = spec.restContactRadius.coerceAtLeast(0.03f)
                                 item.barrelSpinDeg = (item.barrelSpinDeg + (stepDist / rEff) * radToDeg * spec.rolliness) % 360f
+                            } else {
+                                item.barrelSpinDeg = 0f
                             }
                         }
                         // Shape-dependent surface friction: vases/kettles/cans roll smoothly, tools skid briefly
@@ -1592,7 +1598,7 @@ class HouseEngine(
                         pzIn = nextZ,
                         vxIn = 0f,
                         vzIn = 0f,
-                        radius = spec.projRadius,
+                        radius = maxOf(spec.projRadius, spec.settleRadius),
                         restContactRadius = spec.restContactRadius,
                         bounceWall = 0.25f
                     )
@@ -1600,19 +1606,6 @@ class HouseEngine(
                     val finalZ = finalCol[1]
                     val finalSupportY = solveProjectileSupportY(finalX, finalZ, nextY)
                     val landPos = Vec3(finalX, finalSupportY + spec.restContactRadius, finalZ)
-
-                    if (!item.hasCheckedBreak) {
-                        item.hasCheckedBreak = true
-                        val breaks = item.type.isDecorProp &&
-                            item.type.breakChanceOnThrow > 0f &&
-                            propRng.nextFloat() < item.type.breakChanceOnThrow
-                        if (breaks) {
-                            audioEngine.playCeramicShatter()
-                            emitNoise(landPos, radius = 16.5f, intensity = 1.0f, label = "Shattered ${item.type.displayName}")
-                            settled = true
-                            break
-                        }
-                    }
 
                     val restPitch = if (spec.staysFlat) 0f else spec.tippedPitchDeg * item.sideSign
                     val restRoll = if (spec.staysFlat) 0f else spec.tippedRollDeg * item.sideSign

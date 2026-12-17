@@ -1,8 +1,10 @@
 package com.example.game.render
 
 import android.content.Context
+import android.graphics.BitmapFactory
 import android.opengl.GLES20
 import android.opengl.GLSurfaceView
+import android.opengl.GLUtils
 import android.opengl.Matrix
 import com.example.game.hooks.HaseebAiState
 import com.example.game.hooks.HaseebSnapshot
@@ -62,7 +64,13 @@ class HouseRenderer(
         val spec: Float,
         val isOutdoor: Boolean,
         val flickerSpeed: Float,
-        val flickerAmp: Float
+        val flickerAmp: Float,
+        val minX: Float,
+        val minY: Float,
+        val minZ: Float,
+        val maxX: Float,
+        val maxY: Float,
+        val maxZ: Float
     )
 
     private class DoorSnap {
@@ -145,6 +153,8 @@ class HouseRenderer(
 
     private var houseAtlasTextureId = 0
     private var haseebTextureId = 0
+    private var hammerTextureId = 0
+    private var hammerUsesFlatGlb = false
     private var materialTextures: Map<Int, Int> = emptyMap()
     private var mudTexId = 0
     private var gravelTexId = 0
@@ -204,15 +214,18 @@ class HouseRenderer(
     private val projMatrix = FloatArray(16)
     private val viewMatrix = FloatArray(16)
     private val vpMatrix = FloatArray(16)
+    private val invViewMatrix = FloatArray(16)
     private val modelMatrix = FloatArray(16)
     private val subMatrix = FloatArray(16)
     private val jointMatrix = FloatArray(16)
     private val mvpMatrix = FloatArray(16)
     private val frustumPlanes = FloatArray(24)
 
-    // Pre-allocated permanent 18-light uniform buffers
+    // Pre-allocated permanent 26-light uniform buffers + room bounds
     private val lightPosRadBuf = FloatArray(HouseShader.MAX_ACTIVE_LIGHTS * 4)
     private val lightColorBuf = FloatArray(HouseShader.MAX_ACTIVE_LIGHTS * 4)
+    private val lightBoundsMinBuf = FloatArray(HouseShader.MAX_ACTIVE_LIGHTS * 4)
+    private val lightBoundsMaxBuf = FloatArray(HouseShader.MAX_ACTIVE_LIGHTS * 4)
 
     // Pre-indexed world container maps & zero-alloc snapshot pools
     private val drawerById = HashMap<String, com.example.game.model.DrawerEntity>(32)
@@ -246,33 +259,41 @@ class HouseRenderer(
     private val allocatedTextureIds = ArrayList<Int>(40)
 
     private val manorLights = arrayOf(
-        // Ground Floor — each coordinate matches a visible chandelier, pendant, sconce, or hearth
-        ManorLightDef(0.0f, 2.34f, 5.70f, 9.2f, 1.08f, 0.86f, 0.56f, 0.44f, false, 3.1f, 0.03f),     // Foyer chandelier
-        ManorLightDef(0.0f, 2.34f, -4.80f, 8.6f, 0.98f, 0.78f, 0.50f, 0.34f, false, 4.1f, 0.04f),    // North hallway pendant
-        ManorLightDef(-7.20f, 2.34f, 5.10f, 9.6f, 1.08f, 0.84f, 0.54f, 0.42f, false, 2.2f, 0.03f),   // Living room pendant
-        ManorLightDef(-9.95f, 0.46f, 5.10f, 6.2f, 1.12f, 0.58f, 0.24f, 0.22f, false, 7.2f, 0.09f),   // Fireplace hearth embers
-        ManorLightDef(6.60f, 2.34f, 5.20f, 9.4f, 1.08f, 0.88f, 0.58f, 0.42f, false, 3.4f, 0.03f),    // Kitchen chandelier
-        ManorLightDef(-10.95f, 2.06f, -0.55f, 10.2f, 0.98f, 0.94f, 0.84f, 0.38f, false, 1.9f, 0.02f), // Bathroom vanity sconces
-        ManorLightDef(7.30f, 2.34f, -4.50f, 9.2f, 1.04f, 0.82f, 0.52f, 0.38f, false, 2.8f, 0.03f),   // Study pendant
+        // Ground Floor — each light originates from a real fixture and stays bounded to its room
+        ManorLightDef(0.0f, 2.34f, 5.70f, 7.8f, 1.06f, 0.84f, 0.54f, 0.20f, false, 3.1f, 0.025f, -3.20f, -0.11f, -9.00f, 3.20f, 2.89f, 9.50f),          // 1. Foyer chandelier
+        ManorLightDef(0.0f, 2.34f, -4.80f, 7.6f, 1.00f, 0.80f, 0.50f, 0.18f, false, 4.1f, 0.03f, -3.20f, -0.11f, -9.00f, 3.20f, 2.89f, 9.50f),          // 2. North hallway pendant
+        ManorLightDef(-1.30f, 2.43f, 0.70f, 6.4f, 1.02f, 0.80f, 0.48f, 0.16f, false, 2.5f, 0.025f, -3.20f, -0.11f, -2.00f, -1.05f, 3.85f, 3.60f),       // 3. Foyer stairwell wall sconce
+        ManorLightDef(-7.20f, 2.34f, 5.10f, 7.4f, 1.06f, 0.84f, 0.52f, 0.20f, false, 2.2f, 0.025f, -11.50f, -0.11f, 1.20f, -3.20f, 2.89f, 9.50f),       // 4. Living room pendant
+        ManorLightDef(-9.95f, 0.46f, 5.10f, 5.2f, 1.14f, 0.58f, 0.22f, 0.14f, false, 7.2f, 0.08f, -11.50f, -0.11f, 1.20f, -3.20f, 2.89f, 9.50f),        // 5. Fireplace hearth embers
+        ManorLightDef(6.60f, 2.34f, 5.20f, 7.4f, 1.06f, 0.86f, 0.56f, 0.20f, false, 3.4f, 0.025f, 3.20f, -0.11f, 1.20f, 11.50f, 2.89f, 9.50f),          // 6. Kitchen chandelier
+        ManorLightDef(10.82f, 2.00f, 5.37f, 4.6f, 1.08f, 0.90f, 0.62f, 0.16f, false, 2.1f, 0.02f, 3.20f, -0.11f, 1.20f, 11.50f, 2.89f, 9.50f),          // 7. Kitchen range hood light
+        ManorLightDef(-7.20f, 2.34f, -4.40f, 7.2f, 1.00f, 0.92f, 0.78f, 0.18f, false, 2.6f, 0.02f, -11.50f, -0.11f, -9.00f, -3.20f, 2.89f, 1.20f),      // 8. Bathroom ceiling pendant
+        ManorLightDef(-11.15f, 2.06f, -0.55f, 5.8f, 0.98f, 0.92f, 0.78f, 0.16f, false, 1.9f, 0.02f, -11.50f, -0.11f, -9.00f, -3.20f, 2.89f, 1.20f),     // 9. Bathroom vanity sconces
+        ManorLightDef(7.30f, 2.34f, -4.50f, 7.4f, 1.04f, 0.82f, 0.52f, 0.18f, false, 2.8f, 0.025f, 3.20f, -0.11f, -9.00f, 11.50f, 2.89f, 1.20f),         // 10. Study ceiling pendant
+        ManorLightDef(11.24f, 2.23f, -2.35f, 5.6f, 1.04f, 0.82f, 0.50f, 0.15f, false, 3.0f, 0.025f, 3.20f, -0.11f, -9.00f, 11.50f, 2.89f, 1.20f),        // 11. Study East sconce
         // Second Floor
-        ManorLightDef(0.0f, 5.58f, 6.00f, 9.4f, 1.04f, 0.84f, 0.54f, 0.38f, false, 3.6f, 0.03f),     // Upper hall chandelier
-        ManorLightDef(-8.00f, 5.58f, 4.80f, 9.4f, 1.04f, 0.82f, 0.52f, 0.36f, false, 2.7f, 0.03f),   // Master bedroom pendant
-        ManorLightDef(8.00f, 5.58f, 4.80f, 9.4f, 1.02f, 0.82f, 0.52f, 0.36f, false, 2.4f, 0.03f),    // Guest bedroom pendant
-        ManorLightDef(-8.00f, 5.58f, -5.00f, 9.0f, 0.98f, 0.78f, 0.50f, 0.34f, false, 4.5f, 0.04f),  // Nursery pendant
-        ManorLightDef(8.00f, 5.58f, -5.00f, 9.2f, 1.04f, 0.84f, 0.54f, 0.36f, false, 3.9f, 0.04f),   // Attic workshop pendant
+        ManorLightDef(0.0f, 5.58f, 6.00f, 8.2f, 1.04f, 0.84f, 0.54f, 0.18f, false, 3.6f, 0.025f, -4.60f, 2.89f, -9.00f, 4.60f, 6.14f, 9.50f),           // 12. Upper hall chandelier
+        ManorLightDef(0.0f, 5.58f, -4.50f, 8.2f, 1.02f, 0.82f, 0.52f, 0.18f, false, 3.2f, 0.025f, -4.60f, 2.89f, -9.00f, 4.60f, 6.14f, 9.50f),          // 13. Upper north hallway pendant
+        ManorLightDef(-8.00f, 5.58f, 4.80f, 7.4f, 1.04f, 0.82f, 0.52f, 0.18f, false, 2.7f, 0.025f, -11.50f, 2.89f, -1.00f, -4.60f, 6.14f, 9.50f),       // 14. Master bedroom pendant
+        ManorLightDef(8.00f, 5.58f, 4.80f, 7.4f, 1.02f, 0.82f, 0.52f, 0.18f, false, 2.4f, 0.025f, 4.60f, 2.89f, -1.00f, 11.50f, 6.14f, 9.50f),          // 15. Guest bedroom pendant
+        ManorLightDef(-8.00f, 5.58f, -5.00f, 7.4f, 1.00f, 0.80f, 0.50f, 0.18f, false, 4.5f, 0.03f, -11.50f, 2.89f, -9.00f, -4.60f, 6.14f, -1.00f),      // 16. Nursery pendant
+        ManorLightDef(8.00f, 5.58f, -5.00f, 7.4f, 1.04f, 0.84f, 0.54f, 0.18f, false, 3.9f, 0.03f, 4.60f, 2.89f, -9.00f, 11.50f, 6.14f, -1.00f),         // 17. Attic workshop pendant
         // Basement Cellar
-        ManorLightDef(-1.50f, -0.78f, -2.50f, 8.8f, 0.90f, 0.78f, 0.58f, 0.32f, false, 5.8f, 0.06f), // Cellar west pendant
-        ManorLightDef(3.80f, -0.78f, -4.80f, 8.6f, 0.92f, 0.74f, 0.52f, 0.32f, false, 4.9f, 0.06f),  // Cellar east pendant
-        // Outdoor Porches & Backyard Fixtures
-        ManorLightDef(0.0f, 2.38f, 9.95f, 9.5f, 1.24f, 0.84f, 0.42f, 0.50f, true, 4.4f, 0.05f),      // Front porch lantern
-        ManorLightDef(0.0f, 2.38f, -9.35f, 9.5f, 1.22f, 0.82f, 0.40f, 0.48f, true, 4.8f, 0.05f),     // Back porch lantern
+        ManorLightDef(-1.50f, -0.68f, -2.50f, 7.6f, 0.96f, 0.80f, 0.56f, 0.18f, false, 5.8f, 0.045f, -6.00f, -3.11f, -9.00f, 6.00f, -0.11f, 2.00f),     // 18. Cellar west pendant
+        ManorLightDef(3.80f, -0.68f, -4.80f, 7.6f, 0.96f, 0.78f, 0.54f, 0.18f, false, 4.9f, 0.045f, -6.00f, -3.11f, -9.00f, 6.00f, -0.11f, 2.00f),      // 19. Cellar east pendant
+        ManorLightDef(-2.50f, -0.79f, 1.74f, 5.4f, 1.02f, 0.82f, 0.52f, 0.16f, false, 3.5f, 0.03f, -6.00f, -3.11f, -9.00f, 6.00f, -0.11f, 2.00f),       // 20. Cellar breaker sconce
+        // Outdoor Porches, Balcony & Backyard Fixtures
+        ManorLightDef(0.0f, 2.38f, 9.95f, 8.8f, 1.22f, 0.84f, 0.42f, 0.34f, true, 4.4f, 0.04f, -9.00f, -0.50f, 9.50f, 9.00f, 3.10f, 18.00f),            // 21. Front porch lantern
+        ManorLightDef(0.0f, 5.65f, 9.95f, 7.8f, 1.18f, 0.84f, 0.44f, 0.30f, true, 3.8f, 0.035f, -6.00f, 2.89f, 9.50f, 6.00f, 6.50f, 16.00f),            // 22. Upper balcony hanging lantern
+        ManorLightDef(0.0f, 2.38f, -9.35f, 8.8f, 1.20f, 0.82f, 0.40f, 0.34f, true, 4.8f, 0.04f, -11.80f, -0.50f, -19.00f, 11.80f, 4.00f, -9.00f),       // 23. Back porch lantern
         ManorLightDef(
             -2.05f,
             com.example.game.world.BackyardTerrain.heightAt(-2.05f, -11.8f) + 2.28f,
             -11.80f,
-            10.2f, 1.18f, 0.80f, 0.42f, 0.44f, true, 5.2f, 0.06f
-        ),                                                                                            // Backyard lamppost
-        ManorLightDef(0.0f, 2.18f, -18.28f, 8.8f, 1.16f, 0.78f, 0.40f, 0.42f, true, 3.3f, 0.04f)     // Gate arch lantern
+            9.8f, 1.16f, 0.80f, 0.42f, 0.32f, true, 5.2f, 0.05f, -11.80f, -0.50f, -20.00f, 11.80f, 6.00f, -9.00f
+        ),                                                                                                                                              // 24. Backyard lamppost
+        ManorLightDef(0.0f, 2.18f, -18.28f, 8.2f, 1.14f, 0.78f, 0.40f, 0.30f, true, 3.3f, 0.035f, -11.80f, -0.50f, -25.00f, 11.80f, 5.50f, -9.00f),     // 25. Gate arch lantern
+        ManorLightDef(-8.30f, 2.04f, -15.40f, 5.2f, 1.06f, 0.84f, 0.52f, 0.18f, false, 4.0f, 0.035f, -10.40f, -0.10f, -17.40f, -6.20f, 2.80f, -13.40f)  // 26. Tool shed ceiling pendant
     )
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
@@ -345,6 +366,8 @@ class HouseRenderer(
         centeredBoxVboId = 0
         houseAtlasTextureId = 0
         haseebTextureId = 0
+        hammerTextureId = 0
+        hammerUsesFlatGlb = false
         mudTexId = 0
         gravelTexId = 0
         materialTextures = emptyMap()
@@ -395,6 +418,14 @@ class HouseRenderer(
                 lightColorBuf[base + 1] = 0f
                 lightColorBuf[base + 2] = 0f
                 lightColorBuf[base + 3] = 0f
+                lightBoundsMinBuf[base] = 0f
+                lightBoundsMinBuf[base + 1] = 0f
+                lightBoundsMinBuf[base + 2] = 0f
+                lightBoundsMinBuf[base + 3] = 0f
+                lightBoundsMaxBuf[base] = 0f
+                lightBoundsMaxBuf[base + 1] = 0f
+                lightBoundsMaxBuf[base + 2] = 0f
+                lightBoundsMaxBuf[base + 3] = 0f
             } else {
                 val l = manorLights[k]
                 val flicker = 1.0f + sin(animTimeSec * l.flickerSpeed + k * 1.7f) * l.flickerAmp
@@ -413,10 +444,20 @@ class HouseRenderer(
                 lightColorBuf[base + 1] = l.g * gain
                 lightColorBuf[base + 2] = l.b * gain
                 lightColorBuf[base + 3] = l.spec * modeScale
+                lightBoundsMinBuf[base] = l.minX
+                lightBoundsMinBuf[base + 1] = l.minY
+                lightBoundsMinBuf[base + 2] = l.minZ
+                lightBoundsMinBuf[base + 3] = 0f
+                lightBoundsMaxBuf[base] = l.maxX
+                lightBoundsMaxBuf[base + 1] = l.maxY
+                lightBoundsMaxBuf[base + 2] = l.maxZ
+                lightBoundsMaxBuf[base + 3] = 0f
             }
         }
         GLES20.glUniform4fv(shader.uLightPosRadLoc, HouseShader.MAX_ACTIVE_LIGHTS, lightPosRadBuf, 0)
         GLES20.glUniform4fv(shader.uLightColorLoc, HouseShader.MAX_ACTIVE_LIGHTS, lightColorBuf, 0)
+        GLES20.glUniform4fv(shader.uLightBoundsMinLoc, HouseShader.MAX_ACTIVE_LIGHTS, lightBoundsMinBuf, 0)
+        GLES20.glUniform4fv(shader.uLightBoundsMaxLoc, HouseShader.MAX_ACTIVE_LIGHTS, lightBoundsMaxBuf, 0)
     }
 
     private fun extractFrustumPlanes() {
@@ -1125,11 +1166,12 @@ class HouseRenderer(
             drawVbo(pVbo, pCount, modelMatrix)
         }
 
-        // Static Workbench Cross-Pein Hammers (Frustum culled)
+        // Static Workbench Claw Hammers (GLB with embedded baseColor texture, frustum culled)
         if (staticPropAnchorsRef.isNotEmpty()) {
-            if (whiteTex != boundTexId) {
-                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, whiteTex)
-                boundTexId = whiteTex
+            val hammerTex = if (hammerTextureId != 0) hammerTextureId else whiteTex
+            if (hammerTex != boundTexId) {
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, hammerTex)
+                boundTexId = hammerTex
             }
             setTint(1f, 1f, 1f)
             for (i in 0 until staticPropAnchorsRef.size) {
@@ -1140,6 +1182,7 @@ class HouseRenderer(
                 if (anchor.yawDeg != 0f) Matrix.rotateM(modelMatrix, 0, anchor.yawDeg, 0f, 1f, 0f)
                 if (anchor.pitchDeg != 0f) Matrix.rotateM(modelMatrix, 0, anchor.pitchDeg, 1f, 0f, 0f)
                 if (anchor.rollDeg != 0f) Matrix.rotateM(modelMatrix, 0, anchor.rollDeg, 0f, 0f, 1f)
+                if (!hammerUsesFlatGlb) Matrix.rotateM(modelMatrix, 0, 90f, 1f, 0f, 0f)
                 if (anchor.scale != 1f) Matrix.scaleM(modelMatrix, 0, anchor.scale, anchor.scale, anchor.scale)
                 drawVbo(hammerPropVbo.first, hammerPropVbo.second, modelMatrix)
             }
@@ -1169,19 +1212,22 @@ class HouseRenderer(
         }
 
         // Active Thrown Projectile Items
+        setTint(1f, 1f, 1f)
         for (i in 0 until activeThrownCount) {
             val thrown = thrownSnapPool[i]
             val (vbo, vCount) = itemVbos[thrown.type] ?: continue
+            val isTipped = abs(thrown.pitch) > 1f || abs(thrown.roll) > 1f
             Matrix.setIdentityM(modelMatrix, 0)
             Matrix.translateM(modelMatrix, 0, thrown.x, thrown.y, thrown.z)
             Matrix.rotateM(modelMatrix, 0, thrown.yaw, 0f, 1f, 0f)
             Matrix.rotateM(modelMatrix, 0, thrown.pitch, 1f, 0f, 0f)
             Matrix.rotateM(modelMatrix, 0, thrown.roll, 0f, 0f, 1f)
-            if (thrown.barrelSpin != 0f) {
+            if (isTipped && thrown.barrelSpin != 0f) {
                 Matrix.rotateM(modelMatrix, 0, thrown.barrelSpin, 0f, 1f, 0f)
             }
-            Matrix.translateM(modelMatrix, 0, 0f, -thrown.centerLocalY, 0f)
-            setTint(1.08f, 1.08f, 1.08f)
+            if (isTipped) {
+                Matrix.translateM(modelMatrix, 0, 0f, -thrown.centerLocalY, 0f)
+            }
             drawVbo(vbo, vCount, modelMatrix)
         }
 
@@ -1190,40 +1236,36 @@ class HouseRenderer(
             drawHaseebCharacter(haseebSnap)
         }
 
-        // 7. Render Held Item Viewmodel
+        // 7. Render Held Item Viewmodel with real world room, dark-mode, and flashlight lighting
         if (heldItem != null && !hideViewmodel) {
             itemVbos[heldItem]?.let { (vbo, vCount) ->
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, whiteTex)
                 GLES20.glClear(GLES20.GL_DEPTH_BUFFER_BIT)
-                Matrix.setIdentityM(viewMatrix, 0)
-                Matrix.multiplyMM(vpMatrix, 0, projMatrix, 0, viewMatrix, 0)
 
-                GLES20.glUniform3f(shader.uCameraPosLoc, 0f, 0f, 0f)
-                GLES20.glUniform3f(shader.uFlashDirLoc, 0f, 0f, -1f)
-                GLES20.glUniform1f(shader.uFlashOnLoc, 1f)
-
-                Matrix.setIdentityM(modelMatrix, 0)
+                Matrix.invertM(invViewMatrix, 0, viewMatrix, 0)
+                Matrix.setIdentityM(subMatrix, 0)
                 val swayX = cos(walkBobPhaseCopy * 0.5f) * 0.014f
                 val swayY = sin(walkBobPhaseCopy) * 0.012f
-                Matrix.translateM(modelMatrix, 0, 0.24f + swayX, -0.22f + swayY, -0.50f)
+                Matrix.translateM(subMatrix, 0, 0.24f + swayX, -0.22f + swayY, -0.50f)
                 when (heldItem) {
                     ItemType.SHOCK_TASER -> {
-                        Matrix.rotateM(modelMatrix, 0, 162f, 0f, 1f, 0f)
-                        Matrix.rotateM(modelMatrix, 0, -8f, 1f, 0f, 0f)
+                        Matrix.rotateM(subMatrix, 0, 162f, 0f, 1f, 0f)
+                        Matrix.rotateM(subMatrix, 0, -8f, 1f, 0f, 0f)
                     }
                     ItemType.VINTAGE_RADIO,
                     ItemType.ALARM_CLOCK,
                     ItemType.HARDCOVER_BOOK -> {
-                        Matrix.rotateM(modelMatrix, 0, -32f, 0f, 1f, 0f)
-                        Matrix.rotateM(modelMatrix, 0, 16f, 1f, 0f, 0f)
+                        Matrix.rotateM(subMatrix, 0, -32f, 0f, 1f, 0f)
+                        Matrix.rotateM(subMatrix, 0, 16f, 1f, 0f, 0f)
                     }
                     else -> {
-                        Matrix.rotateM(modelMatrix, 0, -24f, 0f, 1f, 0f)
-                        Matrix.rotateM(modelMatrix, 0, -14f, 1f, 0f, 0f)
+                        Matrix.rotateM(subMatrix, 0, -24f, 0f, 1f, 0f)
+                        Matrix.rotateM(subMatrix, 0, -14f, 1f, 0f, 0f)
                     }
                 }
-                Matrix.scaleM(modelMatrix, 0, 0.74f, 0.74f, 0.74f)
-                setTint(1.08f, 1.08f, 1.08f)
+                Matrix.scaleM(subMatrix, 0, 0.74f, 0.74f, 0.74f)
+                Matrix.multiplyMM(modelMatrix, 0, invViewMatrix, 0, subMatrix, 0)
+                setTint(1f, 1f, 1f)
                 drawVbo(vbo, vCount, modelMatrix)
             }
         }
@@ -1256,9 +1298,9 @@ class HouseRenderer(
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, haseebTextureId)
         if (snap.aiState == HaseebAiState.STUNNED) {
             val pulse = 0.85f + 0.15f * sin(animTimeSec * 16f)
-            GLES20.glUniform3f(shader.uTintLoc, 0.82f * pulse, 1.05f * pulse, 1.18f)
+            setTint(0.82f * pulse, 1.05f * pulse, 1.18f)
         } else {
-            GLES20.glUniform3f(shader.uTintLoc, 1.02f, 0.99f, 0.98f)
+            setTint(1.02f, 0.99f, 0.98f)
         }
 
         val isMoving = snap.aiState != HaseebAiState.DISAPPOINTED_SEARCH &&
@@ -1779,8 +1821,16 @@ class HouseRenderer(
             ?: MeshShapes.buildCeramicVaseFallback()
         vaseVbo = createVbo(vaseVerts) to (vaseVerts.size / 11)
 
-        val hammerVerts = ObjMeshLoader.loadAsset(context, "models/cross_pein_hammer.obj", targetHeight = 0.34f)
-            ?: MeshShapes.buildCrossPeinHammerFallback()
+        val hammerGlb = GlbMeshLoader.loadAsset(context, "models/claw-hammer.glb", targetMaxDim = 0.34f)
+        val hammerVerts = if (hammerGlb != null) {
+            hammerUsesFlatGlb = true
+            hammerTextureId = uploadEmbeddedTexture(hammerGlb.baseColorImageBytes)
+            hammerGlb.vertices
+        } else {
+            hammerUsesFlatGlb = false
+            hammerTextureId = 0
+            MeshShapes.buildCrossPeinHammerFallback()
+        }
         hammerPropVbo = createVbo(hammerVerts) to (hammerVerts.size / 11)
 
         // Rounded Kitchen Kettle
@@ -2014,5 +2064,26 @@ class HouseRenderer(
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
         if (ids[0] != 0) allocatedVboIds.add(ids[0])
         return ids[0]
+    }
+
+    private fun uploadEmbeddedTexture(imageBytes: ByteArray?): Int {
+        if (imageBytes == null || imageBytes.isEmpty()) return 0
+        val bitmap = BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size) ?: return 0
+        val ids = IntArray(1)
+        GLES20.glGenTextures(1, ids, 0)
+        val texId = ids[0]
+        if (texId != 0) {
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR_MIPMAP_LINEAR)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_REPEAT)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_REPEAT)
+            GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bitmap, 0)
+            GLES20.glGenerateMipmap(GLES20.GL_TEXTURE_2D)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+            allocatedTextureIds.add(texId)
+        }
+        bitmap.recycle()
+        return texId
     }
 }
