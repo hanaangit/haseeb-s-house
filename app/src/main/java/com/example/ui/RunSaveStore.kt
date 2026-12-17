@@ -92,6 +92,7 @@ class RunSaveStore(context: Context) {
                         put("restYaw", it.restYawDeg.toDouble())
                         put("restPitch", it.restPitchDeg.toDouble())
                         put("restRoll", it.restRollDeg.toDouble())
+                        put("restSpin", it.restSpinDeg.toDouble())
                     })
                 }
             })
@@ -208,7 +209,8 @@ class RunSaveStore(context: Context) {
                             chargesRemaining = o.getInt("charges"),
                             restYawDeg = o.optDouble("restYaw", 0.0).toFloat(),
                             restPitchDeg = o.optDouble("restPitch", 0.0).toFloat(),
-                            restRollDeg = o.optDouble("restRoll", 0.0).toFloat()
+                            restRollDeg = o.optDouble("restRoll", 0.0).toFloat(),
+                            restSpinDeg = o.optDouble("restSpin", 0.0).toFloat()
                         )
                     )
                 }

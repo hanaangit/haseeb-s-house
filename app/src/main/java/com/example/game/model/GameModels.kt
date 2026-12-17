@@ -108,9 +108,9 @@ enum class DifficultyLevel(
     ),
     HARD(
         label = "Hard",
-        subtitle = "Haseeb moves relentlessly — sprint to survive!",
-        patrolSpeed = 1.69f,
-        chaseSpeed = 2.48f,
+        subtitle = "Haseeb is slightly faster than you — stun, hide, or shut doors to survive!",
+        patrolSpeed = 1.85f,
+        chaseSpeed = 3.36f,
         haseebPresent = true
     )
 }
@@ -313,7 +313,7 @@ fun ItemType.physicsSpec(): ItemPhysicsSpec = when (this) {
     )
     ItemType.TABLE_LAMP -> ItemPhysicsSpec(
         centerLocalY = 0.172f, projRadius = 0.115f, restContactRadius = 0.145f,
-        bounciness = 0.24f, rolliness = 0.25f, tippedPitchDeg = 84f, tippedRollDeg = 0f,
+        bounciness = 0.24f, rolliness = 0.66f, tippedPitchDeg = 84f, tippedRollDeg = 0f,
         halfX = 0.125f, height = 0.345f, halfZ = 0.125f, settleRadius = 0.18f
     )
     ItemType.CERAMIC_VASE -> ItemPhysicsSpec(
@@ -338,7 +338,7 @@ fun ItemType.physicsSpec(): ItemPhysicsSpec = when (this) {
     )
     ItemType.BRASS_CANDLESTICK -> ItemPhysicsSpec(
         centerLocalY = 0.141f, projRadius = 0.075f, restContactRadius = 0.076f,
-        bounciness = 0.24f, rolliness = 0.28f, tippedPitchDeg = 97f, tippedRollDeg = 0f,
+        bounciness = 0.24f, rolliness = 0.60f, tippedPitchDeg = 97f, tippedRollDeg = 0f,
         halfX = 0.056f, height = 0.282f, halfZ = 0.056f, settleRadius = 0.15f
     )
     ItemType.ALARM_CLOCK -> ItemPhysicsSpec(
@@ -348,7 +348,7 @@ fun ItemType.physicsSpec(): ItemPhysicsSpec = when (this) {
     )
     ItemType.PORCELAIN_MUG -> ItemPhysicsSpec(
         centerLocalY = 0.054f, projRadius = 0.068f, restContactRadius = 0.052f,
-        bounciness = 0.22f, rolliness = 0.28f, tippedPitchDeg = 88f, tippedRollDeg = 0f,
+        bounciness = 0.22f, rolliness = 0.48f, tippedPitchDeg = 88f, tippedRollDeg = 0f,
         halfX = 0.068f, height = 0.108f, halfZ = 0.047f, settleRadius = 0.08f
     )
 }
@@ -363,7 +363,8 @@ data class WorldItem(
     var chargesRemaining: Int = type.maxCharges,
     var restYawDeg: Float = 0f,
     var restPitchDeg: Float = 0f,
-    var restRollDeg: Float = 0f
+    var restRollDeg: Float = 0f,
+    var restSpinDeg: Float = 0f
 )
 
 data class ThrownItemEntity(

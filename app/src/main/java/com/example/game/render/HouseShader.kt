@@ -29,6 +29,7 @@ class HouseShader {
     val uLightColorLoc: Int
     val uLightBoundsMinLoc: Int
     val uLightBoundsMaxLoc: Int
+    val uActiveLightCountLoc: Int
 
     init {
         val vs = compileShader(GLES20.GL_VERTEX_SHADER, VERTEX_SHADER)
@@ -65,6 +66,7 @@ class HouseShader {
         uLightColorLoc = GLES20.glGetUniformLocation(programId, "uLightColor")
         uLightBoundsMinLoc = GLES20.glGetUniformLocation(programId, "uLightBoundsMin")
         uLightBoundsMaxLoc = GLES20.glGetUniformLocation(programId, "uLightBoundsMax")
+        uActiveLightCountLoc = GLES20.glGetUniformLocation(programId, "uActiveLightCount")
     }
 
     private fun compileShader(type: Int, src: String): Int {
@@ -104,33 +106,37 @@ class HouseShader {
         """
 
         private const val FRAGMENT_SHADER = """
-            #ifdef GL_FRAGMENT_PRECISION_HIGH
-            precision highp float;
-            #else
             precision mediump float;
+            #ifdef GL_FRAGMENT_PRECISION_HIGH
+            #define POS_HP highp
+            #else
+            #define POS_HP mediump
             #endif
             uniform sampler2D uTexture;
             uniform sampler2D uTexMud;
             uniform sampler2D uTexGravel;
-            uniform vec3 uCameraPos;
+            uniform POS_HP vec3 uCameraPos;
             uniform vec3 uFlashDir;
             uniform float uFlashOn;
             uniform float uDarkMode;
-            uniform float uTime;
+            uniform POS_HP float uTime;
             uniform vec3 uTint;
             uniform float uIsTerrain;
             uniform float uIsSky;
             uniform float uEmissive;
-            uniform vec4 uLightPosRad[26];
+            uniform int uActiveLightCount;
+            uniform POS_HP vec4 uLightPosRad[26];
             uniform vec4 uLightColor[26];
-            uniform vec4 uLightBoundsMin[26];
-            uniform vec4 uLightBoundsMax[26];
+            uniform POS_HP vec4 uLightBoundsMin[26];
+            uniform POS_HP vec4 uLightBoundsMax[26];
 
-            varying vec3 vWorldPos;
+            varying POS_HP vec3 vWorldPos;
             varying vec3 vNormal;
             varying vec2 vUv;
             varying vec3 vColor;
             varying float vAlpha;
+
+            const vec3 MOON_DIR = vec3(0.1404, 0.3611, 0.9220);
 
             float hash21(vec2 p) {
                 vec2 q = fract(p * vec2(123.34, 456.21));
@@ -164,7 +170,7 @@ class HouseShader {
                     ? dir.xz / max(ad.y, 0.15)
                     : ((ad.x > ad.z) ? dir.zy / max(ad.x, 0.15) : dir.xy / max(ad.z, 0.15));
 
-                // High-altitude thin drifting moonlit clouds (calm, non-stormy)
+                // High-altitude thin drifting moonlit clouds
                 float horizonVis = smoothstep(0.02, 0.26, elev);
                 if (elev > 0.02) {
                     vec2 cloudProj = dir.xz / (elev + 0.22);
@@ -191,8 +197,7 @@ class HouseShader {
                 }
 
                 // Crisp natural pale full moon + soft atmospheric halo
-                vec3 moonDir = normalize(vec3(0.14, 0.36, 0.92));
-                float mDot = max(dot(dir, moonDir), 0.0);
+                float mDot = max(dot(dir, MOON_DIR), 0.0);
                 float moonDisc = smoothstep(0.99855, 0.99895, mDot);
                 float maria = vnoise(dir.xy * 42.0) * 0.12;
                 vec3 moonSurface = vec3(0.96, 0.95, 0.89) * (1.0 - maria);
@@ -203,68 +208,69 @@ class HouseShader {
 
                 // Ground mist band smoothly meeting distant forest horizon
                 col = mix(vec3(0.036, 0.050, 0.088), col, smoothstep(-0.08, 0.10, elev));
+                if (uDarkMode > 0.5) {
+                    col *= 0.30;
+                }
                 return col;
             }
 
             vec3 calcPointLight(
-                vec4 posRad,
+                POS_HP vec4 posRad,
                 vec4 colSpec,
-                vec3 bMin,
-                vec3 bMax,
+                POS_HP vec3 bMin,
+                POS_HP vec3 bMax,
                 vec3 n,
-                vec3 pos,
+                POS_HP vec3 pos,
                 vec3 viewDir
             ) {
-                float radius = posRad.w;
-                if (radius <= 0.01) return vec3(0.0);
+                POS_HP float radius = posRad.w;
+                POS_HP vec3 toLight = posRad.xyz - pos;
+                POS_HP float distSq = dot(toLight, toLight);
+                if (distSq >= radius * radius) return vec3(0.0);
 
-                // Smoothly contain each light inside its own room/floor/yard enclosure
-                // so illumination never bleeds through solid brick/plaster walls or slabs.
-                vec3 edgeFade = smoothstep(bMin - 0.11, bMin + 0.11, pos) *
-                                smoothstep(bMax + 0.11, bMax - 0.11, pos);
-                float roomMask = edgeFade.x * edgeFade.y * edgeFade.z;
+                // Linear containment envelope prevents light bleed across walls/ceilings cleanly and fast
+                vec3 eLo = clamp((vec3(pos - bMin) + 0.11) * 4.54545, 0.0, 1.0);
+                vec3 eHi = clamp((vec3(bMax - pos) + 0.11) * 4.54545, 0.0, 1.0);
+                float roomMask = eLo.x * eLo.y * eLo.z * eHi.x * eHi.y * eHi.z;
                 if (roomMask <= 0.001) return vec3(0.0);
 
-                vec3 toLight = posRad.xyz - pos;
-                float distSq = dot(toLight, toLight);
-                float radSq = radius * radius;
-                if (distSq >= radSq) return vec3(0.0);
-
-                float invD = inversesqrt(max(distSq, 0.0001));
-                float d = distSq * invD;
-                vec3 l = toLight * invD;
+                float invD = inversesqrt(max(float(distSq), 0.0001));
+                float d = float(distSq) * invD;
+                vec3 l = vec3(toLight) * invD;
 
                 float nDotL = dot(n, l);
                 float directDiff = max(nDotL, 0.0);
-                // Soft interior wall-bounce fill keeps ceilings/corners natural without patchy hotspots
                 float wrapBounce = clamp(nDotL * 0.35 + 0.35, 0.0, 0.45) * 0.28;
                 float diff = directDiff * 0.88 + wrapBounce;
 
-                float att = 1.0 - (d / radius);
+                float att = 1.0 - (d / float(radius));
                 att = att * att * (0.38 + 0.62 * att);
 
-                vec3 h = normalize(l + viewDir);
-                float nh = max(dot(n, h), 0.0);
-                float nh2 = nh * nh;
-                float nh4 = nh2 * nh2;
-                float spec = (nh4 * nh4 * nh4) * colSpec.w * directDiff;
+                float spec = 0.0;
+                if (directDiff > 0.0 && colSpec.w > 0.001) {
+                    vec3 h = normalize(l + viewDir);
+                    float nh = max(dot(n, h), 0.0);
+                    float nh4 = nh * nh;
+                    nh4 *= nh4;
+                    spec = (nh4 * nh4) * colSpec.w * directDiff;
+                }
 
                 return colSpec.rgb * (diff + spec) * (att * roomMask);
             }
 
             void main() {
-                vec3 toFrag = vWorldPos - uCameraPos;
-                float camDistSq = dot(toFrag, toFrag);
-                float invCamDist = inversesqrt(max(camDistSq, 0.0001));
-                float camDist = camDistSq * invCamDist;
-                vec3 viewDir = -toFrag * invCamDist;
+                POS_HP vec3 toFrag = vWorldPos - uCameraPos;
+                POS_HP float camDistSq = dot(toFrag, toFrag);
+                float invCamDist = inversesqrt(max(float(camDistSq), 0.0001));
+                float camDist = float(camDistSq) * invCamDist;
+                vec3 fragDir = vec3(toFrag) * invCamDist;
 
                 if (uIsSky > 0.5) {
-                    vec3 skyDir = normalize(toFrag);
-                    gl_FragColor = vec4(renderRealisticNightSky(skyDir), 1.0);
+                    gl_FragColor = vec4(renderRealisticNightSky(fragDir), 1.0);
                     return;
                 }
 
+                vec3 viewDir = -fragDir;
                 vec3 n = normalize(vNormal);
                 vec4 texSample4 = texture2D(uTexture, vUv);
                 vec3 baseColor;
@@ -279,58 +285,54 @@ class HouseShader {
                     baseColor = texSample4.rgb * vColor * uTint;
                 }
 
-                // Directional hemisphere bounce prevents bland flat shadows indoors
-                float upMix = n.y * 0.5 + 0.5;
-                vec3 brightShadow = mix(vec3(0.20, 0.21, 0.24), vec3(0.35, 0.34, 0.38), upMix);
-                vec3 darkShadow = mix(vec3(0.045, 0.048, 0.062), vec3(0.085, 0.088, 0.108), upMix);
-                vec3 lighting = mix(brightShadow, darkShadow, uDarkMode);
+                vec3 lighting;
+                if (uDarkMode < 0.5) {
+                    float upMix = n.y * 0.5 + 0.5;
+                    lighting = mix(vec3(0.20, 0.21, 0.24), vec3(0.35, 0.34, 0.38), upMix);
 
-                // Smooth moonlight strictly outside the manor walls and above the 2nd floor ceiling (y <= 6.03 is indoor)
-                float outSideX = smoothstep(11.42, 11.62, abs(vWorldPos.x));
-                float outFrontZ = smoothstep(9.44, 9.64, vWorldPos.z);
-                float outBackZ = smoothstep(-8.94, -9.14, vWorldPos.z);
-                float outRoofY = smoothstep(6.08, 6.26, vWorldPos.y);
-                float isOutdoor = clamp(max(max(outSideX, outFrontZ), max(outBackZ, outRoofY)), 0.0, 1.0);
-                float moonDiff = max(dot(n, normalize(vec3(0.14, 0.36, 0.92))), 0.0);
-                vec3 moonAmbient = mix(vec3(0.11, 0.15, 0.24), vec3(0.06, 0.09, 0.16), uDarkMode);
-                vec3 moonDirect = vec3(0.30, 0.39, 0.58) * moonDiff;
-                lighting += (moonAmbient + moonDirect) * isOutdoor;
+                    // Exterior moonlight strictly outside manor envelope
+                    float outSideX = clamp((float(abs(vWorldPos.x)) - 11.42) * 5.0, 0.0, 1.0);
+                    float outFrontZ = clamp((float(vWorldPos.z) - 9.44) * 5.0, 0.0, 1.0);
+                    float outBackZ = clamp((-8.94 - float(vWorldPos.z)) * 5.0, 0.0, 1.0);
+                    float outRoofY = clamp((float(vWorldPos.y) - 6.08) * 5.55, 0.0, 1.0);
+                    float isOutdoor = max(max(outSideX, outFrontZ), max(outBackZ, outRoofY));
+                    if (isOutdoor > 0.001) {
+                        float moonDiff = max(dot(n, MOON_DIR), 0.0);
+                        lighting += (vec3(0.11, 0.15, 0.24) + vec3(0.30, 0.39, 0.58) * moonDiff) * isOutdoor;
+                    }
 
-                // Permanent room-contained manor lighting across all 26 physical lamps & lanterns
-                for (int i = 0; i < 26; i++) {
-                    lighting += calcPointLight(
-                        uLightPosRad[i],
-                        uLightColor[i],
-                        uLightBoundsMin[i].xyz,
-                        uLightBoundsMax[i].xyz,
-                        n,
-                        vWorldPos,
-                        viewDir
-                    );
-                }
-
-                // Focused warm-tungsten player flashlight beam in Dark Mode
-                if (uDarkMode > 0.5 && uFlashOn > 0.5 && camDist < 17.5) {
-                    vec3 fragDir = toFrag * invCamDist;
-                    float spotCos = dot(fragDir, normalize(uFlashDir));
-                    float innerBeam = smoothstep(0.88, 0.975, spotCos);
-                    float outerBeam = smoothstep(0.76, 0.92, spotCos) * 0.42;
-                    float spotFactor = innerBeam + outerBeam;
-                    float diff = max(dot(n, -fragDir), 0.14);
-                    float rangeAtt = clamp(1.0 - camDist / 17.5, 0.0, 1.0);
-                    lighting += vec3(1.18, 1.06, 0.84) * spotFactor * diff * rangeAtt * 1.10;
-                }
-
-                // Subtle close-range awareness fill in dark rooms without washing out contrast
-                if (uDarkMode > 0.5) {
-                    float nearGlow = clamp(1.0 - camDist / 2.6, 0.0, 1.0) * 0.10;
-                    lighting += vec3(nearGlow);
+                    // Frustum-packed room-contained manor fixtures
+                    for (int i = 0; i < 26; i++) {
+                        if (i >= uActiveLightCount) break;
+                        lighting += calcPointLight(
+                            uLightPosRad[i],
+                            uLightColor[i],
+                            uLightBoundsMin[i].xyz,
+                            uLightBoundsMax[i].xyz,
+                            n,
+                            vWorldPos,
+                            viewDir
+                        );
+                    }
+                } else {
+                    // Pitch-dark mode: remove all house/moon lighting — ONLY the flashlight illuminates
+                    lighting = vec3(0.008, 0.009, 0.014);
+                    if (uFlashOn > 0.5 && camDist < 20.0) {
+                        float spotCos = dot(fragDir, uFlashDir);
+                        float innerBeam = smoothstep(0.88, 0.975, spotCos);
+                        float outerBeam = smoothstep(0.68, 0.91, spotCos) * 0.50;
+                        float spotFactor = innerBeam + outerBeam;
+                        float diff = max(dot(n, -fragDir), 0.18);
+                        float rangeAtt = clamp(1.0 - camDist / 20.0, 0.0, 1.0);
+                        rangeAtt = rangeAtt * (0.35 + 0.65 * rangeAtt);
+                        lighting += vec3(1.24, 1.12, 0.90) * spotFactor * diff * rangeAtt * 1.18;
+                    }
                 }
 
                 vec3 litColor = baseColor * lighting + baseColor * uEmissive;
 
-                float fogDensity = mix(0.010, 0.028, uDarkMode);
-                vec3 fogColor = mix(vec3(0.045, 0.058, 0.095), vec3(0.016, 0.022, 0.038), uDarkMode);
+                float fogDensity = mix(0.010, 0.030, uDarkMode);
+                vec3 fogColor = mix(vec3(0.045, 0.058, 0.095), vec3(0.007, 0.009, 0.014), uDarkMode);
                 float fogFactor = clamp(exp(-camDist * fogDensity), 0.0, 1.0);
                 vec3 finalColor = mix(fogColor, litColor, fogFactor);
 

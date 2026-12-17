@@ -1287,9 +1287,9 @@ class HouseEngineTest {
             engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
         }
 
-        // Balance check: Normal chase is slightly slower than player walk (2.35); Hard chase sits between walk (2.35) and sprint (3.25)
+        // Balance check: Normal chase is slightly slower than player walk (2.35); Hard chase is a tiny bit faster than chased sprint (3.25)
         assertTrue(DifficultyLevel.NORMAL.chaseSpeed < 2.35f)
-        assertTrue(DifficultyLevel.HARD.chaseSpeed > 2.35f && DifficultyLevel.HARD.chaseSpeed < 3.25f)
+        assertTrue(DifficultyLevel.HARD.chaseSpeed > 3.25f && DifficultyLevel.HARD.chaseSpeed <= 3.50f)
 
         val propRngField = engine.javaClass.getDeclaredField("propRng")
         propRngField.isAccessible = true
@@ -1306,8 +1306,9 @@ class HouseEngineTest {
         val pitchField = engine.javaClass.getDeclaredField("pitchDeg")
         pitchField.isAccessible = true
 
-        // Throw a TABLE_LAMP across open foyer and verify it lands tipped on its side (not upright) and within shorter range
+        // Throw a TABLE_LAMP across open foyer and verify it lands tipped on its side, rolls, and saves restSpinDeg
         var landedLamp: com.example.game.model.WorldItem? = null
+        var sawLampRoll = false
         val throwOrigin = Vec3(0f, 0f, 4.5f)
         repeat(10) {
             if (landedLamp == null) {
@@ -1318,8 +1319,12 @@ class HouseEngineTest {
                 heldField.set(engine, ItemType.TABLE_LAMP)
                 chargesField.setInt(engine, 1)
                 assertTrue(engine.throwHeldItem())
-                repeat(60) {
+                repeat(80) {
                     engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
+                    val active = engine.thrownItems.firstOrNull()
+                    if (active != null && active.isGroundedRolling && kotlin.math.abs(active.barrelSpinDeg) > 1f) {
+                        sawLampRoll = true
+                    }
                 }
                 if (engine.world.items.size == before + 1) {
                     landedLamp = engine.world.items.last()
@@ -1327,15 +1332,20 @@ class HouseEngineTest {
             }
         }
         assertTrue("Thrown TABLE_LAMP should settle intact on at least one throw", landedLamp != null)
+        assertTrue("Thrown TABLE_LAMP must roll smoothly along the floor instead of sliding", sawLampRoll)
         val lamp = landedLamp!!
         assertTrue(
             "Thrown TABLE_LAMP must tip over on its side (|restPitchDeg| >= 75, got ${lamp.restPitchDeg})",
             kotlin.math.abs(lamp.restPitchDeg) >= 75f
         )
+        assertTrue(
+            "Settled TABLE_LAMP must preserve non-zero roll spin (restSpinDeg=${lamp.restSpinDeg})",
+            kotlin.math.abs(lamp.restSpinDeg) > 1f
+        )
         val horizDist = kotlin.math.hypot((lamp.position.x - throwOrigin.x).toDouble(), (lamp.position.z - throwOrigin.z).toDouble())
         assertTrue(
-            "Reduced throw power should keep horizontal flight compact (< 5.0m, got $horizDist)",
-            horizDist < 5.0
+            "Reduced throw power should keep horizontal flight compact (< 5.5m, got $horizDist)",
+            horizDist < 5.5
         )
 
         // Verify RunSaveStore preserves rest pose angles cleanly
@@ -1347,6 +1357,7 @@ class HouseEngineTest {
         assertEquals(lamp.restYawDeg, restoredLamp.restYawDeg, 0.01f)
         assertEquals(lamp.restPitchDeg, restoredLamp.restPitchDeg, 0.01f)
         assertEquals(lamp.restRollDeg, restoredLamp.restRollDeg, 0.01f)
+        assertEquals(lamp.restSpinDeg, restoredLamp.restSpinDeg, 0.01f)
 
         store.clear()
         audio.release()

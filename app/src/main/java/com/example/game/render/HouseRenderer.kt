@@ -42,7 +42,13 @@ class HouseRenderer(
     private data class StaticBatchVbo(
         val materialId: Int,
         val vboId: Int,
-        val vertexCount: Int
+        val vertexCount: Int,
+        val minX: Float,
+        val minY: Float,
+        val minZ: Float,
+        val maxX: Float,
+        val maxY: Float,
+        val maxZ: Float
     )
 
     private data class DrawerBatchVbo(
@@ -111,6 +117,7 @@ class HouseRenderer(
         var y = 0f
         var z = 0f
         var triggered = false
+        var visible = false
     }
 
     private class NoisePropSnap {
@@ -133,6 +140,7 @@ class HouseRenderer(
         var yaw = 0f
         var pitch = 0f
         var roll = 0f
+        var spin = 0f
         var centerLocalY = 0f
         var visible = false
     }
@@ -407,57 +415,45 @@ class HouseRenderer(
     }
 
     private fun uploadPermanentManorLights(isDarkMode: Boolean) {
-        for (k in 0 until HouseShader.MAX_ACTIVE_LIGHTS) {
-            val base = k * 4
-            if (k >= manorLights.size) {
-                lightPosRadBuf[base] = 0f
-                lightPosRadBuf[base + 1] = 0f
-                lightPosRadBuf[base + 2] = 0f
-                lightPosRadBuf[base + 3] = 0f
-                lightColorBuf[base] = 0f
-                lightColorBuf[base + 1] = 0f
-                lightColorBuf[base + 2] = 0f
-                lightColorBuf[base + 3] = 0f
-                lightBoundsMinBuf[base] = 0f
-                lightBoundsMinBuf[base + 1] = 0f
-                lightBoundsMinBuf[base + 2] = 0f
-                lightBoundsMinBuf[base + 3] = 0f
-                lightBoundsMaxBuf[base] = 0f
-                lightBoundsMaxBuf[base + 1] = 0f
-                lightBoundsMaxBuf[base + 2] = 0f
-                lightBoundsMaxBuf[base + 3] = 0f
-            } else {
-                val l = manorLights[k]
-                val flicker = 1.0f + sin(animTimeSec * l.flickerSpeed + k * 1.7f) * l.flickerAmp
-                val modeScale = when {
-                    l.isOutdoor && isDarkMode -> 0.80f
-                    l.isOutdoor -> 1.08f
-                    isDarkMode -> 0.40f
-                    else -> 1.0f
-                }
-                val gain = flicker * modeScale
-                lightPosRadBuf[base] = l.x
-                lightPosRadBuf[base + 1] = l.y
-                lightPosRadBuf[base + 2] = l.z
-                lightPosRadBuf[base + 3] = l.radius
-                lightColorBuf[base] = l.r * gain
-                lightColorBuf[base + 1] = l.g * gain
-                lightColorBuf[base + 2] = l.b * gain
-                lightColorBuf[base + 3] = l.spec * modeScale
-                lightBoundsMinBuf[base] = l.minX
-                lightBoundsMinBuf[base + 1] = l.minY
-                lightBoundsMinBuf[base + 2] = l.minZ
-                lightBoundsMinBuf[base + 3] = 0f
-                lightBoundsMaxBuf[base] = l.maxX
-                lightBoundsMaxBuf[base + 1] = l.maxY
-                lightBoundsMaxBuf[base + 2] = l.maxZ
-                lightBoundsMaxBuf[base + 3] = 0f
-            }
+        if (isDarkMode) {
+            GLES20.glUniform1i(shader.uActiveLightCountLoc, 0)
+            return
         }
-        GLES20.glUniform4fv(shader.uLightPosRadLoc, HouseShader.MAX_ACTIVE_LIGHTS, lightPosRadBuf, 0)
-        GLES20.glUniform4fv(shader.uLightColorLoc, HouseShader.MAX_ACTIVE_LIGHTS, lightColorBuf, 0)
-        GLES20.glUniform4fv(shader.uLightBoundsMinLoc, HouseShader.MAX_ACTIVE_LIGHTS, lightBoundsMinBuf, 0)
-        GLES20.glUniform4fv(shader.uLightBoundsMaxLoc, HouseShader.MAX_ACTIVE_LIGHTS, lightBoundsMaxBuf, 0)
+        var activeCount = 0
+        for (k in manorLights.indices) {
+            if (activeCount >= HouseShader.MAX_ACTIVE_LIGHTS) break
+            val l = manorLights[k]
+            if (!isSphereInFrustum(l.x, l.y, l.z, l.radius)) continue
+            if (!isBoxInFrustum(l.minX - 0.12f, l.minY - 0.12f, l.minZ - 0.12f, l.maxX + 0.12f, l.maxY + 0.12f, l.maxZ + 0.12f)) continue
+            val flicker = 1.0f + sin(animTimeSec * l.flickerSpeed + k * 1.7f) * l.flickerAmp
+            val modeScale = if (l.isOutdoor) 1.08f else 1.0f
+            val gain = flicker * modeScale
+            val base = activeCount * 4
+            lightPosRadBuf[base] = l.x
+            lightPosRadBuf[base + 1] = l.y
+            lightPosRadBuf[base + 2] = l.z
+            lightPosRadBuf[base + 3] = l.radius
+            lightColorBuf[base] = l.r * gain
+            lightColorBuf[base + 1] = l.g * gain
+            lightColorBuf[base + 2] = l.b * gain
+            lightColorBuf[base + 3] = l.spec * modeScale
+            lightBoundsMinBuf[base] = l.minX
+            lightBoundsMinBuf[base + 1] = l.minY
+            lightBoundsMinBuf[base + 2] = l.minZ
+            lightBoundsMinBuf[base + 3] = 0f
+            lightBoundsMaxBuf[base] = l.maxX
+            lightBoundsMaxBuf[base + 1] = l.maxY
+            lightBoundsMaxBuf[base + 2] = l.maxZ
+            lightBoundsMaxBuf[base + 3] = 0f
+            activeCount++
+        }
+        GLES20.glUniform1i(shader.uActiveLightCountLoc, activeCount)
+        if (activeCount > 0) {
+            GLES20.glUniform4fv(shader.uLightPosRadLoc, activeCount, lightPosRadBuf, 0)
+            GLES20.glUniform4fv(shader.uLightColorLoc, activeCount, lightColorBuf, 0)
+            GLES20.glUniform4fv(shader.uLightBoundsMinLoc, activeCount, lightBoundsMinBuf, 0)
+            GLES20.glUniform4fv(shader.uLightBoundsMaxLoc, activeCount, lightBoundsMaxBuf, 0)
+        }
     }
 
     private fun extractFrustumPlanes() {
@@ -491,13 +487,35 @@ class HouseRenderer(
         return true
     }
 
+    private fun isBoxInFrustum(
+        minX: Float,
+        minY: Float,
+        minZ: Float,
+        maxX: Float,
+        maxY: Float,
+        maxZ: Float
+    ): Boolean {
+        for (p in 0 until 6) {
+            val off = p * 4
+            val nx = frustumPlanes[off]
+            val ny = frustumPlanes[off + 1]
+            val nz = frustumPlanes[off + 2]
+            val d = frustumPlanes[off + 3]
+            val px = if (nx >= 0f) maxX else minX
+            val py = if (ny >= 0f) maxY else minY
+            val pz = if (nz >= 0f) maxZ else minZ
+            if (nx * px + ny * py + nz * pz + d < 0f) return false
+        }
+        return true
+    }
+
     override fun onDrawFrame(gl: GL10?) {
         val now = System.nanoTime()
         val rawDt = ((now - lastTimeNs) / 1_000_000_000.0f).coerceIn(0.001f, 0.05f)
         lastTimeNs = now
         smoothedDt = if (smoothedDt <= 0f) rawDt else (smoothedDt * 0.55f + rawDt * 0.45f)
         val dt = smoothedDt.coerceIn(0.001f, 0.05f)
-        animTimeSec = (animTimeSec + dt) % 3600f
+        animTimeSec = (animTimeSec + dt) % 628.3185f
 
         onTickFrame(dt)
 
@@ -617,10 +635,17 @@ class HouseRenderer(
             }
 
             val worldTraps = w.bearTraps
+            while (trapSnaps.size < worldTraps.size) {
+                trapSnaps.add(TrapSnap())
+            }
             for (i in 0 until trapSnaps.size) {
-                if (i >= worldTraps.size) break
-                val tr = worldTraps[i]
                 val s = trapSnaps[i]
+                if (i >= worldTraps.size) {
+                    s.visible = false
+                    continue
+                }
+                val tr = worldTraps[i]
+                s.visible = true
                 s.x = tr.pos.x
                 s.y = tr.pos.y
                 s.z = tr.pos.z
@@ -648,10 +673,16 @@ class HouseRenderer(
             }
 
             val worldItems = w.items
+            while (itemSnaps.size < worldItems.size) {
+                itemSnaps.add(ItemSnap())
+            }
             for (i in 0 until itemSnaps.size) {
-                if (i >= worldItems.size) break
-                val it = worldItems[i]
                 val s = itemSnaps[i]
+                if (i >= worldItems.size) {
+                    s.visible = false
+                    continue
+                }
+                val it = worldItems[i]
                 if (it.isCollected) {
                     s.visible = false
                     continue
@@ -679,6 +710,7 @@ class HouseRenderer(
                 s.yaw = it.restYawDeg
                 s.pitch = it.restPitchDeg
                 s.roll = it.restRollDeg
+                s.spin = it.restSpinDeg
                 s.centerLocalY = it.type.physicsSpec().centerLocalY
             }
 
@@ -725,7 +757,7 @@ class HouseRenderer(
         val lookZ = (-cos(yawRad) * cosP).toFloat()
 
         if (isDarkMode) {
-            GLES20.glClearColor(0.016f, 0.022f, 0.038f, 1.0f)
+            GLES20.glClearColor(0.007f, 0.009f, 0.014f, 1.0f)
         } else {
             GLES20.glClearColor(0.045f, 0.058f, 0.095f, 1.0f)
         }
@@ -773,12 +805,19 @@ class HouseRenderer(
         GLES20.glUniform1f(shader.uTimeLoc, animTimeSec)
         uploadPermanentManorLights(isDarkMode)
 
-        // 1. Render Multi-Material Static Manor Architecture, 1-Pass Splat Terrain, Night Sky & Exterior Windows
+        // 1. Render Multi-Material Static Manor Architecture, 1-Pass Splat Terrain & Exterior Windows
+        // Defer Night Sky until after all opaque world geometry so Early-Z skips occluded sky pixels
         Matrix.setIdentityM(modelMatrix, 0)
         setTint(1f, 1f, 1f)
         var boundTexId = -1
+        var skyBatch: StaticBatchVbo? = null
         for (i in 0 until staticBatchVbos.size) {
             val batch = staticBatchVbos[i]
+            if (batch.materialId == TextureAtlasBuilder.MAT_NIGHT_SKY) {
+                skyBatch = batch
+                continue
+            }
+            if (!isBoxInFrustum(batch.minX, batch.minY, batch.minZ, batch.maxX, batch.maxY, batch.maxZ)) continue
             val texId = when (batch.materialId) {
                 TextureAtlasBuilder.MAT_BACKYARD_TERRAIN ->
                     materialTextures[TextureAtlasBuilder.TILE_FOLIAGE] ?: houseAtlasTextureId
@@ -789,39 +828,17 @@ class HouseRenderer(
                 boundTexId = texId
             }
             val isTerrain = if (batch.materialId == TextureAtlasBuilder.MAT_BACKYARD_TERRAIN) 1f else 0f
-            val isSky = if (batch.materialId == TextureAtlasBuilder.MAT_NIGHT_SKY) 1f else 0f
-            val emissive = when (batch.materialId) {
-                TextureAtlasBuilder.TILE_LAMP_GLOW -> 0.78f
-                TextureAtlasBuilder.MAT_EXT_WINDOW_GLOW -> 0.62f
-                else -> 0f
-            }
-            setMaterialFlags(isTerrain, isSky, emissive)
-            drawVbo(batch.vboId, batch.vertexCount, modelMatrix)
-        }
-
-        // 1B. Render Alpha-Feathered Moon Disc Halo and Woven Rug Fringes
-        if (blendBatchVbos.isNotEmpty()) {
-            GLES20.glEnable(GLES20.GL_BLEND)
-            GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
-            GLES20.glDepthMask(false)
-            GLES20.glEnable(GLES20.GL_POLYGON_OFFSET_FILL)
-            GLES20.glPolygonOffset(-1.0f, -1.0f)
-            GLES20.glEnableVertexAttribArray(shader.aAlphaLoc)
-            for (i in 0 until blendBatchVbos.size) {
-                val batch = blendBatchVbos[i]
-                val texId = materialTextures[batch.materialId] ?: houseAtlasTextureId
-                if (texId != boundTexId) {
-                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
-                    boundTexId = texId
+            val emissive = if (isDarkMode) {
+                0f
+            } else {
+                when (batch.materialId) {
+                    TextureAtlasBuilder.TILE_LAMP_GLOW -> 0.78f
+                    TextureAtlasBuilder.MAT_EXT_WINDOW_GLOW -> 0.62f
+                    else -> 0f
                 }
-                setMaterialFlags(0f, 0f, 0f)
-                drawBlendVbo(batch.vboId, batch.vertexCount, modelMatrix)
             }
-            GLES20.glDisableVertexAttribArray(shader.aAlphaLoc)
-            GLES20.glVertexAttrib1f(shader.aAlphaLoc, 1.0f)
-            GLES20.glDisable(GLES20.GL_POLYGON_OFFSET_FILL)
-            GLES20.glDepthMask(true)
-            GLES20.glDisable(GLES20.GL_BLEND)
+            setMaterialFlags(isTerrain, 0f, emissive)
+            drawVbo(batch.vboId, batch.vertexCount, modelMatrix)
         }
 
         setMaterialFlags(0f, 0f, 0f)
@@ -1015,7 +1032,7 @@ class HouseRenderer(
             Matrix.setIdentityM(modelMatrix, 0)
             Matrix.translateM(modelMatrix, 0, keypadPos.x, keypadPos.y + 0.12f, keypadPos.z - 0.062f)
             Matrix.rotateM(modelMatrix, 0, -90f, 1f, 0f, 0f)
-            setMaterialFlags(0f, 0f, 0.85f)
+            setMaterialFlags(0f, 0f, if (isDarkMode) 0f else 0.85f)
             if (powerRestored && alarmWireCut) {
                 setTint(0.20f, 1.0f, 0.44f)
             } else if (powerRestored || alarmWireCut) {
@@ -1052,7 +1069,7 @@ class HouseRenderer(
             setTint(1f, 1f, 1f)
             drawVbo(breakerSwitchVbo.first, breakerSwitchVbo.second, modelMatrix)
 
-            setMaterialFlags(0f, 0f, 0.85f)
+            setMaterialFlags(0f, 0f, if (isDarkMode) 0f else 0.85f)
             Matrix.setIdentityM(modelMatrix, 0)
             Matrix.translateM(modelMatrix, 0, breakerPos.x + 0.12f, breakerPos.y + 0.31f, breakerPos.z - 0.15f)
             Matrix.rotateM(modelMatrix, 0, -90f, 1f, 0f, 0f)
@@ -1132,6 +1149,7 @@ class HouseRenderer(
             setTint(0.96f, 0.96f, 0.98f)
             for (i in 0 until trapSnaps.size) {
                 val trap = trapSnaps[i]
+                if (!trap.visible) continue
                 if (!isSphereInFrustum(trap.x, trap.y + 0.08f, trap.z, 0.60f)) continue
                 Matrix.setIdentityM(modelMatrix, 0)
                 Matrix.translateM(modelMatrix, 0, trap.x, trap.y + 0.004f, trap.z)
@@ -1205,6 +1223,9 @@ class HouseRenderer(
             if (item.yaw != 0f) Matrix.rotateM(modelMatrix, 0, item.yaw, 0f, 1f, 0f)
             if (item.pitch != 0f) Matrix.rotateM(modelMatrix, 0, item.pitch, 1f, 0f, 0f)
             if (item.roll != 0f) Matrix.rotateM(modelMatrix, 0, item.roll, 0f, 0f, 1f)
+            if (isTipped && item.spin != 0f) {
+                Matrix.rotateM(modelMatrix, 0, item.spin, 0f, 1f, 0f)
+            }
             if (isTipped) {
                 Matrix.translateM(modelMatrix, 0, 0f, -item.centerLocalY, 0f)
             }
@@ -1234,6 +1255,46 @@ class HouseRenderer(
         // 6. Render Articulated Anatomical Haseeb Character (Frustum culled)
         if (haseebSnap.isActive && isSphereInFrustum(haseebSnap.position.x, haseebSnap.position.y + 0.95f, haseebSnap.position.z, 1.35f)) {
             drawHaseebCharacter(haseebSnap)
+        }
+
+        // 6B. Render Night Sky Dome AFTER all opaque world geometry for Early-Z rejection
+        if (skyBatch != null) {
+            val skyTexId = materialTextures[skyBatch.materialId] ?: houseAtlasTextureId
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, skyTexId)
+            boundTexId = skyTexId
+            Matrix.setIdentityM(modelMatrix, 0)
+            setTint(1f, 1f, 1f)
+            setMaterialFlags(0f, 1f, 0f)
+            drawVbo(skyBatch.vboId, skyBatch.vertexCount, modelMatrix)
+            setMaterialFlags(0f, 0f, 0f)
+        }
+
+        // 6C. Render Alpha-Feathered Woven Rug Fringes
+        if (blendBatchVbos.isNotEmpty()) {
+            Matrix.setIdentityM(modelMatrix, 0)
+            setTint(1f, 1f, 1f)
+            GLES20.glEnable(GLES20.GL_BLEND)
+            GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+            GLES20.glDepthMask(false)
+            GLES20.glEnable(GLES20.GL_POLYGON_OFFSET_FILL)
+            GLES20.glPolygonOffset(-1.0f, -1.0f)
+            GLES20.glEnableVertexAttribArray(shader.aAlphaLoc)
+            for (i in 0 until blendBatchVbos.size) {
+                val batch = blendBatchVbos[i]
+                if (!isBoxInFrustum(batch.minX, batch.minY, batch.minZ, batch.maxX, batch.maxY, batch.maxZ)) continue
+                val texId = materialTextures[batch.materialId] ?: houseAtlasTextureId
+                if (texId != boundTexId) {
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
+                    boundTexId = texId
+                }
+                setMaterialFlags(0f, 0f, 0f)
+                drawBlendVbo(batch.vboId, batch.vertexCount, modelMatrix)
+            }
+            GLES20.glDisableVertexAttribArray(shader.aAlphaLoc)
+            GLES20.glVertexAttrib1f(shader.aAlphaLoc, 1.0f)
+            GLES20.glDisable(GLES20.GL_POLYGON_OFFSET_FILL)
+            GLES20.glDepthMask(true)
+            GLES20.glDisable(GLES20.GL_BLEND)
         }
 
         // 7. Render Held Item Viewmodel with real world room, dark-mode, and flashlight lighting
@@ -1545,20 +1606,42 @@ class HouseRenderer(
             drawerBatchVbos.clear()
         }
 
+        fun buildBatchVbo(matId: Int, verts: FloatArray, strideFloats: Int): StaticBatchVbo {
+            var minX = Float.POSITIVE_INFINITY
+            var minY = Float.POSITIVE_INFINITY
+            var minZ = Float.POSITIVE_INFINITY
+            var maxX = Float.NEGATIVE_INFINITY
+            var maxY = Float.NEGATIVE_INFINITY
+            var maxZ = Float.NEGATIVE_INFINITY
+            var i = 0
+            while (i + 2 < verts.size) {
+                val x = verts[i]
+                val y = verts[i + 1]
+                val z = verts[i + 2]
+                if (x < minX) minX = x
+                if (y < minY) minY = y
+                if (z < minZ) minZ = z
+                if (x > maxX) maxX = x
+                if (y > maxY) maxY = y
+                if (z > maxZ) maxZ = z
+                i += strideFloats
+            }
+            val vboId = createVbo(verts)
+            return StaticBatchVbo(matId, vboId, verts.size / strideFloats, minX, minY, minZ, maxX, maxY, maxZ)
+        }
+
         val sortedIds = currentWorld.staticBatches.keys.sorted()
         for (matId in sortedIds) {
             val verts = currentWorld.staticBatches[matId] ?: continue
             if (verts.isEmpty()) continue
-            val vboId = createVbo(verts)
-            staticBatchVbos.add(StaticBatchVbo(matId, vboId, verts.size / 11))
+            staticBatchVbos.add(buildBatchVbo(matId, verts, 11))
         }
 
         val sortedBlendIds = currentWorld.blendBatches.keys.sorted()
         for (matId in sortedBlendIds) {
             val verts = currentWorld.blendBatches[matId] ?: continue
             if (verts.isEmpty()) continue
-            val vboId = createVbo(verts)
-            blendBatchVbos.add(StaticBatchVbo(matId, vboId, verts.size / 12))
+            blendBatchVbos.add(buildBatchVbo(matId, verts, 12))
         }
 
         // Rebuild pooled snap lists matching currentWorld sizes

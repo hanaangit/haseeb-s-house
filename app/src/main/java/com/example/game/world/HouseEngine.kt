@@ -1509,12 +1509,31 @@ class HouseEngine(
                 val timedOut = item.ageSec > 2.25f
 
                 if (!item.isGroundedRolling) {
-                    item.spinDeg = (item.spinDeg + subDt * 340f) % 360f
-                    item.pitchDeg = (item.pitchDeg + subDt * 420f * item.sideSign) % 360f
-                    item.rollDeg = (item.rollDeg + subDt * 240f) % 360f
                     val horizSq = vx * vx + vz * vz
-                    if (horizSq > 0.02f) {
-                        item.yawDeg = (Math.toDegrees(atan2(vx.toDouble(), vz.toDouble())).toFloat() + 360f) % 360f
+                    val travelYaw = if (horizSq > 0.02f) {
+                        (Math.toDegrees(atan2(vx.toDouble(), vz.toDouble())).toFloat() + 360f) % 360f
+                    } else {
+                        item.yawDeg
+                    }
+                    if (spec.staysFlat) {
+                        val flightPitch = (-vy * 3.5f).coerceIn(-18f, 18f)
+                        item.yawDeg = stepAngleToward(item.yawDeg, travelYaw, subDt * 240f)
+                        item.pitchDeg = stepAngleToward(item.pitchDeg, flightPitch, subDt * 200f)
+                        item.rollDeg = stepAngleToward(item.rollDeg, 0f, subDt * 200f)
+                    } else {
+                        val targetYaw = if (spec.rolliness > 0.35f && spec.tippedPitchDeg != 0f) {
+                            (travelYaw + 90f) % 360f
+                        } else {
+                            travelYaw
+                        }
+                        val targetPitch = spec.tippedPitchDeg * item.sideSign
+                        val targetRoll = spec.tippedRollDeg * item.sideSign
+                        item.yawDeg = stepAngleToward(item.yawDeg, targetYaw, subDt * 340f)
+                        item.pitchDeg = stepAngleToward(item.pitchDeg, targetPitch, subDt * 380f)
+                        item.rollDeg = stepAngleToward(item.rollDeg, targetRoll, subDt * 320f)
+                        if (spec.rolliness > 0.35f) {
+                            item.barrelSpinDeg = ((item.barrelSpinDeg + subDt * 220f * item.sideSign) % 360f + 360f) % 360f
+                        }
                     }
 
                     if ((nextY <= airborneMinY && vy <= 0f) || timedOut) {
@@ -1549,9 +1568,14 @@ class HouseEngine(
                             val horizRetention = 0.62f + spec.rolliness * 0.28f
                             vx *= horizRetention
                             vz *= horizRetention
-                            item.pitchDeg = if (spec.staysFlat) 0f else spec.tippedPitchDeg * item.sideSign
-                            item.rollDeg = if (spec.staysFlat) 0f else spec.tippedRollDeg * item.sideSign
-                            if (spec.staysFlat || spec.rolliness <= 0.35f) {
+                            val targetPitch = if (spec.staysFlat) 0f else spec.tippedPitchDeg * item.sideSign
+                            val targetRoll = if (spec.staysFlat) 0f else spec.tippedRollDeg * item.sideSign
+                            item.pitchDeg = stepAngleToward(item.pitchDeg, targetPitch, 55f)
+                            item.rollDeg = stepAngleToward(item.rollDeg, targetRoll, 55f)
+                            if (!spec.staysFlat && spec.rolliness > 0.35f && spec.tippedPitchDeg != 0f) {
+                                val landYaw = if (horizSq > 0.002f) (travelYaw + 90f) % 360f else item.yawDeg
+                                item.yawDeg = stepAngleToward(item.yawDeg, landYaw, 95f)
+                            } else if (spec.staysFlat || spec.rolliness <= 0.35f) {
                                 item.barrelSpinDeg = 0f
                             }
                         }
@@ -1565,24 +1589,31 @@ class HouseEngine(
                     } else {
                         nextY = floorCenterY
                         vy = 0f
+                        val targetPitch = if (spec.staysFlat) 0f else spec.tippedPitchDeg * item.sideSign
+                        val targetRoll = if (spec.staysFlat) 0f else spec.tippedRollDeg * item.sideSign
+                        item.pitchDeg = stepAngleToward(item.pitchDeg, targetPitch, subDt * 640f)
+                        item.rollDeg = stepAngleToward(item.rollDeg, targetRoll, subDt * 640f)
+
                         val horizSpeedBefore = sqrt(vx * vx + vz * vz)
                         if (horizSpeedBefore > 0.001f) {
                             val stepDist = horizSpeedBefore * subDt
                             val travelYaw = (Math.toDegrees(atan2(vx.toDouble(), vz.toDouble())).toFloat() + 360f) % 360f
                             // Align cylinder axis perpendicular to motion when rolling freely
-                            item.yawDeg = if (!spec.staysFlat && spec.rolliness > 0.35f && spec.tippedPitchDeg != 0f) {
+                            val desiredYaw = if (!spec.staysFlat && spec.rolliness > 0.35f && spec.tippedPitchDeg != 0f) {
                                 (travelYaw + 90f) % 360f
                             } else {
                                 travelYaw
                             }
+                            item.yawDeg = stepAngleToward(item.yawDeg, desiredYaw, subDt * 520f)
                             if (!spec.staysFlat && spec.rolliness > 0.35f) {
                                 val rEff = spec.restContactRadius.coerceAtLeast(0.03f)
-                                item.barrelSpinDeg = (item.barrelSpinDeg + (stepDist / rEff) * radToDeg * spec.rolliness) % 360f
+                                val deltaSpin = (stepDist / rEff) * radToDeg * item.sideSign * spec.rolliness
+                                item.barrelSpinDeg = ((item.barrelSpinDeg + deltaSpin) % 360f + 360f) % 360f
                             } else {
                                 item.barrelSpinDeg = 0f
                             }
                         }
-                        // Shape-dependent surface friction: vases/kettles/cans roll smoothly, tools skid briefly
+                        // Shape-dependent surface friction: vases/lamps/cans roll smoothly, tools skid briefly
                         val dampRate = 3.85f * (1f - spec.rolliness * 0.70f)
                         val scale = (1f - dampRate * subDt).coerceIn(0f, 1f)
                         vx *= scale
@@ -1609,8 +1640,10 @@ class HouseEngine(
 
                     val restPitch = if (spec.staysFlat) 0f else spec.tippedPitchDeg * item.sideSign
                     val restRoll = if (spec.staysFlat) 0f else spec.tippedRollDeg * item.sideSign
-                    val yawJitter = (propRng.nextFloat() - 0.5f) * 32f
-                    val restYaw = ((item.yawDeg + yawJitter) % 360f + 360f) % 360f
+                    val restYaw = ((item.yawDeg % 360f) + 360f) % 360f
+                    val restSpin = if (!spec.staysFlat && spec.rolliness > 0.35f) {
+                        ((item.barrelSpinDeg % 360f) + 360f) % 360f
+                    } else 0f
 
                     world.items.add(
                         WorldItem(
@@ -1622,7 +1655,8 @@ class HouseEngine(
                             chargesRemaining = item.chargesRemaining,
                             restYawDeg = restYaw,
                             restPitchDeg = restPitch,
-                            restRollDeg = restRoll
+                            restRollDeg = restRoll,
+                            restSpinDeg = restSpin
                         )
                     )
                     if (!item.bounced) {
@@ -1645,6 +1679,13 @@ class HouseEngine(
                 iter.remove()
             }
         }
+    }
+
+    private fun stepAngleToward(current: Float, target: Float, maxDelta: Float): Float {
+        var diff = ((target - current + 540f) % 360f) - 180f
+        if (diff > maxDelta) diff = maxDelta
+        if (diff < -maxDelta) diff = -maxDelta
+        return ((current + diff) % 360f + 360f) % 360f
     }
 
     private fun checkPropBumps(dt: Float) {
@@ -2031,7 +2072,7 @@ class HouseEngine(
                 items = world.items.map {
                     SavedItemState(
                         it.id, it.type, it.position, it.isCollected, it.containerId, it.chargesRemaining,
-                        it.restYawDeg, it.restPitchDeg, it.restRollDeg
+                        it.restYawDeg, it.restPitchDeg, it.restRollDeg, it.restSpinDeg
                     )
                 },
                 bearTraps = world.bearTraps.map { SavedTrapState(it.id, it.pos, it.isTriggered, it.rearmCooldown, it.trappedTarget) },
@@ -2083,7 +2124,8 @@ class HouseEngine(
                         chargesRemaining = saved.chargesRemaining,
                         restYawDeg = saved.restYawDeg,
                         restPitchDeg = saved.restPitchDeg,
-                        restRollDeg = saved.restRollDeg
+                        restRollDeg = saved.restRollDeg,
+                        restSpinDeg = saved.restSpinDeg
                     )
                 )
             }
@@ -2210,7 +2252,8 @@ data class SavedItemState(
     val chargesRemaining: Int,
     val restYawDeg: Float = 0f,
     val restPitchDeg: Float = 0f,
-    val restRollDeg: Float = 0f
+    val restRollDeg: Float = 0f,
+    val restSpinDeg: Float = 0f
 )
 
 data class SavedTrapState(

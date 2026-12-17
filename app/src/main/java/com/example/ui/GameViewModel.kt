@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicBoolean
 
 class GameViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -53,6 +54,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private var hudSyncAccumulator = 0f
     private var autoSaveAccumulator = 0f
     private var introStartsNewGame = false
+    private val isAutosaving = AtomicBoolean(false)
 
     private val loadingPhases = listOf(
         "Unbolting rusted manor shutters...",
@@ -378,6 +380,26 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(hasSavedRun = summary != null, savedRunSummary = summary) }
     }
 
+    private fun persistCurrentRunAsync() {
+        val cur = _uiState.value.screenState
+        if (cur != GameScreenState.PLAYING && cur != GameScreenState.PAUSED) return
+        if (engine.isCollapsing || engine.isBalconyCutscene) return
+        if (!isAutosaving.compareAndSet(false, true)) return
+        viewModelScope.launch(Dispatchers.Default) {
+            try {
+                if (engine.isCollapsing || engine.isBalconyCutscene) return@launch
+                val snap = engine.exportRunSnapshot()
+                val summary = withContext(Dispatchers.IO) {
+                    saveStore.save(snap)
+                    saveStore.summaryLabel()
+                }
+                _uiState.update { it.copy(hasSavedRun = summary != null, savedRunSummary = summary) }
+            } finally {
+                isAutosaving.set(false)
+            }
+        }
+    }
+
     fun resumeGame() {
         audioEngine.playUiClick()
         audioEngine.resumeGameplayAudio(inGame = true, isHunting = engine.isChasedByHaseeb)
@@ -477,7 +499,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         autoSaveAccumulator += dt
         if (autoSaveAccumulator >= 10f && _uiState.value.screenState == GameScreenState.PLAYING) {
             autoSaveAccumulator = 0f
-            persistCurrentRun()
+            persistCurrentRunAsync()
         }
 
         hudSyncAccumulator += dt
