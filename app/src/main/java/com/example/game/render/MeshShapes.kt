@@ -362,11 +362,13 @@ object MeshShapes {
     fun buildPorcelainMug(): FloatArray {
         val b = LowPolyMeshBuilder()
         val profile = listOf(
-            0.040f to 0f,
+            0.040f to 0.0f,
             0.045f to 0.015f,
             0.044f to 0.095f,
             0.047f to 0.108f,
-            0.038f to 0.108f
+            0.039f to 0.108f,
+            0.036f to 0.018f,
+            0.002f to 0.014f
         )
         b.addLatheProfile(0f, 0f, 0f, profile, segments = 14, r = 0.94f, g = 0.91f, b = 0.85f, capBottom = true, capTop = false)
         b.addChamferedBox(0.040f, 0.028f, -0.008f, 0.068f, 0.082f, 0.008f, bevel = 0.004f, r = 0.92f, g = 0.89f, b = 0.83f)

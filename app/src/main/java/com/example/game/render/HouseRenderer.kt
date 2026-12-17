@@ -210,11 +210,9 @@ class HouseRenderer(
     private val mvpMatrix = FloatArray(16)
     private val frustumPlanes = FloatArray(24)
 
-    // Pre-allocated nearest-6 light uniform buffers
+    // Pre-allocated permanent 18-light uniform buffers
     private val lightPosRadBuf = FloatArray(HouseShader.MAX_ACTIVE_LIGHTS * 4)
     private val lightColorBuf = FloatArray(HouseShader.MAX_ACTIVE_LIGHTS * 4)
-    private val bestLightIdx = IntArray(HouseShader.MAX_ACTIVE_LIGHTS)
-    private val bestLightScore = FloatArray(HouseShader.MAX_ACTIVE_LIGHTS)
 
     // Pre-indexed world container maps & zero-alloc snapshot pools
     private val drawerById = HashMap<String, com.example.game.model.DrawerEntity>(32)
@@ -248,27 +246,33 @@ class HouseRenderer(
     private val allocatedTextureIds = ArrayList<Int>(40)
 
     private val manorLights = arrayOf(
-        // Ground Floor
-        ManorLightDef(-5.0f, 3.05f, -5.0f, 8.8f, 1.06f, 0.86f, 0.56f, 0.40f, false, 3.4f, 0.03f),   // Kitchen
-        ManorLightDef(-1.0f, 3.05f, -4.5f, 8.2f, 1.02f, 0.82f, 0.52f, 0.36f, false, 2.8f, 0.03f),   // Dining hall
-        ManorLightDef(4.5f, 3.12f, -3.5f, 9.6f, 1.12f, 0.88f, 0.56f, 0.48f, false, 2.2f, 0.04f),    // Living chandelier
-        ManorLightDef(-0.2f, 3.08f, 4.5f, 9.2f, 1.08f, 0.86f, 0.56f, 0.44f, false, 3.1f, 0.04f),    // Foyer entry
-        ManorLightDef(-5.0f, 3.05f, 3.5f, 8.4f, 0.96f, 0.76f, 0.50f, 0.34f, false, 4.1f, 0.05f),    // Lower stair hall
-        ManorLightDef(5.2f, 3.02f, 4.5f, 7.8f, 0.96f, 0.92f, 0.82f, 0.40f, false, 1.9f, 0.02f),     // Washroom
+        // Ground Floor — each coordinate matches a visible chandelier, pendant, sconce, or hearth
+        ManorLightDef(0.0f, 2.34f, 5.70f, 9.2f, 1.08f, 0.86f, 0.56f, 0.44f, false, 3.1f, 0.03f),     // Foyer chandelier
+        ManorLightDef(0.0f, 2.34f, -4.80f, 8.6f, 0.98f, 0.78f, 0.50f, 0.34f, false, 4.1f, 0.04f),    // North hallway pendant
+        ManorLightDef(-7.20f, 2.34f, 5.10f, 9.6f, 1.08f, 0.84f, 0.54f, 0.42f, false, 2.2f, 0.03f),   // Living room pendant
+        ManorLightDef(-9.95f, 0.46f, 5.10f, 6.2f, 1.12f, 0.58f, 0.24f, 0.22f, false, 7.2f, 0.09f),   // Fireplace hearth embers
+        ManorLightDef(6.60f, 2.34f, 5.20f, 9.4f, 1.08f, 0.88f, 0.58f, 0.42f, false, 3.4f, 0.03f),    // Kitchen chandelier
+        ManorLightDef(-10.95f, 2.06f, -0.55f, 10.2f, 0.98f, 0.94f, 0.84f, 0.38f, false, 1.9f, 0.02f), // Bathroom vanity sconces
+        ManorLightDef(7.30f, 2.34f, -4.50f, 9.2f, 1.04f, 0.82f, 0.52f, 0.38f, false, 2.8f, 0.03f),   // Study pendant
         // Second Floor
-        ManorLightDef(-4.5f, 6.08f, -4.2f, 9.0f, 1.06f, 0.82f, 0.52f, 0.38f, false, 2.7f, 0.04f),   // Master bedroom
-        ManorLightDef(0.0f, 6.08f, 1.8f, 9.2f, 1.02f, 0.84f, 0.54f, 0.38f, false, 3.6f, 0.04f),     // Upper hall
-        ManorLightDef(5.0f, 6.08f, -4.2f, 8.8f, 1.00f, 0.80f, 0.52f, 0.34f, false, 4.5f, 0.05f),    // Nursery
-        ManorLightDef(5.0f, 6.08f, 4.5f, 8.8f, 1.08f, 0.86f, 0.54f, 0.44f, false, 2.4f, 0.03f),     // Study desk
-        ManorLightDef(-4.5f, 6.08f, 5.2f, 8.6f, 0.98f, 0.80f, 0.50f, 0.34f, false, 3.9f, 0.05f),    // Balcony hall
-        // Basement
-        ManorLightDef(-4.5f, -0.45f, 3.2f, 8.6f, 0.88f, 0.82f, 0.64f, 0.32f, false, 5.8f, 0.08f),   // Breaker corner
-        ManorLightDef(4.2f, -0.45f, -1.5f, 8.8f, 0.92f, 0.72f, 0.50f, 0.32f, false, 4.9f, 0.07f),   // Basement pit
-        // Outdoor Warm Lantern Pools & Moonlight Well Accent
-        ManorLightDef(0.0f, 3.05f, 10.95f, 10.8f, 1.24f, 0.84f, 0.42f, 0.52f, true, 4.4f, 0.06f),   // Front porch lantern
-        ManorLightDef(0.0f, 3.05f, -10.55f, 10.8f, 1.22f, 0.82f, 0.40f, 0.48f, true, 4.8f, 0.06f),  // Back porch lantern
-        ManorLightDef(-7.2f, 2.55f, -12.8f, 9.2f, 1.15f, 0.78f, 0.38f, 0.42f, true, 5.2f, 0.07f),   // Shed lantern
-        ManorLightDef(5.5f, 2.35f, -14.5f, 9.4f, 0.84f, 0.90f, 1.05f, 0.38f, true, 2.0f, 0.03f)     // Well moon pool
+        ManorLightDef(0.0f, 5.58f, 6.00f, 9.4f, 1.04f, 0.84f, 0.54f, 0.38f, false, 3.6f, 0.03f),     // Upper hall chandelier
+        ManorLightDef(-8.00f, 5.58f, 4.80f, 9.4f, 1.04f, 0.82f, 0.52f, 0.36f, false, 2.7f, 0.03f),   // Master bedroom pendant
+        ManorLightDef(8.00f, 5.58f, 4.80f, 9.4f, 1.02f, 0.82f, 0.52f, 0.36f, false, 2.4f, 0.03f),    // Guest bedroom pendant
+        ManorLightDef(-8.00f, 5.58f, -5.00f, 9.0f, 0.98f, 0.78f, 0.50f, 0.34f, false, 4.5f, 0.04f),  // Nursery pendant
+        ManorLightDef(8.00f, 5.58f, -5.00f, 9.2f, 1.04f, 0.84f, 0.54f, 0.36f, false, 3.9f, 0.04f),   // Attic workshop pendant
+        // Basement Cellar
+        ManorLightDef(-1.50f, -0.78f, -2.50f, 8.8f, 0.90f, 0.78f, 0.58f, 0.32f, false, 5.8f, 0.06f), // Cellar west pendant
+        ManorLightDef(3.80f, -0.78f, -4.80f, 8.6f, 0.92f, 0.74f, 0.52f, 0.32f, false, 4.9f, 0.06f),  // Cellar east pendant
+        // Outdoor Porches & Backyard Fixtures
+        ManorLightDef(0.0f, 2.38f, 9.95f, 9.5f, 1.24f, 0.84f, 0.42f, 0.50f, true, 4.4f, 0.05f),      // Front porch lantern
+        ManorLightDef(0.0f, 2.38f, -9.35f, 9.5f, 1.22f, 0.82f, 0.40f, 0.48f, true, 4.8f, 0.05f),     // Back porch lantern
+        ManorLightDef(
+            -2.05f,
+            com.example.game.world.BackyardTerrain.heightAt(-2.05f, -11.8f) + 2.28f,
+            -11.80f,
+            10.2f, 1.18f, 0.80f, 0.42f, 0.44f, true, 5.2f, 0.06f
+        ),                                                                                            // Backyard lamppost
+        ManorLightDef(0.0f, 2.18f, -18.28f, 8.8f, 1.16f, 0.78f, 0.40f, 0.42f, true, 3.3f, 0.04f)     // Gate arch lantern
     )
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
@@ -352,7 +356,7 @@ class HouseRenderer(
     override fun onSurfaceChanged(gl: GL10?, width: Int, height: Int) {
         GLES20.glViewport(0, 0, width, height)
         val aspect = width.toFloat() / maxOf(1, height).toFloat()
-        Matrix.perspectiveM(projMatrix, 0, 68f, aspect, 0.10f, 52f)
+        Matrix.perspectiveM(projMatrix, 0, 68f, aspect, 0.10f, 180f)
     }
 
     private fun setTint(r: Float, g: Float, b: Float) {
@@ -379,43 +383,10 @@ class HouseRenderer(
         }
     }
 
-    private fun computeStormLightning(): Float {
-        val cycle = animTimeSec % 14.5f
-        val p1 = when {
-            cycle in 1.20f..1.32f -> 0.85f
-            cycle in 1.38f..1.52f -> 0.62f
-            cycle in 8.40f..8.50f -> 0.70f
-            else -> 0f
-        }
-        return p1
-    }
-
-    private fun uploadNearestLights(eye: Vec3, isDarkMode: Boolean) {
+    private fun uploadPermanentManorLights(isDarkMode: Boolean) {
         for (k in 0 until HouseShader.MAX_ACTIVE_LIGHTS) {
-            bestLightIdx[k] = -1
-            bestLightScore[k] = Float.MAX_VALUE
-        }
-        for (i in manorLights.indices) {
-            val l = manorLights[i]
-            val dx = l.x - eye.x
-            val dy = l.y - eye.y
-            val dz = l.z - eye.z
-            val score = (dx * dx + dy * dy * 2.2f + dz * dz) / (l.radius * l.radius)
-            if (score < bestLightScore[HouseShader.MAX_ACTIVE_LIGHTS - 1]) {
-                var insertAt = HouseShader.MAX_ACTIVE_LIGHTS - 1
-                while (insertAt > 0 && score < bestLightScore[insertAt - 1]) {
-                    bestLightScore[insertAt] = bestLightScore[insertAt - 1]
-                    bestLightIdx[insertAt] = bestLightIdx[insertAt - 1]
-                    insertAt--
-                }
-                bestLightScore[insertAt] = score
-                bestLightIdx[insertAt] = i
-            }
-        }
-        for (k in 0 until HouseShader.MAX_ACTIVE_LIGHTS) {
-            val idx = bestLightIdx[k]
             val base = k * 4
-            if (idx < 0) {
+            if (k >= manorLights.size) {
                 lightPosRadBuf[base] = 0f
                 lightPosRadBuf[base + 1] = 0f
                 lightPosRadBuf[base + 2] = 0f
@@ -425,12 +396,12 @@ class HouseRenderer(
                 lightColorBuf[base + 2] = 0f
                 lightColorBuf[base + 3] = 0f
             } else {
-                val l = manorLights[idx]
-                val flicker = 1.0f + sin(animTimeSec * l.flickerSpeed + idx * 1.7f) * l.flickerAmp
+                val l = manorLights[k]
+                val flicker = 1.0f + sin(animTimeSec * l.flickerSpeed + k * 1.7f) * l.flickerAmp
                 val modeScale = when {
-                    l.isOutdoor && isDarkMode -> 0.78f
+                    l.isOutdoor && isDarkMode -> 0.80f
                     l.isOutdoor -> 1.08f
-                    isDarkMode -> 0.36f
+                    isDarkMode -> 0.40f
                     else -> 1.0f
                 }
                 val gain = flicker * modeScale
@@ -754,16 +725,14 @@ class HouseRenderer(
         Matrix.multiplyMM(vpMatrix, 0, projMatrix, 0, viewMatrix, 0)
         extractFrustumPlanes()
 
-        val lightning = computeStormLightning()
         GLES20.glUniform3f(shader.uCameraPosLoc, eye.x, eye.y, eye.z)
         GLES20.glUniform3f(shader.uFlashDirLoc, lookX, lookY, lookZ)
         GLES20.glUniform1f(shader.uFlashOnLoc, if (flashOn) 1f else 0f)
         GLES20.glUniform1f(shader.uDarkModeLoc, if (isDarkMode) 1f else 0f)
         GLES20.glUniform1f(shader.uTimeLoc, animTimeSec)
-        GLES20.glUniform1f(shader.uLightningLoc, lightning)
-        uploadNearestLights(eye, isDarkMode)
+        uploadPermanentManorLights(isDarkMode)
 
-        // 1. Render Multi-Material Static Manor Architecture, 1-Pass Splat Terrain, Storm Sky & Exterior Windows
+        // 1. Render Multi-Material Static Manor Architecture, 1-Pass Splat Terrain, Night Sky & Exterior Windows
         Matrix.setIdentityM(modelMatrix, 0)
         setTint(1f, 1f, 1f)
         var boundTexId = -1
@@ -804,8 +773,7 @@ class HouseRenderer(
                     GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
                     boundTexId = texId
                 }
-                val isSky = if (batch.materialId == TextureAtlasBuilder.MAT_MOON_DISC) 1f else 0f
-                setMaterialFlags(0f, isSky, 0f)
+                setMaterialFlags(0f, 0f, 0f)
                 drawBlendVbo(batch.vboId, batch.vertexCount, modelMatrix)
             }
             GLES20.glDisableVertexAttribArray(shader.aAlphaLoc)

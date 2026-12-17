@@ -261,12 +261,12 @@ object HouseLayoutBuilder {
                 emitSeg(doorMaxX, bottomY, maxX, topY)
             }
             if (topY > doorTopY + 0.01f) {
-                emitSeg(doorMinX, doorTopY, doorMaxX, topY)
+                emitSeg(doorMinX, doorTopY + 0.016f, doorMaxX, topY)
             }
             // Non-overlapping recessed casing jambs & lintel header with zero coplanar z-fighting against walls, floor, or door leaves
-            addBox(doorMinX - 0.075f, bottomY + 0.004f, z1 - 0.032f, doorMinX + 0.016f, doorTopY + 0.008f, z2 + 0.032f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false, blocksLos = true)
-            addBox(doorMaxX - 0.016f, bottomY + 0.004f, z1 - 0.032f, doorMaxX + 0.075f, doorTopY + 0.008f, z2 + 0.032f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false, blocksLos = true)
-            addBox(doorMinX - 0.085f, doorTopY, z1 - 0.036f, doorMaxX + 0.085f, doorTopY + 0.075f, z2 + 0.036f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false, blocksLos = true)
+            addBox(doorMinX - 0.072f, bottomY + 0.004f, z1 - 0.028f, doorMinX + 0.014f, doorTopY - 0.006f, z2 + 0.028f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false, blocksLos = true)
+            addBox(doorMaxX - 0.014f, bottomY + 0.004f, z1 - 0.028f, doorMaxX + 0.072f, doorTopY - 0.006f, z2 + 0.028f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false, blocksLos = true)
+            addBox(doorMinX - 0.086f, doorTopY - 0.010f, z1 - 0.034f, doorMaxX + 0.086f, doorTopY + 0.074f, z2 + 0.034f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false, blocksLos = true)
         }
 
         fun addWallZ(
@@ -306,12 +306,12 @@ object HouseLayoutBuilder {
                 emitSeg(bottomY, doorMaxZ, topY, trimMaxZ)
             }
             if (topY > doorTopY + 0.01f) {
-                emitSeg(doorTopY, doorMinZ, topY, doorMaxZ)
+                emitSeg(doorTopY + 0.016f, doorMinZ, topY, doorMaxZ)
             }
             // Non-overlapping recessed casing jambs & lintel header with zero coplanar z-fighting against walls, floor, or door leaves
-            addBox(x1 - 0.032f, bottomY + 0.004f, doorMinZ - 0.075f, x2 + 0.032f, doorTopY + 0.008f, doorMinZ + 0.016f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false, blocksLos = true)
-            addBox(x1 - 0.032f, bottomY + 0.004f, doorMaxZ - 0.016f, x2 + 0.032f, doorTopY + 0.008f, doorMaxZ + 0.075f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false, blocksLos = true)
-            addBox(x1 - 0.036f, doorTopY, doorMinZ - 0.085f, x2 + 0.036f, doorTopY + 0.075f, doorMaxZ + 0.085f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false, blocksLos = true)
+            addBox(x1 - 0.028f, bottomY + 0.004f, doorMinZ - 0.072f, x2 + 0.028f, doorTopY - 0.006f, doorMinZ + 0.014f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false, blocksLos = true)
+            addBox(x1 - 0.028f, bottomY + 0.004f, doorMaxZ - 0.014f, x2 + 0.028f, doorTopY - 0.006f, doorMaxZ + 0.072f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false, blocksLos = true)
+            addBox(x1 - 0.034f, doorTopY - 0.010f, doorMinZ - 0.086f, x2 + 0.034f, doorTopY + 0.074f, doorMaxZ + 0.086f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false, blocksLos = true)
         }
 
         /**
@@ -474,6 +474,13 @@ object HouseLayoutBuilder {
                 mesh.addCylinder(cx + ox, ceilingY - 0.56f, cz + oz, 0.035f, 0.10f, 8, TINT_BRASS.first, TINT_BRASS.second, TINT_BRASS.third, TextureAtlasBuilder.TILE_METAL)
                 mesh.addRoundedDome(cx + ox, ceilingY - 0.46f, cz + oz, 0.07f, 0.09f, 0.07f, 3, 8, 1f, 0.96f, 0.84f, TextureAtlasBuilder.TILE_LAMP_GLOW)
             }
+        }
+
+        fun addCeilingPendantLamp(cx: Float, ceilingY: Float, cz: Float) {
+            mesh.addCylinder(cx, ceilingY - 0.03f, cz, 0.085f, 0.03f, 8, TINT_BRASS.first, TINT_BRASS.second, TINT_BRASS.third, TextureAtlasBuilder.TILE_METAL)
+            mesh.addCylinder(cx, ceilingY - 0.36f, cz, 0.018f, 0.34f, 6, TINT_DARK_WOOD.first, TINT_DARK_WOOD.second, TINT_DARK_WOOD.third, TextureAtlasBuilder.TILE_METAL)
+            mesh.addTaperedCylinder(cx, ceilingY - 0.44f, cz, 0.16f, 0.06f, 0.11f, 10, TINT_BRASS.first, TINT_BRASS.second, TINT_BRASS.third, TextureAtlasBuilder.TILE_METAL)
+            mesh.addRoundedDome(cx, ceilingY - 0.46f, cz, 0.09f, 0.10f, 0.09f, 3, 8, 1.0f, 0.94f, 0.78f, TextureAtlasBuilder.TILE_LAMP_GLOW)
         }
 
         fun addGrandfatherClock(cx: Float, floorY: Float, cz: Float, facing: String) {
@@ -789,6 +796,8 @@ object HouseLayoutBuilder {
         drawers.add(DrawerEntity("drawer_basement_bench", "Cellar Bench Drawer", Vec3(-4.82f, -2.38f, -2.9f), 0.64f, 0.20f, 0.96f, Vec3(1f, 0f, 0f), maxSlide = 0.40f))
         mesh.addCylinder(-1.5f, -0.68f, -2.5f, 0.02f, 0.45f, 6, 0.3f, 0.3f, 0.3f, TextureAtlasBuilder.TILE_METAL)
         mesh.addRoundedDome(-1.5f, -0.78f, -2.5f, 0.10f, 0.12f, 0.10f, 3, 8, 1f, 0.96f, 0.85f, TextureAtlasBuilder.TILE_LAMP_GLOW)
+        mesh.addCylinder(3.80f, -0.68f, -4.80f, 0.02f, 0.45f, 6, 0.3f, 0.3f, 0.3f, TextureAtlasBuilder.TILE_METAL)
+        mesh.addRoundedDome(3.80f, -0.78f, -4.80f, 0.10f, 0.12f, 0.10f, 3, 8, 1f, 0.96f, 0.85f, TextureAtlasBuilder.TILE_LAMP_GLOW)
 
         val breakerBoxBox = Aabb(-3.08f, -2.12f, 1.56f, -1.92f, -1.06f, 1.94f)
 
@@ -881,6 +890,7 @@ object HouseLayoutBuilder {
         // --- MAIN FOYER ---
         addRug(-1.1f, 0.0f, 4.0f, 1.1f, 9.2f)
         addChandelier(0.0f, 2.80f, 5.7f)
+        addCeilingPendantLamp(0.0f, 2.80f, -4.80f)
         addHollowCabinetUnit(1.8f, 0.0f, 7.6f, 2.9f, 0.82f, 9.1f, openFace = "WEST", midShelfY = 0.40f)
         cabinets.add(DoorEntity("cab_foyer_console", "Foyer Console Cabinet", Vec3(1.80f, 0.05f, 7.68f), 1.34f, 0.70f, 0.05f, -90f, -198f, woodColor = TINT_WARM_WOOD))
         addPottedPlant(2.55f, 0.0f, 6.85f, scale = 0.95f)
@@ -895,6 +905,7 @@ object HouseLayoutBuilder {
 
         // --- BIG LIVING ROOM (X -11.5..-3.2, Z 1.2..9.5) ---
         addRug(-9.8f, 0.0f, 3.6f, -5.8f, 7.2f)
+        addCeilingPendantLamp(-7.20f, 2.80f, 5.10f)
         // Brick Fireplace + Stepped Oak Mantlepiece + Hearth Apron + Fire Irons + Logs & Embers
         addBox(-11.378f, 0.002f, 3.6f, -10.35f, 2.85f, 6.6f, TextureAtlasBuilder.TILE_FIREPLACE_BRICK)
         addBox(-10.348f, 0.003f, 3.55f, -9.96f, 0.092f, 6.65f, TextureAtlasBuilder.TILE_BASEMENT_STONE, TINT_WHITE, collide = false)
@@ -1099,6 +1110,7 @@ object HouseLayoutBuilder {
 
         // --- BIG STUDY & SAFE ROOM (X 3.2..11.5, Z -9.0..1.2) ---
         addRug(5.2f, 0.0f, -6.5f, 9.6f, -2.2f)
+        addCeilingPendantLamp(7.30f, 2.80f, -4.50f)
         // Executive Desk with real hollowed pedestal chest, leather desk blotter & brass inkwell
         addHollowCabinetUnit(7.80f, 0.0f, -6.75f, 8.65f, 0.70f, -4.85f, openFace = "WEST", bodyTint = TINT_DARK_WOOD, midShelfY = 0.36f)
         addTableWithChairs(8.5f, 0.0f, -5.8f, 1.4f, 2.2f, chairsCount = 2)
@@ -1181,7 +1193,7 @@ object HouseLayoutBuilder {
         // --- WIDENED UPPER HALLWAY ---
         addRug(-1.6f, 3.0f, 4.4f, 1.6f, 7.6f)
         addRoundTable(0.0f, 3.0f, 6.0f, radius = 0.85f)
-        addChandelier(0.0f, 5.90f, 6.0f)
+        addChandelier(0.0f, 6.04f, 6.0f)
         addPottedPlant(-4.0f, 3.0f, 8.8f, scale = 0.9f)
         addPottedPlant(4.0f, 3.0f, 8.8f, scale = 0.9f)
         // Hallway Upholstered Bench along East South Wall
@@ -1191,6 +1203,7 @@ object HouseLayoutBuilder {
 
         // --- MASTER BEDROOM (Spawn Room) — Layered Realistic Carved Four-Poster Canopy/Finial Bed ---
         addRug(-10.0f, 3.0f, 2.5f, -5.6f, 7.6f)
+        addCeilingPendantLamp(-8.00f, 6.04f, 4.80f)
         // Side rail apron & slats keeping 0.42m open crawl gap under bed (3.00..3.42)
         addBox(-11.022f, 3.42f, 1.32f, -8.84f, 3.55f, 3.28f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD)
         // Paneled Headboard + stepped crown + turned finial posts
@@ -1241,6 +1254,7 @@ object HouseLayoutBuilder {
 
         // --- GUEST BEDROOM — Layered Carved Oak/Emerald Bed ---
         addRug(5.8f, 3.0f, 2.4f, 9.8f, 7.2f)
+        addCeilingPendantLamp(8.00f, 6.04f, 4.80f)
         addBox(8.84f, 3.42f, 1.62f, 11.002f, 3.55f, 3.58f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD)
         addBox(11.00f, 3.002f, 1.58f, 11.22f, 4.244f, 3.62f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD)
         addBox(10.96f, 3.64f, 1.78f, 11.004f, 4.14f, 3.42f, TextureAtlasBuilder.MAT_OAK_FURNITURE, TINT_OAK_WOOD, collide = false)
@@ -1286,6 +1300,7 @@ object HouseLayoutBuilder {
         addSofa(cx = 10.55f, floorY = 3.0f, cz = 7.9f, length = 1.05f, depth = 0.88f, facing = "WEST", tint = TINT_SOFA_VELVET_PLUM)
 
         // --- DARK NURSERY (X -11.5..-4.6, Z -9.0..-1.0, Y=3.0) ---
+        addCeilingPendantLamp(-8.00f, 6.04f, -5.00f)
         // THE SCREAM (4th Gallery Painting) mounted in ornate frame on Dark Nursery East Wall facing West!
         addFramedPainting(-4.72f, 4.68f, -7.15f, artWidth = 0.98f, artHeight = 0.98f, facing = "WEST", paintingMatId = TextureAtlasBuilder.MAT_PAINTING_SCREAM)
         addBox(-11.3f, 3.002f, -8.5f, -10.2f, 5.1f, -6.9f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, blocksLos = true)
@@ -1324,6 +1339,7 @@ object HouseLayoutBuilder {
         addSofa(cx = -10.55f, floorY = 3.0f, cz = -2.30f, length = 1.05f, depth = 0.88f, facing = "EAST", tint = TINT_SOFA_VELVET_PLUM)
 
         // --- ATTIC WORKSHOP (X 4.6..11.5, Z -9.0..-1.0, Y=3.0) ---
+        addCeilingPendantLamp(8.00f, 6.04f, -5.00f)
         addHollowCabinetUnit(8.8f, 3.0f, -8.7f, 11.3f, 3.88f, -6.5f, openFace = "SOUTH", bodyTile = TextureAtlasBuilder.MAT_OAK_FURNITURE, bodyTint = TINT_OAK_WOOD, midShelfY = 3.44f)
         drawers.add(DrawerEntity("drawer_attic_bench", "Workshop Drawer", Vec3(9.45f, 3.64f, -6.82f), 1.06f, 0.20f, 0.64f, Vec3(0f, 0f, 1f), maxSlide = 0.40f, woodColor = TINT_OAK_WOOD))
         cabinets.add(DoorEntity("cab_attic_bench", "Workshop Cabinet", Vec3(10.12f, 3.04f, -6.50f), 1.08f, 0.74f, 0.045f, 0f, -108f, woodColor = TINT_OAK_WOOD))
@@ -1492,18 +1508,25 @@ object HouseLayoutBuilder {
         // 6C-2. VICTORIAN MANOR EXTERIOR ARCHITECTURE (ROOF, CHIMNEYS, COLUMNS, LIT WINDOWS)
         // =========================================================================
         val stoneTrimTint = Triple(0.58f, 0.59f, 0.62f)
-        // Stone Foundation Skirt around entire manor
-        addBox(-11.74f, -0.35f, -9.24f, 11.74f, 0.36f, -9.08f, TextureAtlasBuilder.TILE_BASEMENT_STONE, stoneTrimTint, collide = false)
-        addBox(-11.74f, -0.35f, 9.58f, 11.74f, 0.36f, 9.74f, TextureAtlasBuilder.TILE_BASEMENT_STONE, stoneTrimTint, collide = false)
-        addBox(-11.74f, -0.35f, -9.24f, -11.58f, 0.36f, 9.74f, TextureAtlasBuilder.TILE_BASEMENT_STONE, stoneTrimTint, collide = false)
-        addBox(11.58f, -0.35f, -9.24f, 11.74f, 0.36f, 9.74f, TextureAtlasBuilder.TILE_BASEMENT_STONE, stoneTrimTint, collide = false)
+        // Stone Foundation Skirt around entire manor (flush outside exterior walls, clear of doorways)
+        addBox(-11.76f, -0.35f, -9.26f, -0.86f, 0.36f, -9.124f, TextureAtlasBuilder.TILE_BASEMENT_STONE, stoneTrimTint, collide = false)
+        addBox(0.86f, -0.35f, -9.26f, 11.76f, 0.36f, -9.124f, TextureAtlasBuilder.TILE_BASEMENT_STONE, stoneTrimTint, collide = false)
+        addBox(-11.76f, -0.35f, 9.624f, -0.86f, 0.36f, 9.76f, TextureAtlasBuilder.TILE_BASEMENT_STONE, stoneTrimTint, collide = false)
+        addBox(0.86f, -0.35f, 9.624f, 11.76f, 0.36f, 9.76f, TextureAtlasBuilder.TILE_BASEMENT_STONE, stoneTrimTint, collide = false)
+        addBox(-11.76f, -0.35f, -9.26f, -11.624f, 0.36f, 9.76f, TextureAtlasBuilder.TILE_BASEMENT_STONE, stoneTrimTint, collide = false)
+        addBox(11.624f, -0.35f, -9.26f, 11.76f, 0.36f, 9.76f, TextureAtlasBuilder.TILE_BASEMENT_STONE, stoneTrimTint, collide = false)
 
-        // Horizontal Stone & Timber Belt Cornice separating 1st & 2nd floor + Upper Roof Eaves
+        // Horizontal Stone & Timber Belt Cornice separating 1st & 2nd floor + Upper Roof Eaves (zero wall/doorway overlap)
         for (bandY in listOf(2.86f, 5.98f)) {
-            addBox(-11.76f, bandY, -9.24f, 11.76f, bandY + 0.16f, -9.08f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
-            addBox(-11.76f, bandY, 9.58f, 11.76f, bandY + 0.16f, 9.74f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
-            addBox(-11.76f, bandY, -9.24f, -11.58f, bandY + 0.16f, 9.74f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
-            addBox(11.58f, bandY, -9.24f, 11.76f, bandY + 0.16f, 9.74f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
+            addBox(-11.78f, bandY, -9.28f, 11.78f, bandY + 0.16f, -9.124f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
+            if (bandY < 3.5f) {
+                addBox(-11.78f, bandY, 9.624f, -0.86f, bandY + 0.16f, 9.78f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
+                addBox(0.86f, bandY, 9.624f, 11.78f, bandY + 0.16f, 9.78f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
+            } else {
+                addBox(-11.78f, bandY, 9.624f, 11.78f, bandY + 0.16f, 9.78f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
+            }
+            addBox(-11.78f, bandY, -9.28f, -11.624f, bandY + 0.16f, 9.78f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
+            addBox(11.624f, bandY, -9.28f, 11.78f, bandY + 0.16f, 9.78f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
         }
 
         // 4 Corner Stone Quoin Pilasters
@@ -1581,26 +1604,28 @@ object HouseLayoutBuilder {
         }
 
         // =========================================================================
-        // 6D. 360-DEGREE CURVED STORMY NIGHT SKY DOME & HALOED FULL MOON
+        // 6D. NATURAL 360-DEGREE INFINITE-LOOKING NIGHT SKY SPHERE
         // =========================================================================
         val skyBucket = mesh.bucket(TextureAtlasBuilder.MAT_NIGHT_SKY)
-        val domeR = 35.5f
-        val azSegs = 24
-        val elRings = 5
-        val elevHeights = floatArrayOf(-1.5f, 6.5f, 14.5f, 22.0f, 28.5f, 33.5f)
-        val elevRadii = floatArrayOf(domeR, domeR * 0.96f, domeR * 0.84f, domeR * 0.64f, domeR * 0.36f, 0.0f)
+        val skyRadius = 110.0f
+        val azSegs = 32
+        val elRings = 12
+        val minPhi = Math.toRadians(-18.0)
+        val maxPhi = Math.toRadians(90.0)
         for (ring in 0 until elRings) {
-            val y0 = elevHeights[ring]
-            val y1 = elevHeights[ring + 1]
-            val r0 = elevRadii[ring]
-            val r1 = elevRadii[ring + 1]
+            val phi0 = minPhi + (maxPhi - minPhi) * (ring.toDouble() / elRings)
+            val phi1 = minPhi + (maxPhi - minPhi) * ((ring + 1).toDouble() / elRings)
+            val y0 = (kotlin.math.sin(phi0) * skyRadius).toFloat()
+            val y1 = (kotlin.math.sin(phi1) * skyRadius).toFloat()
+            val r0 = (kotlin.math.cos(phi0) * skyRadius).toFloat()
+            val r1 = (kotlin.math.cos(phi1) * skyRadius).toFloat()
             val v0 = 1.0f - (ring.toFloat() / elRings)
             val v1 = 1.0f - ((ring + 1).toFloat() / elRings)
             for (seg in 0 until azSegs) {
                 val a0 = (2.0 * Math.PI * seg / azSegs).toFloat()
                 val a1 = (2.0 * Math.PI * (seg + 1) / azSegs).toFloat()
-                val u0 = (seg.toFloat() / azSegs) * 3.0f
-                val u1 = ((seg + 1).toFloat() / azSegs) * 3.0f
+                val u0 = seg.toFloat() / azSegs
+                val u1 = (seg + 1).toFloat() / azSegs
                 val x00 = kotlin.math.cos(a0) * r0; val z00 = kotlin.math.sin(a0) * r0
                 val x10 = kotlin.math.cos(a1) * r0; val z10 = kotlin.math.sin(a1) * r0
                 val x01 = kotlin.math.cos(a0) * r1; val z01 = kotlin.math.sin(a0) * r1
@@ -1612,7 +1637,7 @@ object HouseLayoutBuilder {
                     skyBucket.addTri(
                         x00, y0, z00, u0, v0,
                         x10, y0, z10, u1, v0,
-                        0f, y1, 0f, (u0 + u1) * 0.5f, 0f,
+                        0f, skyRadius, 0f, (u0 + u1) * 0.5f, 0f,
                         0f, -1f, 0f, 1f, 1f, 1f
                     )
                 } else {
@@ -1626,34 +1651,27 @@ object HouseLayoutBuilder {
                 }
             }
         }
-        // Softly Blended Glowing Pale Moon with Atmospheric Halo above South Pines
-        mesh.blendBucket(TextureAtlasBuilder.MAT_MOON_DISC).addQuad(
-            6.6f, 10.6f, 30.8f, 0f, 0f, -1f, 0f, 1f, 1f, 1f, 1f, 1f,
-            0.2f, 10.6f, 30.8f, 0f, 0f, -1f, 1f, 1f, 1f, 1f, 1f, 1f,
-            0.2f, 17.0f, 30.8f, 0f, 0f, -1f, 1f, 0f, 1f, 1f, 1f, 1f,
-            6.6f, 17.0f, 30.8f, 0f, 0f, -1f, 0f, 0f, 1f, 1f, 1f, 1f
-        )
 
         val alarmWireBox = Aabb(0.76f, 1.05f, 9.16f, 1.16f, 1.72f, 9.52f)
 
         // =========================================================================
         // 7. DOORS (Rendered in HouseRenderer with dedicated 6-Panel Wood & Iron Gate textures)
         // =========================================================================
-        doors.add(DoorEntity("door_front_exit", "Front Exit Door", Vec3(-0.75f, 0.0f, 9.5f), 1.5f, 2.30f, 0.10f, 0f, -95f, lockType = DoorLockType.FRONT_EXIT, woodColor = Triple(0.74f, 0.48f, 0.38f)))
-        doors.add(DoorEntity("door_backyard_gate", "Backyard Gate", Vec3(-0.95f, 0.0f, -18.50f), 1.90f, 2.25f, 0.10f, 0f, 95f, lockType = DoorLockType.BACKYARD_GATE, woodColor = Triple(0.56f, 0.60f, 0.65f)))
-        doors.add(DoorEntity("door_backyard", "Backyard Door", Vec3(-0.75f, 0.0f, -9.0f), 1.5f, 2.30f, 0.08f, 0f, 95f, woodColor = TINT_DARK_WOOD))
-        doors.add(DoorEntity("door_shed", "Tool Shed Door", Vec3(-6.2f, 0.0f, -15.9f), 1.4f, 2.20f, 0.08f, 90f, 185f, woodColor = TINT_WARM_WOOD))
-        doors.add(DoorEntity("door_living", "Living Room Door", Vec3(-3.2f, 0.0f, 4.6f), 1.5f, 2.30f, 0.08f, -90f, -185f, woodColor = TINT_WARM_WOOD))
-        doors.add(DoorEntity("door_kitchen", "Kitchen Door", Vec3(3.2f, 0.0f, 4.6f), 1.5f, 2.30f, 0.08f, -90f, 5f, woodColor = TINT_WARM_WOOD))
-        doors.add(DoorEntity("door_bathroom", "Bathroom Door", Vec3(-3.2f, 0.0f, -4.2f), 1.5f, 2.30f, 0.08f, -90f, -185f, woodColor = TINT_OAK_WOOD))
-        doors.add(DoorEntity("door_study", "Study Door", Vec3(6.3f, 0.0f, 1.2f), 1.5f, 2.30f, 0.08f, 0f, 95f, woodColor = TINT_DARK_WOOD))
-        doors.add(DoorEntity("door_basement", "Basement Door", Vec3(1.22f, 0.0f, -0.9f), 1.64f, 2.30f, 0.08f, 0f, -95f, woodColor = TINT_DARK_WOOD))
+        doors.add(DoorEntity("door_front_exit", "Front Exit Door", Vec3(-0.75f, 0.0f, 9.5f), 1.5f, 2.285f, 0.10f, 0f, -95f, lockType = DoorLockType.FRONT_EXIT, woodColor = Triple(0.74f, 0.48f, 0.38f)))
+        doors.add(DoorEntity("door_backyard_gate", "Backyard Gate", Vec3(-0.95f, 0.0f, -18.50f), 1.90f, 2.235f, 0.10f, 0f, 95f, lockType = DoorLockType.BACKYARD_GATE, woodColor = Triple(0.56f, 0.60f, 0.65f)))
+        doors.add(DoorEntity("door_backyard", "Backyard Door", Vec3(-0.75f, 0.0f, -9.0f), 1.5f, 2.285f, 0.08f, 0f, 95f, woodColor = TINT_DARK_WOOD))
+        doors.add(DoorEntity("door_shed", "Tool Shed Door", Vec3(-6.2f, 0.0f, -15.9f), 1.4f, 2.185f, 0.08f, 90f, 185f, woodColor = TINT_WARM_WOOD))
+        doors.add(DoorEntity("door_living", "Living Room Door", Vec3(-3.2f, 0.0f, 4.6f), 1.5f, 2.285f, 0.08f, -90f, -185f, woodColor = TINT_WARM_WOOD))
+        doors.add(DoorEntity("door_kitchen", "Kitchen Door", Vec3(3.2f, 0.0f, 4.6f), 1.5f, 2.285f, 0.08f, -90f, 5f, woodColor = TINT_WARM_WOOD))
+        doors.add(DoorEntity("door_bathroom", "Bathroom Door", Vec3(-3.2f, 0.0f, -4.2f), 1.5f, 2.285f, 0.08f, -90f, -185f, woodColor = TINT_OAK_WOOD))
+        doors.add(DoorEntity("door_study", "Study Door", Vec3(6.3f, 0.0f, 1.2f), 1.5f, 2.285f, 0.08f, 0f, 95f, woodColor = TINT_DARK_WOOD))
+        doors.add(DoorEntity("door_basement", "Basement Door", Vec3(1.22f, 0.0f, -0.9f), 1.64f, 2.285f, 0.08f, 0f, -95f, woodColor = TINT_DARK_WOOD))
         doors.add(DoorEntity("door_safe", "Iron Safe", Vec3(10.1f, 0.14f, -1.68f), 1.06f, 1.12f, 0.08f, -90f, -185f, lockType = DoorLockType.SAFE_DOOR, woodColor = Triple(0.55f, 0.58f, 0.62f)))
-        doors.add(DoorEntity("door_master_bed", "Master Bedroom Door", Vec3(-4.6f, 3.0f, 4.6f), 1.5f, 2.30f, 0.08f, -90f, -185f, woodColor = TINT_WARM_WOOD))
-        doors.add(DoorEntity("door_guest_bed", "Guest Bedroom Door", Vec3(4.6f, 3.0f, 4.6f), 1.5f, 2.30f, 0.08f, -90f, 5f, woodColor = TINT_WARM_WOOD))
-        doors.add(DoorEntity("door_nursery", "Nursery Door", Vec3(-4.6f, 3.0f, -4.6f), 1.5f, 2.30f, 0.08f, -90f, -185f, woodColor = TINT_DARK_WOOD))
-        doors.add(DoorEntity("door_attic", "Attic Workshop Door", Vec3(4.6f, 3.0f, -4.6f), 1.5f, 2.30f, 0.08f, -90f, 5f, woodColor = TINT_DARK_WOOD))
-        doors.add(DoorEntity("door_balcony", "Upper Balcony Door", Vec3(-0.75f, 3.0f, 9.5f), 1.5f, 2.30f, 0.08f, 0f, -95f, woodColor = TINT_DARK_WOOD))
+        doors.add(DoorEntity("door_master_bed", "Master Bedroom Door", Vec3(-4.6f, 3.0f, 4.6f), 1.5f, 2.285f, 0.08f, -90f, -185f, woodColor = TINT_WARM_WOOD))
+        doors.add(DoorEntity("door_guest_bed", "Guest Bedroom Door", Vec3(4.6f, 3.0f, 4.6f), 1.5f, 2.285f, 0.08f, -90f, 5f, woodColor = TINT_WARM_WOOD))
+        doors.add(DoorEntity("door_nursery", "Nursery Door", Vec3(-4.6f, 3.0f, -4.6f), 1.5f, 2.285f, 0.08f, -90f, -185f, woodColor = TINT_DARK_WOOD))
+        doors.add(DoorEntity("door_attic", "Attic Workshop Door", Vec3(4.6f, 3.0f, -4.6f), 1.5f, 2.285f, 0.08f, -90f, 5f, woodColor = TINT_DARK_WOOD))
+        doors.add(DoorEntity("door_balcony", "Upper Balcony Door", Vec3(-0.75f, 3.0f, 9.5f), 1.5f, 2.285f, 0.08f, 0f, -95f, woodColor = TINT_DARK_WOOD))
 
         // =========================================================================
         // 8. FULL-HOUSE SEEDED ITEMS (Escape Keys/Tools + Defense + Pickable Decor Props)

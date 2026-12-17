@@ -302,8 +302,8 @@ fun ItemType.physicsSpec(): ItemPhysicsSpec = when (this) {
         bounciness = 0.28f, rolliness = 0.34f, tippedPitchDeg = 86f, tippedRollDeg = 0f
     )
     ItemType.PORCELAIN_MUG -> ItemPhysicsSpec(
-        centerLocalY = 0.058f, projRadius = 0.068f, restContactRadius = 0.056f,
-        bounciness = 0.26f, rolliness = 0.72f, tippedPitchDeg = 90f, tippedRollDeg = 0f
+        centerLocalY = 0.054f, projRadius = 0.068f, restContactRadius = 0.052f,
+        bounciness = 0.24f, rolliness = 0.30f, tippedPitchDeg = 88f, tippedRollDeg = 0f
     )
 }
 

@@ -521,11 +521,17 @@ class HouseEngine(
                         target.item.type.maxCharges
                     }
                     if (prev != null) {
+                        val dropPos = if (target.item.containerId == null && (kotlin.math.abs(target.item.restPitchDeg) > 1f || kotlin.math.abs(target.item.restRollDeg) > 1f)) {
+                            val supportY = solveProjectileSupportY(target.item.position.x, target.item.position.z, target.item.position.y + 0.1f)
+                            Vec3(target.item.position.x, supportY, target.item.position.z)
+                        } else {
+                            target.item.position
+                        }
                         world.items.add(
                             WorldItem(
                                 id = "swapped_${prev.name}_${System.nanoTime()}",
                                 type = prev,
-                                position = target.item.position,
+                                position = dropPos,
                                 isCollected = false,
                                 containerId = target.item.containerId,
                                 chargesRemaining = prevCharges
@@ -1289,7 +1295,7 @@ class HouseEngine(
         if (BackyardTerrain.isInsideBackyardWalkArea(x, z) &&
             !BackyardTerrain.isInsideShed(x, z) &&
             resolvedY <= 0.02f &&
-            curY in -0.5f..0.95f
+            curY >= -0.5f
         ) {
             val terrainY = BackyardTerrain.heightAt(x, z)
             if (terrainY <= curY + 0.25f) return terrainY
@@ -1565,7 +1571,7 @@ class HouseEngine(
                             } else {
                                 travelYaw
                             }
-                            if (!spec.staysFlat) {
+                            if (!spec.staysFlat && spec.rolliness > 0.35f) {
                                 val rEff = spec.restContactRadius.coerceAtLeast(0.03f)
                                 item.barrelSpinDeg = (item.barrelSpinDeg + (stepDist / rEff) * radToDeg * spec.rolliness) % 360f
                             }

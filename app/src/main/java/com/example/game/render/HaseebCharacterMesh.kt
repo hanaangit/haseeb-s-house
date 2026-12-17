@@ -218,18 +218,6 @@ object HaseebCharacterMesh {
                 uvBack = UV_TORSO_BACK,
                 uvSide = UV_HOODIE_DARK
             )
-            // Raised coat collar framing neck
-            addOrganicRings(
-                rings = listOf(
-                    Ring(y = 0.62f, rx = 0.116f, rz = 0.098f, zOffset = 0.016f),
-                    Ring(y = 0.70f, rx = 0.126f, rz = 0.106f, zOffset = 0.006f)
-                ),
-                segments = 12,
-                uvFront = UV_HOODIE_DARK,
-                uvBack = UV_HOODIE_DARK,
-                uvSide = UV_HOODIE_DARK,
-                tintR = 0.82f, tintG = 0.80f, tintB = 0.82f
-            )
         }.toFloatArray()
 
         // 3. Slender Tapered Human Arms + Layered Cuffs & Gaunt Hands

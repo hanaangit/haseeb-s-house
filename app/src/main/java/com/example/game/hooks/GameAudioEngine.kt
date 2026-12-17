@@ -2,9 +2,7 @@ package com.example.game.hooks
 
 import android.content.Context
 import android.media.AudioAttributes
-import android.media.AudioFormat
 import android.media.AudioManager
-import android.media.AudioTrack
 import android.media.MediaPlayer
 import android.media.SoundPool
 import android.media.audiofx.PresetReverb
@@ -20,10 +18,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
-import kotlin.math.exp
 import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.random.Random
@@ -33,7 +29,6 @@ import kotlin.random.Random
  * - Android Spatializer (API 32+ SPATIALIZATION_BEHAVIOR_AUTO) + subtle room acoustic reverb.
  * - Real-time 3D HRTF-inspired L/R stereo panning, distance roll-off, and wall occlusion.
  * - Smooth coroutine volume fades on every screen, hunt, pause, and main-menu transition (zero abrupt cuts).
- * - Stereo storm rain/wind ambience layer modulated smoothly between indoors and backyard outdoors.
  */
 class GameAudioEngine(private val context: Context) {
 
@@ -42,8 +37,6 @@ class GameAudioEngine(private val context: Context) {
     private var menuThemePlayer: MediaPlayer? = null
     private var huntMediaPlayer: MediaPlayer? = null
     private var ambientNoisePlayer: MediaPlayer? = null
-    private var fallbackChaseTrack: AudioTrack? = null
-    private var stormAmbienceTrack: AudioTrack? = null
 
     private val activeReverbs = mutableListOf<PresetReverb>()
 
@@ -51,7 +44,6 @@ class GameAudioEngine(private val context: Context) {
     private var huntFadeJob: Job? = null
     private var ambientFadeJob: Job? = null
     private var pauseFadeJob: Job? = null
-    private var stormFadeJob: Job? = null
     private var randomNoiseJob: Job? = null
 
     @Volatile
@@ -77,12 +69,6 @@ class GameAudioEngine(private val context: Context) {
 
     @Volatile
     private var currentAmbientPan = 0f
-
-    @Volatile
-    private var currentStormGain = 0f
-
-    @Volatile
-    private var listenerIsOutdoors = false
 
     @Volatile
     private var listenerX = 0f
@@ -241,13 +227,12 @@ class GameAudioEngine(private val context: Context) {
             applyMenuVolume(currentMenuGain * field)
             applyHuntVolume(currentHuntGain * field)
             applyAmbientVolume(currentAmbientGain * field, currentAmbientPan)
-            applyStormVolume(currentStormGain * field)
         }
 
     fun updateSpatialListener(
         pos: Vec3,
         yawDeg: Float,
-        isOutdoors: Boolean = false,
+        @Suppress("UNUSED_PARAMETER") isOutdoors: Boolean = false,
         lineOfSightFn: ((Vec3, Vec3) -> Boolean)? = null
     ) {
         listenerX = pos.x
@@ -256,12 +241,6 @@ class GameAudioEngine(private val context: Context) {
         listenerYawDeg = yawDeg
         if (lineOfSightFn != null) {
             occlusionLosFn = lineOfSightFn
-        }
-        if (listenerIsOutdoors != isOutdoors) {
-            listenerIsOutdoors = isOutdoors
-            if (!isPausedOrStopped && isInGameMode) {
-                fadeStormGainTo(computeTargetStormGain(), durationMs = 650L)
-            }
         }
     }
 
@@ -350,7 +329,6 @@ class GameAudioEngine(private val context: Context) {
                 }
             }
         }
-        startOrFadeStormAmbience(computeTargetStormGain(), durationMs = 700L)
     }
 
     fun startAmbientBackground() {
@@ -414,7 +392,6 @@ class GameAudioEngine(private val context: Context) {
                     return
                 }
             }
-            startFallbackChaseLoop()
         } else {
             fadeHuntGainTo(targetGain = 0f, durationMs = 520L, pauseAtZero = true)
         }
@@ -429,7 +406,6 @@ class GameAudioEngine(private val context: Context) {
         menuFadeJob?.cancel()
         huntFadeJob?.cancel()
         ambientFadeJob?.cancel()
-        stormFadeJob?.cancel()
         pauseFadeJob?.cancel()
 
         if (immediate) {
@@ -446,7 +422,6 @@ class GameAudioEngine(private val context: Context) {
             val startMenu = currentMenuGain
             val startHunt = currentHuntGain
             val startAmbient = currentAmbientGain
-            val startStorm = currentStormGain
             val steps = 16
             val stepDelay = 20L // ~320ms smooth fade out
             for (i in 1..steps) {
@@ -455,11 +430,9 @@ class GameAudioEngine(private val context: Context) {
                 currentMenuGain = startMenu * rem
                 currentHuntGain = startHunt * rem
                 currentAmbientGain = startAmbient * rem
-                currentStormGain = startStorm * rem
                 applyMenuVolume(currentMenuGain * musicVolume)
                 applyHuntVolume(currentHuntGain * musicVolume)
                 applyAmbientVolume(currentAmbientGain * musicVolume, currentAmbientPan)
-                applyStormVolume(currentStormGain * musicVolume)
                 delay(stepDelay)
             }
             if (isPausedOrStopped) {
@@ -472,7 +445,6 @@ class GameAudioEngine(private val context: Context) {
         currentMenuGain = 0f
         currentHuntGain = 0f
         currentAmbientGain = 0f
-        currentStormGain = 0f
         runCatching {
             if (menuThemePlayer?.isPlaying == true) {
                 menuThemePlayer?.pause()
@@ -491,8 +463,6 @@ class GameAudioEngine(private val context: Context) {
             ambientNoisePlayer?.release()
         }
         ambientNoisePlayer = null
-        runCatching { fallbackChaseTrack?.pause() }
-        runCatching { stormAmbienceTrack?.pause() }
     }
 
     fun resumeGameplayAudio(inGame: Boolean, isHunting: Boolean) {
@@ -515,7 +485,6 @@ class GameAudioEngine(private val context: Context) {
         menuFadeJob?.cancel()
         huntFadeJob?.cancel()
         ambientFadeJob?.cancel()
-        stormFadeJob?.cancel()
         randomNoiseJob?.cancel()
         isRandomNoisesActive = false
         isHuntMusicPlaying = false
@@ -537,18 +506,6 @@ class GameAudioEngine(private val context: Context) {
             ambientNoisePlayer?.release()
         }
         ambientNoisePlayer = null
-
-        runCatching {
-            fallbackChaseTrack?.stop()
-            fallbackChaseTrack?.release()
-        }
-        fallbackChaseTrack = null
-
-        runCatching {
-            stormAmbienceTrack?.stop()
-            stormAmbienceTrack?.release()
-        }
-        stormAmbienceTrack = null
 
         synchronized(activeReverbs) {
             for (rev in activeReverbs) {
@@ -754,14 +711,6 @@ class GameAudioEngine(private val context: Context) {
         }
     }
 
-    private fun computeTargetStormGain(): Float {
-        return when {
-            !isInGameMode -> 0.24f
-            listenerIsOutdoors -> 0.34f
-            else -> 0.11f
-        }
-    }
-
     private fun applyMenuVolume(vol: Float) {
         val clamped = vol.coerceIn(0f, 1f)
         runCatching { menuThemePlayer?.setVolume(clamped, clamped) }
@@ -770,7 +719,6 @@ class GameAudioEngine(private val context: Context) {
     private fun applyHuntVolume(vol: Float) {
         val clamped = vol.coerceIn(0f, 1f)
         runCatching { huntMediaPlayer?.setVolume(clamped, clamped) }
-        runCatching { fallbackChaseTrack?.setVolume((clamped * 0.92f).coerceIn(0f, 1f)) }
     }
 
     private fun applyAmbientVolume(vol: Float, pan: Float) {
@@ -779,11 +727,6 @@ class GameAudioEngine(private val context: Context) {
         val left = (clamped * if (pan >= 0f) (1f - absPan * 0.65f) else 1f).coerceIn(0f, 1f)
         val right = (clamped * if (pan <= 0f) (1f - absPan * 0.65f) else 1f).coerceIn(0f, 1f)
         runCatching { ambientNoisePlayer?.setVolume(left, right) }
-    }
-
-    private fun applyStormVolume(vol: Float) {
-        val clamped = vol.coerceIn(0f, 1f)
-        runCatching { stormAmbienceTrack?.setVolume(clamped) }
     }
 
     private fun fadeMenuGainTo(targetGain: Float, durationMs: Long) {
@@ -827,59 +770,7 @@ class GameAudioEngine(private val context: Context) {
                         huntMediaPlayer?.seekTo(0)
                     }
                 }
-                runCatching { fallbackChaseTrack?.pause() }
             }
-        }
-    }
-
-    private fun fadeStormGainTo(targetGain: Float, durationMs: Long) {
-        stormFadeJob?.cancel()
-        stormFadeJob = scope.launch {
-            val startGain = currentStormGain
-            val steps = 14
-            val stepDelay = (durationMs / steps).coerceAtLeast(20L)
-            for (i in 1..steps) {
-                if (!isActive || isPausedOrStopped) return@launch
-                val t = i.toFloat() / steps
-                currentStormGain = startGain + (targetGain - startGain) * t
-                applyStormVolume(currentStormGain * musicVolume)
-                delay(stepDelay)
-            }
-            currentStormGain = targetGain
-            applyStormVolume(currentStormGain * musicVolume)
-        }
-    }
-
-    private fun startOrFadeStormAmbience(targetGain: Float, durationMs: Long) {
-        if (stormAmbienceTrack == null) {
-            scope.launch {
-                val track = buildStereoLoopingTrack(durationSec = 4, sampleRate = 16000) { t, idx ->
-                    val phase = t * 2.0 * PI
-                    // Deep storm wind + spatial stereo rain shimmer
-                    val windEnv = 0.55 + 0.45 * sin(phase * 0.25 + idx * 0.7)
-                    val rainBase = sin(phase * 197.3 + idx * 1.1) * 0.12 +
-                        sin(phase * 311.7 + idx * 2.3) * 0.10 +
-                        (Random.nextFloat() * 2f - 1f) * 0.42
-                    val rumble = sin(phase * 48.0 + sin(phase * 0.5) * 0.6) * (0.14 + 0.12 * sin(phase * 0.5))
-                    ((rainBase * 0.28 * windEnv) + rumble).toFloat()
-                }
-                stormAmbienceTrack = track
-                if (!isPausedOrStopped && track != null) {
-                    runCatching {
-                        currentStormGain = 0f
-                        track.setVolume(0f)
-                        track.play()
-                        fadeStormGainTo(computeTargetStormGain(), durationMs)
-                    }
-                }
-            }
-        } else {
-            runCatching {
-                if (stormAmbienceTrack?.playState != AudioTrack.PLAYSTATE_PLAYING) {
-                    stormAmbienceTrack?.play()
-                }
-            }
-            fadeStormGainTo(targetGain, durationMs)
         }
     }
 
@@ -939,35 +830,6 @@ class GameAudioEngine(private val context: Context) {
         }
     }
 
-    private fun startFallbackChaseLoop() {
-        if (fallbackChaseTrack == null) {
-            scope.launch {
-                val track = buildStereoLoopingTrack(durationSec = 2, sampleRate = 16000) { t, idx ->
-                    val beatPhase = (t * 4.0) % 1.0
-                    val kickEnv = exp(-14.0 * beatPhase)
-                    val kick = sin(2.0 * PI * (120.0 - 75.0 * beatPhase) * beatPhase) * kickEnv * 0.72
-                    val pulse = sin(2.0 * PI * (146.8 + idx * 0.6) * t) * 0.25 +
-                        sin(2.0 * PI * (155.6 - idx * 0.5) * t) * 0.25
-                    ((kick + pulse) * 0.85).toFloat()
-                }
-                fallbackChaseTrack = track
-                if (isHuntMusicPlaying && !isPausedOrStopped) {
-                    runCatching {
-                        track?.setVolume((currentHuntGain * musicVolume * 0.92f).coerceIn(0f, 1f))
-                        track?.play()
-                    }
-                    fadeHuntGainTo(targetGain = 1.0f, durationMs = 260L, pauseAtZero = false)
-                }
-            }
-        } else {
-            runCatching {
-                fallbackChaseTrack?.setVolume((currentHuntGain * musicVolume * 0.92f).coerceIn(0f, 1f))
-                fallbackChaseTrack?.play()
-            }
-            fadeHuntGainTo(targetGain = 1.0f, durationMs = 260L, pauseAtZero = false)
-        }
-    }
-
     // =========================================================================
     // TACTILE UI & 3D SPATIAL GAMEPLAY SFX
     // =========================================================================
@@ -1010,8 +872,8 @@ class GameAudioEngine(private val context: Context) {
 
     fun playFlashlightClick() {
         if (sfxVolume <= 0.01f) return
-        val vol = (0.50f * sfxVolume).coerceIn(0f, 1f)
-        playToneBurst(durationMs = 44, startFreq = 920f, endFreq = 580f, noiseMix = 0.25f, leftVol = vol, rightVol = vol)
+        val vol = (0.55f * sfxVolume).coerceIn(0f, 1f)
+        playPoolSample(uiTapId, leftVol = vol, rightVol = vol, rate = 1.32f)
     }
 
     fun playFootstep(
@@ -1095,15 +957,11 @@ class GameAudioEngine(private val context: Context) {
     }
 
     fun playThrowWhoosh() {
-        if (sfxVolume <= 0.01f) return
-        val vol = (0.52f * sfxVolume).coerceIn(0f, 1f)
-        playToneBurst(durationMs = 110, startFreq = 420f, endFreq = 185f, noiseMix = 0.72f, leftVol = vol, rightVol = vol)
+        // Real item drop / clatter sound plays cleanly on physical landing instead of synth whoosh
     }
 
     fun playPepperSpray() {
-        if (sfxVolume <= 0.01f) return
-        val vol = (0.78f * sfxVolume).coerceIn(0f, 1f)
-        playToneBurst(durationMs = 260, startFreq = 1750f, endFreq = 1180f, noiseMix = 0.94f, leftVol = vol, rightVol = vol)
+        // Intentionally silent rather than harsh synthesized white-noise burst
     }
 
     fun playTaserZap() {
@@ -1162,8 +1020,8 @@ class GameAudioEngine(private val context: Context) {
 
     fun playPickupItem() {
         if (sfxVolume <= 0.01f) return
-        val vol = (0.56f * sfxVolume).coerceIn(0f, 1f)
-        playToneBurst(durationMs = 120, startFreq = 520f, endFreq = 840f, noiseMix = 0.05f, leftVol = vol, rightVol = vol)
+        val vol = (0.44f * sfxVolume).coerceIn(0f, 1f)
+        playPoolSample(uiTapId, leftVol = vol, rightVol = vol, rate = 1.15f)
     }
 
     fun playDropItem(itemType: ItemType? = null, lightImpact: Boolean = false, sourcePos: Vec3? = null) {
@@ -1205,14 +1063,14 @@ class GameAudioEngine(private val context: Context) {
 
     fun playUnlock(sourcePos: Vec3? = null) {
         if (sfxVolume <= 0.01f) return
-        val (l, r) = computeSpatialGains(sourcePos, baseGain = 0.68f * sfxVolume, maxRange = 12.0f, applyOcclusion = false)
-        playToneBurst(durationMs = 190, startFreq = 440f, endFreq = 690f, noiseMix = 0.10f, leftVol = l, rightVol = r)
+        val (l, r) = computeSpatialGains(sourcePos, baseGain = 0.72f * sfxVolume, maxRange = 12.0f, applyOcclusion = false)
+        playPoolSample(dropMetalClinkId, leftVol = l, rightVol = r, rate = 1.18f)
     }
 
     fun playLockedRattle(sourcePos: Vec3? = null) {
         if (sfxVolume <= 0.01f) return
-        val (l, r) = computeSpatialGains(sourcePos, baseGain = 0.65f * sfxVolume, maxRange = 12.0f, applyOcclusion = false)
-        playToneBurst(durationMs = 110, startFreq = 138f, endFreq = 88f, noiseMix = 0.72f, leftVol = l, rightVol = r)
+        val (l, r) = computeSpatialGains(sourcePos, baseGain = 0.52f * sfxVolume, maxRange = 12.0f, applyOcclusion = false)
+        playPoolSample(doorCloseId, leftVol = l, rightVol = r, rate = 1.24f)
     }
 
     fun playNoiseClatter(itemType: ItemType? = null, label: String? = null, sourcePos: Vec3? = null) {
@@ -1268,110 +1126,20 @@ class GameAudioEngine(private val context: Context) {
     fun playHideToggle() {
         if (sfxVolume <= 0.01f) return
         val vol = (0.48f * sfxVolume).coerceIn(0f, 1f)
-        playToneBurst(durationMs = 120, startFreq = 195f, endFreq = 108f, noiseMix = 0.48f, leftVol = vol, rightVol = vol)
+        playPoolSample(smallCabinetOpenId, leftVol = vol, rightVol = vol, rate = 0.88f)
     }
 
-    fun playHaseebAlert(sourcePos: Vec3? = null) {
-        if (sfxVolume <= 0.01f) return
-        val (l, r) = computeSpatialGains(sourcePos, baseGain = 0.80f * sfxVolume, maxRange = 22.0f, applyOcclusion = false)
-        playToneBurst(durationMs = 300, startFreq = 260f, endFreq = 540f, noiseMix = 0.18f, leftVol = l, rightVol = r)
+    fun playHaseebAlert(@Suppress("UNUSED_PARAMETER") sourcePos: Vec3? = null) {
+        // Hunt music and spatial footsteps naturally signal Haseeb spotting the player
     }
 
-    fun playHaseebDisappointed(sourcePos: Vec3? = null) {
-        if (sfxVolume <= 0.01f) return
-        val (l, r) = computeSpatialGains(sourcePos, baseGain = 0.68f * sfxVolume, maxRange = 20.0f, applyOcclusion = true)
-        playToneBurst(durationMs = 390, startFreq = 240f, endFreq = 110f, noiseMix = 0.22f, leftVol = l, rightVol = r)
+    fun playHaseebDisappointed(@Suppress("UNUSED_PARAMETER") sourcePos: Vec3? = null) {
+        // No synthesized trombone tone
     }
 
     fun playKnockoutCatch(sourcePos: Vec3? = null) {
         if (sfxVolume <= 0.01f) return
-        val (l1, r1) = computeSpatialGains(sourcePos, baseGain = 0.96f * sfxVolume, maxRange = 16.0f, applyOcclusion = false)
-        playToneBurst(durationMs = 175, startFreq = 190f, endFreq = 52f, noiseMix = 0.48f, leftVol = l1, rightVol = r1)
-        scope.launch {
-            delay(150L)
-            val (l2, r2) = computeSpatialGains(sourcePos, baseGain = 0.90f * sfxVolume, maxRange = 16.0f, applyOcclusion = false)
-            playToneBurst(durationMs = 390, startFreq = 110f, endFreq = 34f, noiseMix = 0.35f, leftVol = l2, rightVol = r2)
-        }
-    }
-
-    private fun buildStereoLoopingTrack(
-        durationSec: Int,
-        sampleRate: Int,
-        generator: (Double, Int) -> Float
-    ): AudioTrack? {
-        return runCatching {
-            val frameCount = sampleRate * durationSec
-            val buffer = ShortArray(frameCount * 2)
-            for (i in 0 until frameCount) {
-                val t = i.toDouble() / sampleRate
-                val sL = generator(t, 0).coerceIn(-1f, 1f)
-                val sR = generator(t, 1).coerceIn(-1f, 1f)
-                buffer[i * 2] = (sL * Short.MAX_VALUE).toInt().toShort()
-                buffer[i * 2 + 1] = (sR * Short.MAX_VALUE).toInt().toShort()
-            }
-            val track = AudioTrack.Builder()
-                .setAudioAttributes(buildGameAudioAttributes(AudioAttributes.CONTENT_TYPE_MUSIC, spatialized = true))
-                .setAudioFormat(
-                    AudioFormat.Builder()
-                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                        .setSampleRate(sampleRate)
-                        .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
-                        .build()
-                )
-                .setBufferSizeInBytes(buffer.size * 2)
-                .setTransferMode(AudioTrack.MODE_STATIC)
-                .build()
-            track.write(buffer, 0, buffer.size)
-            track.setLoopPoints(0, frameCount, -1)
-            attachManorReverb(track.audioSessionId, PresetReverb.PRESET_MEDIUMROOM)
-            track
-        }.getOrNull()
-    }
-
-    private fun playToneBurst(
-        durationMs: Int,
-        startFreq: Float,
-        endFreq: Float,
-        noiseMix: Float,
-        leftVol: Float,
-        rightVol: Float
-    ) {
-        if (leftVol <= 0.01f && rightVol <= 0.01f) return
-        scope.launch {
-            runCatching {
-                val sampleRate = 16000
-                val frameCount = (sampleRate * durationMs) / 1000
-                val buffer = ShortArray(frameCount * 2)
-                var phase = 0.0
-                for (i in 0 until frameCount) {
-                    val t = i.toFloat() / frameCount
-                    val freq = startFreq + (endFreq - startFreq) * t
-                    phase += (2.0 * PI * freq) / sampleRate
-                    val env = exp((-4.5f * t).toDouble()).toFloat()
-                    val tone = sin(phase).toFloat()
-                    val noise = (Random.nextFloat() * 2f - 1f)
-                    val baseSample = (tone * (1f - noiseMix) + noise * noiseMix) * env
-                    buffer[i * 2] = ((baseSample * leftVol).coerceIn(-1f, 1f) * Short.MAX_VALUE).toInt().toShort()
-                    buffer[i * 2 + 1] = ((baseSample * rightVol).coerceIn(-1f, 1f) * Short.MAX_VALUE).toInt().toShort()
-                }
-                val track = AudioTrack.Builder()
-                    .setAudioAttributes(buildGameAudioAttributes(AudioAttributes.CONTENT_TYPE_SONIFICATION, spatialized = true))
-                    .setAudioFormat(
-                        AudioFormat.Builder()
-                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                            .setSampleRate(sampleRate)
-                            .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
-                            .build()
-                    )
-                    .setBufferSizeInBytes(buffer.size * 2)
-                    .setTransferMode(AudioTrack.MODE_STATIC)
-                    .build()
-                track.write(buffer, 0, buffer.size)
-                track.play()
-                Thread.sleep(durationMs.toLong() + 30L)
-                track.stop()
-                track.release()
-            }
-        }
+        val (l, r) = computeSpatialGains(sourcePos, baseGain = 0.96f * sfxVolume, maxRange = 16.0f, applyOcclusion = false)
+        playPoolSample(dropHeavyId, leftVol = l, rightVol = r, rate = 0.82f)
     }
 }

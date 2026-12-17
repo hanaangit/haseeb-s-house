@@ -155,8 +155,6 @@ private class MenuHaseebRenderer(
         GLES20.glUniform1f(shader.uIsTerrainLoc, 0.0f)
         GLES20.glUniform1f(shader.uIsSkyLoc, 0.0f)
         GLES20.glUniform1f(shader.uEmissiveLoc, 0.0f)
-        val stormPulse = computeMenuLightning(animTimeSec)
-        GLES20.glUniform1f(shader.uLightningLoc, stormPulse)
 
         lightPosRadUniform.fill(0f)
         lightColorUniform.fill(0f)
@@ -164,8 +162,8 @@ private class MenuHaseebRenderer(
         // Light 0: Warm amber overhead hallway lantern above Haseeb
         lightPosRadUniform[0] = 0.0f; lightPosRadUniform[1] = 2.30f; lightPosRadUniform[2] = 5.20f; lightPosRadUniform[3] = 7.5f
         lightColorUniform[0] = 1.25f * bulbFlicker; lightColorUniform[1] = 0.84f * bulbFlicker; lightColorUniform[2] = 0.44f * bulbFlicker; lightColorUniform[3] = 0.28f
-        // Light 1: Cool moonlit/storm rim from the open rear manor corridor behind Haseeb
-        val rimBoost = 0.52f + stormPulse * 0.95f
+        // Light 1: Cool moonlit rim from the open rear manor corridor behind Haseeb
+        val rimBoost = 0.62f
         lightPosRadUniform[4] = 0.0f; lightPosRadUniform[5] = 1.90f; lightPosRadUniform[6] = 2.35f; lightPosRadUniform[7] = 6.2f
         lightColorUniform[4] = 0.36f * rimBoost; lightColorUniform[5] = 0.50f * rimBoost; lightColorUniform[6] = 0.86f * rimBoost; lightColorUniform[7] = 0.22f
         GLES20.glUniform4fv(shader.uLightPosRadLoc, HouseShader.MAX_ACTIVE_LIGHTS, lightPosRadUniform, 0)
@@ -250,15 +248,6 @@ private class MenuHaseebRenderer(
 
         if (firstFrameReported.compareAndSet(false, true)) {
             mainHandler.post { onFirstFrameRendered() }
-        }
-    }
-
-    private fun computeMenuLightning(t: Float): Float {
-        val phase = t % 9.5f
-        return when {
-            phase < 0.14f -> (1f - phase / 0.14f) * 0.90f
-            phase in 0.22f..0.44f -> (1f - (phase - 0.22f) / 0.22f) * 0.55f
-            else -> 0f
         }
     }
 

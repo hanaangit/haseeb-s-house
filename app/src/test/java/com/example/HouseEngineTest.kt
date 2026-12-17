@@ -887,13 +887,8 @@ class HouseEngineTest {
             (batches[com.example.game.render.TextureAtlasBuilder.MAT_BARK_PINE]?.size ?: 0) > 0
         )
         assertTrue(
-            "Night sky dome backdrop batch must exist",
-            (batches[com.example.game.render.TextureAtlasBuilder.MAT_NIGHT_SKY]?.size ?: 0) > 0
-        )
-        assertTrue(
-            "Pale moon disc batch must exist",
-            ((batches[com.example.game.render.TextureAtlasBuilder.MAT_MOON_DISC]?.size ?: 0) +
-                (world.blendBatches[com.example.game.render.TextureAtlasBuilder.MAT_MOON_DISC]?.size ?: 0)) > 0
+            "Realistic night sky sphere backdrop batch must exist",
+            (batches[com.example.game.render.TextureAtlasBuilder.MAT_NIGHT_SKY]?.size ?: 0) > 1000
         )
     }
 
@@ -1643,16 +1638,16 @@ class HouseEngineTest {
             lawnHeights.max() - lawnHeights.min() > 0.01f || lawnHeights.any { kotlin.math.abs(it) > 0.015f }
         )
 
-        // Single-pass splatted terrain batch (11-float stride) + alpha blend batches (12-float stride) for rug fringes & moon
+        // Single-pass splatted terrain batch (11-float stride) + alpha blend batch (12-float stride) for rug fringes + wide 110m sky sphere
         val terrainVerts = world.staticBatches[TextureAtlasBuilder.MAT_BACKYARD_TERRAIN]
         val fringeVerts = world.blendBatches[TextureAtlasBuilder.MAT_BED_LINEN]
-        val moonVerts = world.blendBatches[TextureAtlasBuilder.MAT_MOON_DISC]
+        val skyVerts = world.staticBatches[TextureAtlasBuilder.MAT_NIGHT_SKY]
         assertNotNull("MAT_BACKYARD_TERRAIN single-pass staticBatch must exist", terrainVerts)
         assertNotNull("Woven rug fringe blendBatch must exist", fringeVerts)
-        assertNotNull("Moon disc blendBatch must exist", moonVerts)
+        assertNotNull("Realistic night sky sphere staticBatch must exist", skyVerts)
         assertTrue(terrainVerts!!.isNotEmpty() && terrainVerts.size % 11 == 0)
         assertTrue(fringeVerts!!.isNotEmpty() && fringeVerts.size % 12 == 0)
-        assertTrue(moonVerts!!.isNotEmpty() && moonVerts.size % 12 == 0)
+        assertTrue(skyVerts!!.size >= 32 * 11 * 11 && skyVerts.size % 11 == 0)
 
         // Military concertina razor wire atop brick walls (y > 2.65 along z=-18.5 & x=±11.5)
         val metalVerts = world.staticBatches[TextureAtlasBuilder.TILE_METAL]
@@ -1816,6 +1811,90 @@ class HouseEngineTest {
         audio.setHuntMusicActive(false)
         audio.pauseAllMusic(immediate = false)
         audio.pauseAllMusic(immediate = true)
+        audio.release()
+    }
+
+    @Test
+    fun porcelainMugDropRestsAboveFloorAndAllFloorsHaveLampFixtures() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val audio = GameAudioEngine(context)
+        val haseeb = HaseebAiController(audio)
+        val engine = HouseEngine(audio, haseeb)
+        engine.newGame(difficulty = DifficultyLevel.PRACTICE, darkMode = false, seed = 42L)
+        repeat(100) {
+            engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
+        }
+
+        val heldField = engine.javaClass.getDeclaredField("heldItem")
+        heldField.isAccessible = true
+        val heldChargesField = engine.javaClass.getDeclaredField("heldItemCharges")
+        heldChargesField.isAccessible = true
+        val posField = engine.javaClass.getDeclaredField("playerPos")
+        posField.isAccessible = true
+        val yawField = engine.javaClass.getDeclaredField("yawDeg")
+        yawField.isAccessible = true
+        val pitchField = engine.javaClass.getDeclaredField("pitchDeg")
+        pitchField.isAccessible = true
+
+        // 1. Throw/drop porcelain mug in Ground Floor Foyer and verify it settles cleanly above floor
+        posField.set(engine, Vec3(0.0f, 0.0f, -2.5f))
+        yawField.setFloat(engine, 180f)
+        pitchField.setFloat(engine, -15f)
+        heldField.set(engine, ItemType.PORCELAIN_MUG)
+        heldChargesField.setInt(engine, 1)
+        val foyerCountBefore = engine.world.items.size
+        assertTrue("Throwing porcelain mug in foyer should succeed", engine.throwHeldItem())
+        repeat(80) {
+            engine.step(0.025f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
+        }
+        assertTrue("Thrown mug in foyer should finish settling", engine.thrownItems.isEmpty())
+        if (engine.world.items.size > foyerCountBefore) {
+            val landed = engine.world.items.last()
+            assertEquals(ItemType.PORCELAIN_MUG, landed.type)
+            assertTrue("Dropped mug must not sink below ground floor (y=${landed.position.y})", landed.position.y >= 0.045f)
+            assertTrue("Dropped mug should settle near floor surface (y=${landed.position.y})", landed.position.y <= 0.16f)
+        }
+
+        // 2. Throw/drop porcelain mug in Backyard terrain and verify it settles above terrain height
+        posField.set(engine, Vec3(0.0f, 0.0f, -12.5f))
+        yawField.setFloat(engine, 0f)
+        pitchField.setFloat(engine, -18f)
+        heldField.set(engine, ItemType.PORCELAIN_MUG)
+        heldChargesField.setInt(engine, 1)
+        val yardCountBefore = engine.world.items.size
+        assertTrue("Throwing porcelain mug in backyard should succeed", engine.throwHeldItem())
+        repeat(80) {
+            engine.step(0.025f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
+        }
+        assertTrue("Thrown mug in backyard should finish settling", engine.thrownItems.isEmpty())
+        if (engine.world.items.size > yardCountBefore) {
+            val landed = engine.world.items.last()
+            val groundY = BackyardTerrain.heightAt(landed.position.x, landed.position.z)
+            assertTrue(
+                "Dropped mug in backyard must rest cleanly above terrain (y=${landed.position.y}, terrain=$groundY)",
+                landed.position.y >= groundY + 0.045f
+            )
+        }
+
+        // 3. Verify visible lamp glow fixtures exist in Basement, 1st Floor, and 2nd Floor
+        val glowVerts = engine.world.staticBatches[TextureAtlasBuilder.TILE_LAMP_GLOW]
+        assertNotNull("TILE_LAMP_GLOW fixture batch must exist", glowVerts)
+        var basementGlow = 0
+        var groundGlow = 0
+        var secondFloorGlow = 0
+        var i = 0
+        while (i + 10 < glowVerts!!.size) {
+            val gy = glowVerts[i + 1]
+            when {
+                gy < -0.15f -> basementGlow++
+                gy in -0.15f..2.90f -> groundGlow++
+                else -> secondFloorGlow++
+            }
+            i += 11
+        }
+        assertTrue("Basement ceiling must have glowing cellar fixtures ($basementGlow)", basementGlow > 40)
+        assertTrue("Ground floor must have glowing room fixtures ($groundGlow)", groundGlow > 120)
+        assertTrue("Second floor must have glowing room fixtures ($secondFloorGlow)", secondFloorGlow > 120)
         audio.release()
     }
 }
