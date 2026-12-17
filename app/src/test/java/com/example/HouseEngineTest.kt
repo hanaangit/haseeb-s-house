@@ -1722,8 +1722,6 @@ class HouseEngineTest {
             MeshShapes.buildBrassCandlestick(),
             MeshShapes.buildMetalKettle(),
             MeshShapes.buildVintageRadio(),
-            MeshShapes.buildHardcoverBook(),
-            MeshShapes.buildAlarmClock(),
             MeshShapes.buildPorcelainMug()
         )
         for ((idx, mesh) in sculptedMeshes.withIndex()) {
@@ -1957,24 +1955,24 @@ class HouseEngineTest {
         val pitchField = engine.javaClass.getDeclaredField("pitchDeg")
         pitchField.isAccessible = true
 
-        // Throw HARDCOVER_BOOK onto Foyer Persian Rug (X -1.1..1.1, Z 4.0..9.2)
+        // Throw VINTAGE_RADIO onto Foyer Persian Rug (X -1.1..1.1, Z 4.0..9.2)
         posField.set(engine, Vec3(0.0f, 0.0f, 4.5f))
         yawField.setFloat(engine, 180f)
         pitchField.setFloat(engine, -32f)
-        heldField.set(engine, ItemType.HARDCOVER_BOOK)
+        heldField.set(engine, ItemType.VINTAGE_RADIO)
         heldChargesField.setInt(engine, 1)
         assertTrue(engine.throwHeldItem())
         repeat(80) {
             engine.step(0.025f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
         }
         assertTrue(engine.thrownItems.isEmpty())
-        val landedBook = engine.world.items.last()
-        assertEquals(ItemType.HARDCOVER_BOOK, landedBook.type)
-        assertEquals(0f, landedBook.restPitchDeg, 0.01f)
-        assertEquals(0f, landedBook.restRollDeg, 0.01f)
+        val landedRadio = engine.world.items.last()
+        assertEquals(ItemType.VINTAGE_RADIO, landedRadio.type)
+        assertEquals(0f, landedRadio.restPitchDeg, 0.01f)
+        assertEquals(0f, landedRadio.restRollDeg, 0.01f)
         assertTrue(
-            "Book landed on foyer rug must rest on top of rug (>= 0.020m), got y=${landedBook.position.y}",
-            landedBook.position.y in 0.020f..0.035f
+            "Radio landed on foyer rug must rest on top of rug (>= 0.020m), got y=${landedRadio.position.y}",
+            landedRadio.position.y in 0.020f..0.035f
         )
 
         // Verify newly added physical lamp/sconce/lantern fixtures exist in glow geometry

@@ -201,24 +201,10 @@ enum class ItemType(
         isDecorProp = true,
         breakChanceOnThrow = 0f
     ),
-    HARDCOVER_BOOK(
-        displayName = "Leather Tome",
-        shortHint = "Heavy bound volume. Throw to create a loud thud.",
-        colorRgb = Triple(0.56f, 0.20f, 0.18f),
-        isDecorProp = true,
-        breakChanceOnThrow = 0f
-    ),
     BRASS_CANDLESTICK(
         displayName = "Brass Candlestick",
         shortHint = "Solid brass taper holder. Rings loudly when thrown.",
         colorRgb = Triple(0.88f, 0.72f, 0.28f),
-        isDecorProp = true,
-        breakChanceOnThrow = 0f
-    ),
-    ALARM_CLOCK(
-        displayName = "Alarm Clock",
-        shortHint = "Twin-bell bedside clock. Throw to ring & lure Haseeb.",
-        colorRgb = Triple(0.78f, 0.78f, 0.82f),
         isDecorProp = true,
         breakChanceOnThrow = 0f
     ),
@@ -331,20 +317,10 @@ fun ItemType.physicsSpec(): ItemPhysicsSpec = when (this) {
         bounciness = 0.20f, rolliness = 0.12f, tippedPitchDeg = 0f, tippedRollDeg = 0f,
         staysFlat = true, halfX = 0.130f, height = 0.300f, halfZ = 0.072f, settleRadius = 0.15f
     )
-    ItemType.HARDCOVER_BOOK -> ItemPhysicsSpec(
-        centerLocalY = 0.022f, projRadius = 0.085f, restContactRadius = 0.003f,
-        bounciness = 0.18f, rolliness = 0.15f, tippedPitchDeg = 0f, tippedRollDeg = 0f,
-        staysFlat = true, halfX = 0.096f, height = 0.044f, halfZ = 0.125f, settleRadius = 0.14f
-    )
     ItemType.BRASS_CANDLESTICK -> ItemPhysicsSpec(
         centerLocalY = 0.141f, projRadius = 0.075f, restContactRadius = 0.076f,
         bounciness = 0.24f, rolliness = 0.60f, tippedPitchDeg = 97f, tippedRollDeg = 0f,
         halfX = 0.056f, height = 0.282f, halfZ = 0.056f, settleRadius = 0.15f
-    )
-    ItemType.ALARM_CLOCK -> ItemPhysicsSpec(
-        centerLocalY = 0.064f, projRadius = 0.075f, restContactRadius = 0.003f,
-        bounciness = 0.22f, rolliness = 0.18f, tippedPitchDeg = 0f, tippedRollDeg = 0f,
-        staysFlat = true, halfX = 0.062f, height = 0.129f, halfZ = 0.066f, settleRadius = 0.08f
     )
     ItemType.PORCELAIN_MUG -> ItemPhysicsSpec(
         centerLocalY = 0.054f, projRadius = 0.068f, restContactRadius = 0.052f,

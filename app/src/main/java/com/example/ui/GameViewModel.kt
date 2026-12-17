@@ -310,9 +310,16 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             }
             delay(260)
             audioEngine.setGameplayRandomNoisesActive(true)
-            _uiState.update { it.copy(screenState = GameScreenState.PLAYING) }
             engine.triggerWakeUpAudioAfterLoading()
             syncHudNow()
+            _uiState.update {
+                it.copy(
+                    screenState = GameScreenState.PLAYING,
+                    isWakingUp = true,
+                    wakeEyelidOpen = 0f,
+                    currentDay = engine.currentDay
+                )
+            }
         }
     }
 
@@ -466,7 +473,21 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         engine.step(
             dtRaw = dt,
             onDayResetCollapse = {
-                _uiState.update { it.copy(screenState = GameScreenState.PLAYING) }
+                _uiState.update {
+                    it.copy(
+                        screenState = GameScreenState.PLAYING,
+                        currentDay = engine.currentDay,
+                        isWakingUp = true,
+                        wakeEyelidOpen = 0f,
+                        knockoutFlashAlpha = 0f,
+                        isChasedByHaseeb = false,
+                        isAdrenalineSprinting = false,
+                        interactPrompt = null,
+                        canInteract = false,
+                        isTrappedInBearTrap = false
+                    )
+                }
+                syncHudNow()
             },
             onBalconyCutsceneStarted = {
                 _uiState.update { it.copy(screenState = GameScreenState.DAY5_BALCONY_CUTSCENE) }

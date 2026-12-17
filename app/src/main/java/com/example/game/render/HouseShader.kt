@@ -25,6 +25,7 @@ class HouseShader {
     val uIsTerrainLoc: Int
     val uIsSkyLoc: Int
     val uEmissiveLoc: Int
+    val uPickupGlowLoc: Int
     val uLightPosRadLoc: Int
     val uLightColorLoc: Int
     val uLightBoundsMinLoc: Int
@@ -62,6 +63,7 @@ class HouseShader {
         uIsTerrainLoc = GLES20.glGetUniformLocation(programId, "uIsTerrain")
         uIsSkyLoc = GLES20.glGetUniformLocation(programId, "uIsSky")
         uEmissiveLoc = GLES20.glGetUniformLocation(programId, "uEmissive")
+        uPickupGlowLoc = GLES20.glGetUniformLocation(programId, "uPickupGlow")
         uLightPosRadLoc = GLES20.glGetUniformLocation(programId, "uLightPosRad")
         uLightColorLoc = GLES20.glGetUniformLocation(programId, "uLightColor")
         uLightBoundsMinLoc = GLES20.glGetUniformLocation(programId, "uLightBoundsMin")
@@ -77,7 +79,7 @@ class HouseShader {
     }
 
     companion object {
-        const val MAX_ACTIVE_LIGHTS = 26
+        const val MAX_ACTIVE_LIGHTS = 6
 
         private const val VERTEX_SHADER = """
             uniform mat4 uMvp;
@@ -124,11 +126,12 @@ class HouseShader {
             uniform float uIsTerrain;
             uniform float uIsSky;
             uniform float uEmissive;
+            uniform float uPickupGlow;
             uniform int uActiveLightCount;
-            uniform POS_HP vec4 uLightPosRad[26];
-            uniform vec4 uLightColor[26];
-            uniform POS_HP vec4 uLightBoundsMin[26];
-            uniform POS_HP vec4 uLightBoundsMax[26];
+            uniform POS_HP vec4 uLightPosRad[6];
+            uniform vec4 uLightColor[6];
+            uniform POS_HP vec4 uLightBoundsMin[6];
+            uniform POS_HP vec4 uLightBoundsMax[6];
 
             varying POS_HP vec3 vWorldPos;
             varying vec3 vNormal;
@@ -215,21 +218,19 @@ class HouseShader {
             }
 
             vec3 calcPointLight(
-                POS_HP vec4 posRad,
+                POS_HP vec4 posRadSq,
                 vec4 colSpec,
-                POS_HP vec3 bMin,
+                POS_HP vec4 bMinInvRad,
                 POS_HP vec3 bMax,
                 vec3 n,
-                POS_HP vec3 pos,
-                vec3 viewDir
+                POS_HP vec3 pos
             ) {
-                POS_HP float radius = posRad.w;
-                POS_HP vec3 toLight = posRad.xyz - pos;
+                POS_HP vec3 toLight = posRadSq.xyz - pos;
                 POS_HP float distSq = dot(toLight, toLight);
-                if (distSq >= radius * radius) return vec3(0.0);
+                if (distSq >= posRadSq.w) return vec3(0.0);
 
                 // Linear containment envelope prevents light bleed across walls/ceilings cleanly and fast
-                vec3 eLo = clamp((vec3(pos - bMin) + 0.11) * 4.54545, 0.0, 1.0);
+                vec3 eLo = clamp((vec3(pos - bMinInvRad.xyz) + 0.11) * 4.54545, 0.0, 1.0);
                 vec3 eHi = clamp((vec3(bMax - pos) + 0.11) * 4.54545, 0.0, 1.0);
                 float roomMask = eLo.x * eLo.y * eLo.z * eHi.x * eHi.y * eHi.z;
                 if (roomMask <= 0.001) return vec3(0.0);
@@ -241,21 +242,12 @@ class HouseShader {
                 float nDotL = dot(n, l);
                 float directDiff = max(nDotL, 0.0);
                 float wrapBounce = clamp(nDotL * 0.35 + 0.35, 0.0, 0.45) * 0.28;
-                float diff = directDiff * 0.88 + wrapBounce;
+                float diff = directDiff * 0.90 + wrapBounce;
 
-                float att = 1.0 - (d / float(radius));
+                float att = 1.0 - (d * float(bMinInvRad.w));
                 att = att * att * (0.38 + 0.62 * att);
 
-                float spec = 0.0;
-                if (directDiff > 0.0 && colSpec.w > 0.001) {
-                    vec3 h = normalize(l + viewDir);
-                    float nh = max(dot(n, h), 0.0);
-                    float nh4 = nh * nh;
-                    nh4 *= nh4;
-                    spec = (nh4 * nh4) * colSpec.w * directDiff;
-                }
-
-                return colSpec.rgb * (diff + spec) * (att * roomMask);
+                return colSpec.rgb * (diff * att * roomMask);
             }
 
             void main() {
@@ -286,6 +278,7 @@ class HouseShader {
                 }
 
                 vec3 lighting;
+                float flashSpot = 0.0;
                 if (uDarkMode < 0.5) {
                     float upMix = n.y * 0.5 + 0.5;
                     lighting = mix(vec3(0.20, 0.21, 0.24), vec3(0.35, 0.34, 0.38), upMix);
@@ -301,17 +294,16 @@ class HouseShader {
                         lighting += (vec3(0.11, 0.15, 0.24) + vec3(0.30, 0.39, 0.58) * moonDiff) * isOutdoor;
                     }
 
-                    // Frustum-packed room-contained manor fixtures
-                    for (int i = 0; i < 26; i++) {
+                    // Top 6 frustum & zone-culled room-contained manor fixtures
+                    for (int i = 0; i < 6; i++) {
                         if (i >= uActiveLightCount) break;
                         lighting += calcPointLight(
                             uLightPosRad[i],
                             uLightColor[i],
-                            uLightBoundsMin[i].xyz,
+                            uLightBoundsMin[i],
                             uLightBoundsMax[i].xyz,
                             n,
-                            vWorldPos,
-                            viewDir
+                            vWorldPos
                         );
                     }
                 } else {
@@ -325,11 +317,18 @@ class HouseShader {
                         float diff = max(dot(n, -fragDir), 0.18);
                         float rangeAtt = clamp(1.0 - camDist / 20.0, 0.0, 1.0);
                         rangeAtt = rangeAtt * (0.35 + 0.65 * rangeAtt);
+                        flashSpot = clamp(spotFactor * rangeAtt * 1.45, 0.0, 1.0);
                         lighting += vec3(1.24, 1.12, 0.90) * spotFactor * diff * rangeAtt * 1.18;
                     }
                 }
 
                 vec3 litColor = baseColor * lighting + baseColor * uEmissive;
+
+                if (uPickupGlow > 0.01) {
+                    float rim = pow(clamp(1.0 - abs(dot(n, viewDir)), 0.0, 1.0), 2.5);
+                    float modeVis = (uDarkMode < 0.5) ? 0.15 : (flashSpot * 0.28);
+                    litColor += vec3(0.96, 0.86, 0.58) * (rim * modeVis * uPickupGlow);
+                }
 
                 float fogDensity = mix(0.010, 0.030, uDarkMode);
                 vec3 fogColor = mix(vec3(0.045, 0.058, 0.095), vec3(0.007, 0.009, 0.014), uDarkMode);

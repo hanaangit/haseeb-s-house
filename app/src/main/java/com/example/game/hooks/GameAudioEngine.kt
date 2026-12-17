@@ -1034,8 +1034,7 @@ class GameAudioEngine(private val context: Context) {
                 ItemType.PORCELAIN_MUG -> dropCeramicId
 
                 ItemType.TABLE_LAMP,
-                ItemType.VINTAGE_RADIO,
-                ItemType.HARDCOVER_BOOK -> dropHeavyWoodId
+                ItemType.VINTAGE_RADIO -> dropHeavyWoodId
 
                 ItemType.CROWBAR,
                 ItemType.WRENCH,
@@ -1045,8 +1044,7 @@ class GameAudioEngine(private val context: Context) {
 
                 ItemType.PADLOCK_KEY,
                 ItemType.SAFE_KEY,
-                ItemType.GATE_KEY,
-                ItemType.ALARM_CLOCK -> dropMetalClinkId
+                ItemType.GATE_KEY -> dropMetalClinkId
 
                 ItemType.FUSE,
                 ItemType.PEPPER_SPRAY -> dropLightId
@@ -1077,15 +1075,14 @@ class GameAudioEngine(private val context: Context) {
         if (sfxVolume <= 0.01f) return
         val sampleId = when {
             itemType == ItemType.CERAMIC_VASE || itemType == ItemType.PORCELAIN_MUG -> dropCeramicId
-            itemType == ItemType.TABLE_LAMP || itemType == ItemType.VINTAGE_RADIO || itemType == ItemType.HARDCOVER_BOOK -> dropHeavyWoodId
+            itemType == ItemType.TABLE_LAMP || itemType == ItemType.VINTAGE_RADIO -> dropHeavyWoodId
             itemType == ItemType.CROWBAR || itemType == ItemType.WRENCH || itemType == ItemType.CUTTING_PLIERS ||
                 itemType == ItemType.SHOCK_TASER || itemType == ItemType.METAL_KETTLE -> dropToolId
-            itemType == ItemType.PADLOCK_KEY || itemType == ItemType.SAFE_KEY || itemType == ItemType.GATE_KEY ||
-                itemType == ItemType.ALARM_CLOCK -> dropMetalClinkId
+            itemType == ItemType.PADLOCK_KEY || itemType == ItemType.SAFE_KEY || itemType == ItemType.GATE_KEY -> dropMetalClinkId
             itemType == ItemType.FUSE || itemType == ItemType.PEPPER_SPRAY -> dropLightId
             itemType == ItemType.BRASS_CANDLESTICK -> dropHeavyId
             label != null && (label.contains("Vase", ignoreCase = true) || label.contains("Ceramic", ignoreCase = true) || label.contains("Porcelain", ignoreCase = true)) -> dropCeramicId
-            label != null && (label.contains("Lamp", ignoreCase = true) || label.contains("Wood", ignoreCase = true) || label.contains("Tome", ignoreCase = true) || label.contains("Radio", ignoreCase = true)) -> dropHeavyWoodId
+            label != null && (label.contains("Lamp", ignoreCase = true) || label.contains("Wood", ignoreCase = true) || label.contains("Radio", ignoreCase = true)) -> dropHeavyWoodId
             else -> dropHeavyWoodId
         }
         val (l, r) = computeSpatialGains(sourcePos, baseGain = 0.88f * sfxVolume, maxRange = 19.0f)

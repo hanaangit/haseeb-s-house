@@ -470,20 +470,27 @@ object HouseLayoutBuilder {
         }
 
         fun addChandelier(cx: Float, ceilingY: Float, cz: Float) {
-            mesh.addCylinder(cx, ceilingY - 0.55f, cz, 0.03f, 0.55f, 8, TINT_BRASS.first, TINT_BRASS.second, TINT_BRASS.third, TextureAtlasBuilder.TILE_METAL)
+            // Ceiling brass canopy embedded 2.5cm into ceiling slab so it sits flush with zero gap
+            mesh.addTaperedCylinder(cx, ceilingY - 0.045f, cz, 0.055f, 0.135f, 0.070f, 12, TINT_BRASS.first, TINT_BRASS.second, TINT_BRASS.third, TextureAtlasBuilder.TILE_METAL)
+            mesh.addCylinder(cx, ceilingY - 0.56f, cz, 0.032f, 0.585f, 8, TINT_BRASS.first, TINT_BRASS.second, TINT_BRASS.third, TextureAtlasBuilder.TILE_METAL)
             mesh.addTaperedCylinder(cx, ceilingY - 0.62f, cz, 0.18f, 0.08f, 0.12f, 10, TINT_BRASS.first, TINT_BRASS.second, TINT_BRASS.third, TextureAtlasBuilder.TILE_METAL)
+            // 4 horizontal forged brass arms physically joining outer candle cups to the central hub
+            addBox(cx - 0.46f, ceilingY - 0.575f, cz - 0.020f, cx + 0.46f, ceilingY - 0.535f, cz + 0.020f, TextureAtlasBuilder.TILE_METAL, TINT_BRASS, collide = false)
+            addBox(cx - 0.020f, ceilingY - 0.575f, cz - 0.46f, cx + 0.020f, ceilingY - 0.535f, cz + 0.46f, TextureAtlasBuilder.TILE_METAL, TINT_BRASS, collide = false)
             val offsets = listOf(Pair(0.45f, 0f), Pair(-0.45f, 0f), Pair(0f, 0.45f), Pair(0f, -0.45f))
             for ((ox, oz) in offsets) {
-                mesh.addCylinder(cx + ox, ceilingY - 0.56f, cz + oz, 0.035f, 0.10f, 8, TINT_BRASS.first, TINT_BRASS.second, TINT_BRASS.third, TextureAtlasBuilder.TILE_METAL)
+                mesh.addCylinder(cx + ox, ceilingY - 0.55f, cz + oz, 0.068f, 0.025f, 8, TINT_BRASS.first, TINT_BRASS.second, TINT_BRASS.third, TextureAtlasBuilder.TILE_METAL)
+                mesh.addCylinder(cx + ox, ceilingY - 0.53f, cz + oz, 0.035f, 0.085f, 8, TINT_BRASS.first, TINT_BRASS.second, TINT_BRASS.third, TextureAtlasBuilder.TILE_METAL)
                 mesh.addRoundedDome(cx + ox, ceilingY - 0.46f, cz + oz, 0.07f, 0.09f, 0.07f, 3, 8, 1f, 0.96f, 0.84f, TextureAtlasBuilder.TILE_LAMP_GLOW)
             }
         }
 
         fun addCeilingPendantLamp(cx: Float, ceilingY: Float, cz: Float) {
-            mesh.addCylinder(cx, ceilingY - 0.03f, cz, 0.085f, 0.03f, 8, TINT_BRASS.first, TINT_BRASS.second, TINT_BRASS.third, TextureAtlasBuilder.TILE_METAL)
-            mesh.addCylinder(cx, ceilingY - 0.36f, cz, 0.018f, 0.34f, 6, TINT_DARK_WOOD.first, TINT_DARK_WOOD.second, TINT_DARK_WOOD.third, TextureAtlasBuilder.TILE_METAL)
-            mesh.addTaperedCylinder(cx, ceilingY - 0.44f, cz, 0.16f, 0.06f, 0.11f, 10, TINT_BRASS.first, TINT_BRASS.second, TINT_BRASS.third, TextureAtlasBuilder.TILE_METAL)
-            mesh.addRoundedDome(cx, ceilingY - 0.46f, cz, 0.09f, 0.10f, 0.09f, 3, 8, 1.0f, 0.94f, 0.78f, TextureAtlasBuilder.TILE_LAMP_GLOW)
+            // Canopy medallion embedded into ceiling + rod extending cleanly from canopy into lamp shade
+            mesh.addTaperedCylinder(cx, ceilingY - 0.042f, cz, 0.045f, 0.105f, 0.067f, 10, TINT_BRASS.first, TINT_BRASS.second, TINT_BRASS.third, TextureAtlasBuilder.TILE_METAL)
+            mesh.addCylinder(cx, ceilingY - 0.37f, cz, 0.020f, 0.395f, 6, TINT_DARK_WOOD.first, TINT_DARK_WOOD.second, TINT_DARK_WOOD.third, TextureAtlasBuilder.TILE_METAL)
+            mesh.addTaperedCylinder(cx, ceilingY - 0.44f, cz, 0.16f, 0.055f, 0.115f, 10, TINT_BRASS.first, TINT_BRASS.second, TINT_BRASS.third, TextureAtlasBuilder.TILE_METAL)
+            mesh.addRoundedDome(cx, ceilingY - 0.465f, cz, 0.09f, 0.10f, 0.09f, 3, 8, 1.0f, 0.94f, 0.78f, TextureAtlasBuilder.TILE_LAMP_GLOW)
         }
 
         fun addWallSconce(wx: Float, wy: Float, wz: Float, facing: String) {
@@ -497,21 +504,21 @@ object HouseLayoutBuilder {
                 "NORTH" -> -1f
                 else -> 0f
             }
-            // Brass wall backplate
+            // Brass wall backplate embedded 1cm into wall face
             if (dx != 0f) {
-                val x0 = minOf(wx, wx + dx * 0.028f)
-                val x1 = maxOf(wx, wx + dx * 0.028f)
+                val x0 = minOf(wx - dx * 0.01f, wx + dx * 0.028f)
+                val x1 = maxOf(wx - dx * 0.01f, wx + dx * 0.028f)
                 addBox(x0, wy - 0.11f, wz - 0.07f, x1, wy + 0.11f, wz + 0.07f, TextureAtlasBuilder.TILE_METAL, TINT_BRASS, collide = false)
-                val armX0 = minOf(wx + dx * 0.02f, wx + dx * 0.14f)
-                val armX1 = maxOf(wx + dx * 0.02f, wx + dx * 0.14f)
-                addBox(armX0, wy - 0.015f, wz - 0.015f, armX1, wy + 0.015f, wz + 0.015f, TextureAtlasBuilder.TILE_METAL, TINT_BRASS, collide = false)
+                val armX0 = minOf(wx + dx * 0.018f, wx + dx * 0.145f)
+                val armX1 = maxOf(wx + dx * 0.018f, wx + dx * 0.145f)
+                addBox(armX0, wy - 0.016f, wz - 0.016f, armX1, wy + 0.016f, wz + 0.016f, TextureAtlasBuilder.TILE_METAL, TINT_BRASS, collide = false)
             } else {
-                val z0 = minOf(wz, wz + dz * 0.028f)
-                val z1 = maxOf(wz, wz + dz * 0.028f)
+                val z0 = minOf(wz - dz * 0.01f, wz + dz * 0.028f)
+                val z1 = maxOf(wz - dz * 0.01f, wz + dz * 0.028f)
                 addBox(wx - 0.07f, wy - 0.11f, z0, wx + 0.07f, wy + 0.11f, z1, TextureAtlasBuilder.TILE_METAL, TINT_BRASS, collide = false)
-                val armZ0 = minOf(wz + dz * 0.02f, wz + dz * 0.14f)
-                val armZ1 = maxOf(wz + dz * 0.02f, wz + dz * 0.14f)
-                addBox(wx - 0.015f, wy - 0.015f, armZ0, wx + 0.015f, wy + 0.015f, armZ1, TextureAtlasBuilder.TILE_METAL, TINT_BRASS, collide = false)
+                val armZ0 = minOf(wz + dz * 0.018f, wz + dz * 0.145f)
+                val armZ1 = maxOf(wz + dz * 0.018f, wz + dz * 0.145f)
+                addBox(wx - 0.016f, wy - 0.016f, armZ0, wx + 0.016f, wy + 0.016f, armZ1, TextureAtlasBuilder.TILE_METAL, TINT_BRASS, collide = false)
             }
             val bx = wx + dx * 0.14f
             val bz = wz + dz * 0.14f
@@ -1130,8 +1137,8 @@ object HouseLayoutBuilder {
         addBox(-10.86f, 0.816f, 0.12f, -10.68f, 0.86f, 0.28f, TextureAtlasBuilder.TILE_WHITE_SOLID, TINT_PORCELAIN, collide = false)
         addBox(-11.334f, 1.08f, -1.42f, -11.27f, 2.02f, 0.32f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
         addBox(-11.275f, 1.15f, -1.34f, -11.25f, 1.95f, 0.24f, TextureAtlasBuilder.TILE_METAL, Triple(0.76f, 0.74f, 0.70f), collide = false)
-        mesh.addRoundedDome(-11.22f, 2.06f, -1.00f, 0.07f, 0.08f, 0.07f, 3, 8, 1f, 0.92f, 0.74f, TextureAtlasBuilder.TILE_LAMP_GLOW)
-        mesh.addRoundedDome(-11.22f, 2.06f, -0.10f, 0.07f, 0.08f, 0.07f, 3, 8, 1f, 0.92f, 0.74f, TextureAtlasBuilder.TILE_LAMP_GLOW)
+        addWallSconce(-11.34f, 2.06f, -1.00f, "EAST")
+        addWallSconce(-11.34f, 2.06f, -0.10f, "EAST")
         // Brass Towel Rack + Hanging Cream Linen Towel + Oak Linen Shelf + Apothecary Bottles
         addBox(-8.2f, 1.25f, 0.96f, -6.9f, 1.30f, 1.04f, TextureAtlasBuilder.TILE_METAL, TINT_BRASS, collide = false)
         addBox(-7.95f, 0.65f, 0.935f, -7.15f, 1.26f, 1.01f, TextureAtlasBuilder.TILE_FABRIC_SOFA, TINT_TOWEL_CREAM, collide = false)
@@ -1423,6 +1430,7 @@ object HouseLayoutBuilder {
         for (px in listOf(-8.0f, -4.0f, -1.12f, 1.12f, 4.0f, 8.0f)) {
             mesh.addChamferedBox(px - 0.22f, 0.002f, -18.68f, px + 0.22f, 2.75f, -18.18f, bevel = 0.025f, r = 0.85f, g = 0.85f, b = 0.86f, materialId = TextureAtlasBuilder.TILE_BASEMENT_STONE)
         }
+        mesh.addTaperedCylinder(0.0f, 2.21f, -18.28f, 0.145f, 0.09f, 0.08f, 10, 0.22f, 0.22f, 0.25f, TextureAtlasBuilder.TILE_METAL)
         mesh.addRoundedDome(0.0f, 2.18f, -18.28f, 0.12f, 0.10f, 0.12f, 3, 8, 1f, 0.94f, 0.80f, TextureAtlasBuilder.TILE_LAMP_GLOW)
 
         val lampGroundY = BackyardTerrain.heightAt(-2.05f, -11.8f)
@@ -1444,8 +1452,8 @@ object HouseLayoutBuilder {
         addHollowCabinetUnit(-10.2f, 0.0f, -17.2f, -9.1f, 0.84f, -14.0f, openFace = "EAST", bodyTile = TextureAtlasBuilder.MAT_OAK_FURNITURE, bodyTint = TINT_OAK_WOOD, midShelfY = 0.42f)
         drawers.add(DrawerEntity("drawer_shed_toolbox", "Shed Toolbox Drawer", Vec3(-9.41f, 0.62f, -14.9f), 0.62f, 0.20f, 1.15f, Vec3(1f, 0f, 0f), maxSlide = 0.40f, woodColor = TINT_OAK_WOOD))
         cabinets.add(DoorEntity("cab_shed_bench", "Shed Storage Cabinet", Vec3(-9.10f, 0.05f, -17.0f), 1.18f, 0.72f, 0.045f, -90f, 20f, woodColor = TINT_OAK_WOOD))
-        addBox(-10.28f, 2.46f, -15.48f, -6.32f, 2.58f, -15.32f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
-        addCeilingPendantLamp(-8.30f, 2.50f, -15.40f)
+        addBox(-10.28f, 2.48f, -15.54f, -6.32f, 2.60f, -15.26f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
+        addCeilingPendantLamp(-8.30f, 2.48f, -15.40f)
 
         // Sculpted Granny Wishing Well (X: 5.5, Z: -14.5) — Stone Wall Ring, Deep Shaft, Timber Posts & Shingled Gable Roof
         mesh.addTaperedCylinder(5.5f, 0.0f, -14.5f, 0.98f, 0.94f, 0.16f, 16, 0.76f, 0.78f, 0.80f, TextureAtlasBuilder.TILE_BASEMENT_STONE)
@@ -1599,13 +1607,22 @@ object HouseLayoutBuilder {
             addBox(px - 0.20f, 0.0f, 12.22f, px + 0.20f, 0.24f, 12.62f, TextureAtlasBuilder.TILE_BASEMENT_STONE, stoneTrimTint, collide = false)
             addBox(px - 0.20f, 2.74f, 12.22f, px + 0.20f, 2.90f, 12.62f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
         }
-        // Front Porch, Backyard Porch & Upper Balcony Warm Hanging Lanterns
-        mesh.addCylinder(0.0f, 2.46f, 9.95f, 0.025f, 0.42f, 6, 0.2f, 0.2f, 0.22f, TextureAtlasBuilder.TILE_METAL)
+        // Front Porch (ceiling-mounted under Balcony slab), Backyard Porch (wall bracket), & Upper Balcony (wall bracket) Lanterns
+        mesh.addTaperedCylinder(0.0f, 2.74f, 9.95f, 0.045f, 0.10f, 0.07f, 10, 0.22f, 0.22f, 0.25f, TextureAtlasBuilder.TILE_METAL)
+        mesh.addCylinder(0.0f, 2.46f, 9.95f, 0.025f, 0.34f, 6, 0.2f, 0.2f, 0.22f, TextureAtlasBuilder.TILE_METAL)
+        mesh.addTaperedCylinder(0.0f, 2.44f, 9.95f, 0.15f, 0.055f, 0.09f, 10, 0.22f, 0.22f, 0.25f, TextureAtlasBuilder.TILE_METAL)
         mesh.addRoundedDome(0.0f, 2.38f, 9.95f, 0.13f, 0.14f, 0.13f, 3, 8, 1.0f, 0.88f, 0.62f, TextureAtlasBuilder.TILE_LAMP_GLOW)
-        mesh.addCylinder(0.0f, 2.46f, -9.35f, 0.025f, 0.42f, 6, 0.2f, 0.2f, 0.22f, TextureAtlasBuilder.TILE_METAL)
+
+        addBox(-0.08f, 2.54f, -9.16f, 0.08f, 2.78f, -9.08f, TextureAtlasBuilder.TILE_METAL, Triple(0.20f, 0.20f, 0.22f), collide = false)
+        addBox(-0.03f, 2.66f, -9.38f, 0.03f, 2.72f, -9.11f, TextureAtlasBuilder.TILE_METAL, Triple(0.20f, 0.20f, 0.22f), collide = false)
+        mesh.addCylinder(0.0f, 2.47f, -9.35f, 0.022f, 0.24f, 6, 0.2f, 0.2f, 0.22f, TextureAtlasBuilder.TILE_METAL)
+        mesh.addTaperedCylinder(0.0f, 2.44f, -9.35f, 0.15f, 0.055f, 0.09f, 10, 0.22f, 0.22f, 0.25f, TextureAtlasBuilder.TILE_METAL)
         mesh.addRoundedDome(0.0f, 2.38f, -9.35f, 0.13f, 0.14f, 0.13f, 3, 8, 1.0f, 0.88f, 0.62f, TextureAtlasBuilder.TILE_LAMP_GLOW)
-        addBox(-0.03f, 5.84f, 9.62f, 0.03f, 5.90f, 9.98f, TextureAtlasBuilder.TILE_METAL, Triple(0.20f, 0.20f, 0.22f), collide = false)
+
+        addBox(-0.07f, 5.75f, 9.58f, 0.07f, 5.96f, 9.65f, TextureAtlasBuilder.TILE_METAL, Triple(0.20f, 0.20f, 0.22f), collide = false)
+        addBox(-0.03f, 5.84f, 9.60f, 0.03f, 5.90f, 9.98f, TextureAtlasBuilder.TILE_METAL, Triple(0.20f, 0.20f, 0.22f), collide = false)
         mesh.addCylinder(0.0f, 5.71f, 9.95f, 0.022f, 0.18f, 6, 0.2f, 0.2f, 0.22f, TextureAtlasBuilder.TILE_METAL)
+        mesh.addTaperedCylinder(0.0f, 5.69f, 9.95f, 0.14f, 0.05f, 0.08f, 10, 0.22f, 0.22f, 0.25f, TextureAtlasBuilder.TILE_METAL)
         mesh.addRoundedDome(0.0f, 5.65f, 9.95f, 0.12f, 0.13f, 0.12f, 3, 8, 1.0f, 0.88f, 0.62f, TextureAtlasBuilder.TILE_LAMP_GLOW)
 
         // Helper for Recessed Warm-Lit Mullioned Exterior Windows (never z-fighting against walls)
@@ -1820,8 +1837,6 @@ object HouseLayoutBuilder {
 
         // Fill leftover drawers, cabinets, and tabletops with randomized pickable/throwable decor props
         val drawerDecorPool = listOf(
-            ItemType.HARDCOVER_BOOK,
-            ItemType.ALARM_CLOCK,
             ItemType.PORCELAIN_MUG,
             ItemType.BRASS_CANDLESTICK
         )
@@ -1829,9 +1844,7 @@ object HouseLayoutBuilder {
             ItemType.CERAMIC_VASE,
             ItemType.METAL_KETTLE,
             ItemType.VINTAGE_RADIO,
-            ItemType.HARDCOVER_BOOK,
             ItemType.BRASS_CANDLESTICK,
-            ItemType.ALARM_CLOCK,
             ItemType.PORCELAIN_MUG
         )
         var decorCounter = 0

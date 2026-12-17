@@ -305,9 +305,9 @@ class HouseEngine(
         isWakingUp = true
         wakeTimer = 0f
         wakeEyelidOpen = 0f
-        eyeHeight = 0.98f
-        cameraRollDeg = 18f
-        pitchDeg = 14f
+        eyeHeight = 0.92f
+        cameraRollDeg = 22f
+        pitchDeg = 20f
         wakeUpBedAudioPlayed = false
         if (playAudioImmediately) {
             audioEngine.playDayShowing()
@@ -797,14 +797,16 @@ class HouseEngine(
                         eyeHeight = 1.56f - p2 * 0.20f
                         knockoutFlashAlpha = (0.90f * (1f - p2 * 0.38f)).coerceIn(0f, 0.92f)
                     }
-                    // Phase 3: Collapse onto the hardwood floor & black out
+                    // Phase 3: Collapse onto the hardwood floor & black out completely before day transition
                     else -> {
-                        val fallT = ((collapseTimer - dragOffset - 0.62f) / 0.85f).coerceIn(0f, 1f)
+                        val elapsedP3 = (collapseTimer - dragOffset - 0.62f).coerceAtLeast(0f)
+                        val fallT = (elapsedP3 / 0.85f).coerceIn(0f, 1f)
                         val smoothFall = fallT * fallT * (3f - 2f * fallT)
+                        val blackT = ((elapsedP3 - 0.45f) / 0.55f).coerceIn(0f, 1f)
                         eyeHeight = 1.36f - smoothFall * 1.12f
                         cameraRollDeg = 36f + smoothFall * 36f
                         pitchDeg = -10f - smoothFall * 14f
-                        knockoutFlashAlpha = (0.56f + fallT * 0.36f).coerceIn(0f, 0.92f)
+                        knockoutFlashAlpha = maxOf(0.56f + fallT * 0.36f, 0.72f + blackT * 0.28f).coerceIn(0f, 1.0f)
                     }
                 }
 
@@ -834,16 +836,37 @@ class HouseEngine(
                     audioEngine.playWakeUpFromBed()
                 }
                 val revealElapsed = (wakeTimer - 2.85f).coerceAtLeast(0f)
-                val standFrac = ((wakeTimer - 3.15f) / 1.56f).coerceIn(0f, 1f)
+                val standFrac = ((wakeTimer - 3.05f) / 1.66f).coerceIn(0f, 1f)
                 val smooth = standFrac * standFrac * (3f - 2f * standFrac)
-                eyeHeight = 0.98f + smooth * (1.65f - 0.98f)
-                cameraRollDeg = 18f * (1f - smooth)
-                pitchDeg = 14f * (1f - smooth)
+                val sway = sin(standFrac * PI * 2.0).toFloat() * (1f - standFrac)
+                eyeHeight = 0.92f + smooth * (1.65f - 0.92f)
+                cameraRollDeg = 22f * (1f - smooth) + sway * 4.5f
+                pitchDeg = 20f * (1f - smooth) - sin(standFrac * PI).toFloat() * 5.0f
+                yawDeg = (world.spawnYawDeg + sway * 9.0f + 360f) % 360f
                 wakeEyelidOpen = when {
                     revealElapsed <= 0f -> 0f
-                    revealElapsed < 0.42f -> (revealElapsed / 0.42f) * 0.78f
-                    revealElapsed < 0.60f -> 0.78f - ((revealElapsed - 0.42f) / 0.18f) * 0.24f
-                    revealElapsed < 1.24f -> 0.54f + ((revealElapsed - 0.60f) / 0.64f) * 0.46f
+                    revealElapsed < 0.34f -> {
+                        val t = revealElapsed / 0.34f
+                        t * t * (3f - 2f * t) * 0.44f
+                    }
+                    revealElapsed < 0.50f -> {
+                        val t = (revealElapsed - 0.34f) / 0.16f
+                        0.44f - t * 0.36f
+                    }
+                    revealElapsed < 0.94f -> {
+                        val t = (revealElapsed - 0.50f) / 0.44f
+                        val st = t * t * (3f - 2f * t)
+                        0.08f + st * 0.70f
+                    }
+                    revealElapsed < 1.10f -> {
+                        val t = (revealElapsed - 0.94f) / 0.16f
+                        0.78f - t * 0.42f
+                    }
+                    revealElapsed < 1.68f -> {
+                        val t = (revealElapsed - 1.10f) / 0.58f
+                        val st = t * t * (3f - 2f * t)
+                        0.36f + st * 0.64f
+                    }
                     else -> 1f
                 }.coerceIn(0f, 1f)
                 if (wakeTimer >= 4.75f) {
@@ -851,6 +874,7 @@ class HouseEngine(
                     wakeEyelidOpen = 1f
                     cameraRollDeg = 0f
                     pitchDeg = 0f
+                    yawDeg = world.spawnYawDeg
                     eyeHeight = 1.65f
                     updateRaycastTarget()
                 }

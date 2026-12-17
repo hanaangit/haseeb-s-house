@@ -342,23 +342,6 @@ object MeshShapes {
         return b.toFloatArray()
     }
 
-    fun buildHardcoverBook(): FloatArray {
-        val b = LowPolyMeshBuilder()
-        b.addChamferedBox(-0.095f, 0f, -0.125f, 0.095f, 0.044f, 0.125f, bevel = 0.006f, r = 0.48f, g = 0.16f, b = 0.16f, bevelBottom = true)
-        b.addBox(-0.080f, 0.006f, -0.116f, 0.086f, 0.038f, 0.116f, r = 0.92f, g = 0.87f, b = 0.76f)
-        b.addBox(-0.096f, 0.008f, -0.092f, -0.088f, 0.036f, 0.092f, r = 0.88f, g = 0.72f, b = 0.26f)
-        return b.toFloatArray()
-    }
-
-    fun buildAlarmClock(): FloatArray {
-        val b = LowPolyMeshBuilder()
-        b.addCylinder(0f, 0.012f, 0f, 0.058f, 0.095f, 14, 0.30f, 0.44f, 0.38f)
-        b.addCylinder(0f, 0.020f, 0.048f, 0.046f, 0.018f, 14, 0.96f, 0.93f, 0.84f)
-        b.addCylinder(-0.042f, 0.105f, 0f, 0.020f, 0.024f, 10, 0.90f, 0.74f, 0.28f)
-        b.addCylinder(0.042f, 0.105f, 0f, 0.020f, 0.024f, 10, 0.90f, 0.74f, 0.28f)
-        return b.toFloatArray()
-    }
-
     fun buildPorcelainMug(): FloatArray {
         val b = LowPolyMeshBuilder()
         val profile = listOf(

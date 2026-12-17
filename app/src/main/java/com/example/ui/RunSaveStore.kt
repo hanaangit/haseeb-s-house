@@ -135,7 +135,9 @@ class RunSaveStore(context: Context) {
             val difficulty = DifficultyLevel.valueOf(root.getString("difficulty"))
             val playerMode = PlayerMode.valueOf(root.getString("playerMode"))
             val heldItemName = if (root.isNull("heldItem")) null else root.optString("heldItem", "")
-            val heldItem = heldItemName?.takeIf { it.isNotEmpty() }?.let { ItemType.valueOf(it) }
+            val heldItem = heldItemName?.takeIf { it.isNotEmpty() }?.let { name ->
+                runCatching { ItemType.valueOf(name) }.getOrNull()
+            }
 
             val flObj = root.getJSONObject("frontLocks")
             val frontLocks = FrontExitLocks(
@@ -198,11 +200,12 @@ class RunSaveStore(context: Context) {
                 val arr = root.getJSONArray("items")
                 for (i in 0 until arr.length()) {
                     val o = arr.getJSONObject(i)
+                    val itemType = runCatching { ItemType.valueOf(o.getString("type")) }.getOrNull() ?: continue
                     val cid = if (o.isNull("containerId")) null else o.optString("containerId", "").takeIf { it.isNotEmpty() }
                     add(
                         SavedItemState(
                             id = o.getString("id"),
-                            type = ItemType.valueOf(o.getString("type")),
+                            type = itemType,
                             position = o.getJSONObject("pos").toVec3(),
                             isCollected = o.getBoolean("collected"),
                             containerId = cid,

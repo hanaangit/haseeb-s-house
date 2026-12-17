@@ -2,6 +2,7 @@ package com.example.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -181,7 +182,7 @@ fun GameHudScreen(
             modifier = Modifier.fillMaxSize()
         )
 
-        // 2. Chase vignette & flashes
+        // 2. Chase vignette (subtle very dark blood-red outer border) & knockout blackout
         AnimatedVisibility(
             visible = uiState.isChasedByHaseeb && uiState.screenState == GameScreenState.PLAYING,
             enter = fadeIn(tween(240)),
@@ -192,16 +193,28 @@ fun GameHudScreen(
                     .fillMaxSize()
                     .background(
                         Brush.radialGradient(
-                            colors = listOf(Color.Transparent, WarningCrimson.copy(alpha = 0.13f))
+                            0.0f to Color.Transparent,
+                            0.58f to Color.Transparent,
+                            0.82f to Color(0xFF280305).copy(alpha = 0.10f),
+                            1.0f to Color(0xFF320406).copy(alpha = 0.25f)
                         )
                     )
             )
         }
         if (uiState.knockoutFlashAlpha > 0.01f) {
+            val darkMix = if (uiState.screenState == GameScreenState.CAUGHT_COLLAPSE) {
+                ((uiState.knockoutFlashAlpha - 0.56f) / 0.42f).coerceIn(0f, 1f)
+            } else 0f
+            val hitTint = Color(
+                red = (0.34f * (1f - darkMix)),
+                green = (0.03f * (1f - darkMix)),
+                blue = (0.04f * (1f - darkMix)),
+                alpha = uiState.knockoutFlashAlpha.coerceIn(0f, 1f)
+            )
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(WarningCrimson.copy(alpha = uiState.knockoutFlashAlpha))
+                    .background(hitTint)
             )
         }
         if (uiState.stunFlashAlpha > 0.01f) {
@@ -212,10 +225,10 @@ fun GameHudScreen(
             )
         }
 
-        // 2b. Wake-Up Eyelid Blink Overlay
+        // 2b. Wake-Up Eyelid Blink Overlay (instant enter prevents post-death bed flash)
         AnimatedVisibility(
             visible = uiState.isWakingUp || uiState.wakeEyelidOpen < 0.99f,
-            enter = fadeIn(tween(140)),
+            enter = EnterTransition.None,
             exit = fadeOut(tween(260))
         ) {
             WakeUpEyelidOverlay(
@@ -1054,50 +1067,69 @@ private fun WakeUpEyelidOverlay(
 ) {
     val open = openFraction.coerceIn(0f, 1f)
     val closedAmt = 1f - open
-    val solidBlackAlpha = (1f - ((open - 0.04f) / 0.24f).coerceIn(0f, 1f))
-    val lidFraction = (closedAmt * 0.50f).coerceIn(0f, 0.50f)
-    val lidAlpha = (0.35f + closedAmt * 0.65f).coerceIn(0f, 1f)
+    val solidBlackAlpha = (1f - ((open - 0.02f) / 0.16f).coerceIn(0f, 1f))
+    val drowsyHazeAlpha = (closedAmt * 0.42f).coerceIn(0f, 0.42f)
     Box(modifier = Modifier.fillMaxSize()) {
-        if (solidBlackAlpha > 0.005f) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = solidBlackAlpha))
-            )
-        }
-        if (lidFraction > 0.005f && solidBlackAlpha < 0.995f) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .fillMaxHeight(lidFraction)
-                    .align(Alignment.TopCenter)
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                Color.Black.copy(alpha = lidAlpha),
-                                Color.Black.copy(alpha = lidAlpha * 0.78f),
-                                Color.Transparent
-                            )
-                        )
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            if (solidBlackAlpha >= 0.995f) {
+                drawRect(Color.Black)
+                return@Canvas
+            }
+            if (drowsyHazeAlpha > 0.005f) {
+                drawRect(Color.Black.copy(alpha = drowsyHazeAlpha))
+            }
+            val midY = h * 0.5f
+            val cornerLift = (open * open) * h * 0.28f
+            val centerOpenHalf = (open * h * 0.68f)
+            val cornerTopY = (midY - cornerLift).coerceAtLeast(-h * 0.12f)
+            val cornerBotY = (midY + cornerLift).coerceAtMost(h * 1.12f)
+            val upperApexY = (midY - centerOpenHalf).coerceAtLeast(-h * 0.28f)
+            val lowerApexY = (midY + centerOpenHalf).coerceAtMost(h * 1.28f)
+
+            val upperPath = androidx.compose.ui.graphics.Path().apply {
+                moveTo(0f, 0f)
+                lineTo(w, 0f)
+                lineTo(w, cornerTopY)
+                cubicTo(
+                    w * 0.72f, upperApexY,
+                    w * 0.28f, upperApexY,
+                    0f, cornerTopY
+                )
+                close()
+            }
+            val lowerPath = androidx.compose.ui.graphics.Path().apply {
+                moveTo(0f, h)
+                lineTo(0f, cornerBotY)
+                cubicTo(
+                    w * 0.28f, lowerApexY,
+                    w * 0.72f, lowerApexY,
+                    w, cornerBotY
+                )
+                lineTo(w, h)
+                close()
+            }
+            // Outer solid eyelid + softer inner lash shadow edge
+            drawPath(upperPath, Color.Black.copy(alpha = (0.86f + closedAmt * 0.14f).coerceIn(0f, 1f)))
+            drawPath(lowerPath, Color.Black.copy(alpha = (0.86f + closedAmt * 0.14f).coerceIn(0f, 1f)))
+
+            // Soft feathered periphery tunnel blur when barely awake
+            val rimAlpha = (closedAmt * 0.68f).coerceIn(0f, 0.68f)
+            if (rimAlpha > 0.02f) {
+                drawRect(
+                    brush = Brush.radialGradient(
+                        0.0f to Color.Transparent,
+                        (0.32f + open * 0.40f).coerceAtMost(0.85f) to Color.Transparent,
+                        1.0f to Color.Black.copy(alpha = rimAlpha)
                     )
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .fillMaxHeight(lidFraction)
-                    .align(Alignment.BottomCenter)
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                Color.Transparent,
-                                Color.Black.copy(alpha = lidAlpha * 0.78f),
-                                Color.Black.copy(alpha = lidAlpha)
-                            )
-                        )
-                    )
-            )
+                )
+            }
+            if (solidBlackAlpha > 0.005f) {
+                drawRect(Color.Black.copy(alpha = solidBlackAlpha))
+            }
         }
-        val captionAlpha = (1f - ((open - 0.05f) / 0.42f).coerceIn(0f, 1f))
+        val captionAlpha = (1f - ((open - 0.04f) / 0.36f).coerceIn(0f, 1f))
         if (captionAlpha > 0.02f) {
             Text(
                 text = if (isPractice) "PRACTICE" else "DAY $day",

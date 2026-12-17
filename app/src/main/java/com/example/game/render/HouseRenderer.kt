@@ -229,11 +229,13 @@ class HouseRenderer(
     private val mvpMatrix = FloatArray(16)
     private val frustumPlanes = FloatArray(24)
 
-    // Pre-allocated permanent 26-light uniform buffers + room bounds
+    // Pre-allocated permanent 6-light uniform buffers + room bounds
     private val lightPosRadBuf = FloatArray(HouseShader.MAX_ACTIVE_LIGHTS * 4)
     private val lightColorBuf = FloatArray(HouseShader.MAX_ACTIVE_LIGHTS * 4)
     private val lightBoundsMinBuf = FloatArray(HouseShader.MAX_ACTIVE_LIGHTS * 4)
     private val lightBoundsMaxBuf = FloatArray(HouseShader.MAX_ACTIVE_LIGHTS * 4)
+    private val selectedLightIndices = IntArray(HouseShader.MAX_ACTIVE_LIGHTS)
+    private val selectedLightScores = FloatArray(HouseShader.MAX_ACTIVE_LIGHTS)
 
     // Pre-indexed world container maps & zero-alloc snapshot pools
     private val drawerById = HashMap<String, com.example.game.model.DrawerEntity>(32)
@@ -262,6 +264,7 @@ class HouseRenderer(
     private var lastIsTerrain = -1f
     private var lastIsSky = -1f
     private var lastEmissive = -1f
+    private var lastPickupGlow = -1f
 
     private val allocatedVboIds = ArrayList<Int>(96)
     private val allocatedTextureIds = ArrayList<Int>(40)
@@ -414,25 +417,94 @@ class HouseRenderer(
         }
     }
 
-    private fun uploadPermanentManorLights(isDarkMode: Boolean) {
+    private fun setPickupGlow(enabled: Float) {
+        if (enabled != lastPickupGlow) {
+            lastPickupGlow = enabled
+            GLES20.glUniform1f(shader.uPickupGlowLoc, enabled)
+        }
+    }
+
+    private fun uploadPermanentManorLights(
+        isDarkMode: Boolean,
+        eye: Vec3,
+        lookX: Float,
+        lookY: Float,
+        lookZ: Float
+    ) {
         if (isDarkMode) {
             GLES20.glUniform1i(shader.uActiveLightCountLoc, 0)
             return
         }
-        var activeCount = 0
+        val playerInBasement = eye.y < -0.25f
+        val playerOn2ndFloor = eye.y > 2.85f
+        val playerOutdoors = eye.z < -8.9f || eye.z > 9.4f || abs(eye.x) > 11.4f || eye.y > 6.0f
+        val focusX = eye.x + lookX * 2.2f
+        val focusY = eye.y + lookY * 1.2f
+        val focusZ = eye.z + lookZ * 2.2f
+
+        var selectedCount = 0
         for (k in manorLights.indices) {
-            if (activeCount >= HouseShader.MAX_ACTIVE_LIGHTS) break
             val l = manorLights[k]
+            val isBasementLight = l.maxY < 0.0f
+            val is2ndFloorLight = l.minY > 2.5f && !l.isOutdoor
+            val isGroundFloorLight = !isBasementLight && !is2ndFloorLight && !l.isOutdoor
+
+            if (playerInBasement) {
+                if (is2ndFloorLight || l.isOutdoor) continue
+                if (isGroundFloorLight && (eye.x !in 0.0f..4.2f || eye.z !in -6.8f..0.4f)) continue
+            } else if (playerOn2ndFloor) {
+                if (isBasementLight) continue
+                if (isGroundFloorLight && !playerOutdoors && (eye.x !in -4.6f..1.0f || eye.z !in -3.8f..5.0f)) continue
+                if (l.isOutdoor && !playerOutdoors && eye.z in -4.0f..4.0f) continue
+            } else {
+                if (isBasementLight && (eye.x !in -0.5f..4.6f || eye.z !in -7.6f..1.2f)) continue
+                if (is2ndFloorLight && !playerOutdoors && (eye.x !in -4.6f..1.0f || eye.z !in -3.8f..5.0f)) continue
+                if (l.isOutdoor && !playerOutdoors && eye.z in -3.5f..3.5f) continue
+            }
+
             if (!isSphereInFrustum(l.x, l.y, l.z, l.radius)) continue
             if (!isBoxInFrustum(l.minX - 0.12f, l.minY - 0.12f, l.minZ - 0.12f, l.maxX + 0.12f, l.maxY + 0.12f, l.maxZ + 0.12f)) continue
+
+            val dx = l.x - focusX
+            val dy = l.y - focusY
+            val dz = l.z - focusZ
+            val distSq = dx * dx + dy * dy + dz * dz
+            val inRoom = eye.x in l.minX..l.maxX && eye.y in l.minY..l.maxY && eye.z in l.minZ..l.maxZ
+            val score = if (inRoom) distSq * 0.10f else distSq
+
+            if (selectedCount < HouseShader.MAX_ACTIVE_LIGHTS) {
+                var pos = selectedCount
+                while (pos > 0 && selectedLightScores[pos - 1] > score) {
+                    selectedLightScores[pos] = selectedLightScores[pos - 1]
+                    selectedLightIndices[pos] = selectedLightIndices[pos - 1]
+                    pos--
+                }
+                selectedLightScores[pos] = score
+                selectedLightIndices[pos] = k
+                selectedCount++
+            } else if (score < selectedLightScores[HouseShader.MAX_ACTIVE_LIGHTS - 1]) {
+                var pos = HouseShader.MAX_ACTIVE_LIGHTS - 1
+                while (pos > 0 && selectedLightScores[pos - 1] > score) {
+                    selectedLightScores[pos] = selectedLightScores[pos - 1]
+                    selectedLightIndices[pos] = selectedLightIndices[pos - 1]
+                    pos--
+                }
+                selectedLightScores[pos] = score
+                selectedLightIndices[pos] = k
+            }
+        }
+
+        for (i in 0 until selectedCount) {
+            val k = selectedLightIndices[i]
+            val l = manorLights[k]
             val flicker = 1.0f + sin(animTimeSec * l.flickerSpeed + k * 1.7f) * l.flickerAmp
             val modeScale = if (l.isOutdoor) 1.08f else 1.0f
             val gain = flicker * modeScale
-            val base = activeCount * 4
+            val base = i * 4
             lightPosRadBuf[base] = l.x
             lightPosRadBuf[base + 1] = l.y
             lightPosRadBuf[base + 2] = l.z
-            lightPosRadBuf[base + 3] = l.radius
+            lightPosRadBuf[base + 3] = l.radius * l.radius
             lightColorBuf[base] = l.r * gain
             lightColorBuf[base + 1] = l.g * gain
             lightColorBuf[base + 2] = l.b * gain
@@ -440,19 +512,18 @@ class HouseRenderer(
             lightBoundsMinBuf[base] = l.minX
             lightBoundsMinBuf[base + 1] = l.minY
             lightBoundsMinBuf[base + 2] = l.minZ
-            lightBoundsMinBuf[base + 3] = 0f
+            lightBoundsMinBuf[base + 3] = 1.0f / l.radius
             lightBoundsMaxBuf[base] = l.maxX
             lightBoundsMaxBuf[base + 1] = l.maxY
             lightBoundsMaxBuf[base + 2] = l.maxZ
             lightBoundsMaxBuf[base + 3] = 0f
-            activeCount++
         }
-        GLES20.glUniform1i(shader.uActiveLightCountLoc, activeCount)
-        if (activeCount > 0) {
-            GLES20.glUniform4fv(shader.uLightPosRadLoc, activeCount, lightPosRadBuf, 0)
-            GLES20.glUniform4fv(shader.uLightColorLoc, activeCount, lightColorBuf, 0)
-            GLES20.glUniform4fv(shader.uLightBoundsMinLoc, activeCount, lightBoundsMinBuf, 0)
-            GLES20.glUniform4fv(shader.uLightBoundsMaxLoc, activeCount, lightBoundsMaxBuf, 0)
+        GLES20.glUniform1i(shader.uActiveLightCountLoc, selectedCount)
+        if (selectedCount > 0) {
+            GLES20.glUniform4fv(shader.uLightPosRadLoc, selectedCount, lightPosRadBuf, 0)
+            GLES20.glUniform4fv(shader.uLightColorLoc, selectedCount, lightColorBuf, 0)
+            GLES20.glUniform4fv(shader.uLightBoundsMinLoc, selectedCount, lightBoundsMinBuf, 0)
+            GLES20.glUniform4fv(shader.uLightBoundsMaxLoc, selectedCount, lightBoundsMaxBuf, 0)
         }
     }
 
@@ -784,6 +855,8 @@ class HouseRenderer(
         lastIsTerrain = -1f
         lastIsSky = -1f
         lastEmissive = -1f
+        lastPickupGlow = -1f
+        setPickupGlow(0f)
 
         // Apply camera roll during wake-up / collapse / balcony throw animations
         val rollRad = Math.toRadians(rollDeg.toDouble())
@@ -803,7 +876,7 @@ class HouseRenderer(
         GLES20.glUniform1f(shader.uFlashOnLoc, if (flashOn) 1f else 0f)
         GLES20.glUniform1f(shader.uDarkModeLoc, if (isDarkMode) 1f else 0f)
         GLES20.glUniform1f(shader.uTimeLoc, animTimeSec)
-        uploadPermanentManorLights(isDarkMode)
+        uploadPermanentManorLights(isDarkMode, eye, lookX, lookY, lookZ)
 
         // 1. Render Multi-Material Static Manor Architecture, 1-Pass Splat Terrain & Exterior Windows
         // Defer Night Sky until after all opaque world geometry so Early-Z skips occluded sky pixels
@@ -1206,12 +1279,13 @@ class HouseRenderer(
             }
         }
 
-        // Collectible Items (Frustum culled)
+        // Collectible Items (Frustum culled, subtle pickup silhouette glow)
         if (whiteTex != boundTexId) {
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, whiteTex)
             boundTexId = whiteTex
         }
         setTint(1f, 1f, 1f)
+        setPickupGlow(1f)
         for (i in 0 until itemSnaps.size) {
             val item = itemSnaps[i]
             if (!item.visible) continue
@@ -1231,6 +1305,7 @@ class HouseRenderer(
             }
             drawVbo(vbo, vCount, modelMatrix)
         }
+        setPickupGlow(0f)
 
         // Active Thrown Projectile Items
         setTint(1f, 1f, 1f)
@@ -1313,9 +1388,7 @@ class HouseRenderer(
                         Matrix.rotateM(subMatrix, 0, 162f, 0f, 1f, 0f)
                         Matrix.rotateM(subMatrix, 0, -8f, 1f, 0f, 0f)
                     }
-                    ItemType.VINTAGE_RADIO,
-                    ItemType.ALARM_CLOCK,
-                    ItemType.HARDCOVER_BOOK -> {
+                    ItemType.VINTAGE_RADIO -> {
                         Matrix.rotateM(subMatrix, 0, -32f, 0f, 1f, 0f)
                         Matrix.rotateM(subMatrix, 0, 16f, 1f, 0f, 0f)
                     }
@@ -2109,9 +2182,7 @@ class HouseRenderer(
                         ?: MeshShapes.buildCeramicVaseFallback()
                 ItemType.METAL_KETTLE -> MeshShapes.buildMetalKettle()
                 ItemType.VINTAGE_RADIO -> MeshShapes.buildVintageRadio()
-                ItemType.HARDCOVER_BOOK -> MeshShapes.buildHardcoverBook()
                 ItemType.BRASS_CANDLESTICK -> MeshShapes.buildBrassCandlestick()
-                ItemType.ALARM_CLOCK -> MeshShapes.buildAlarmClock()
                 ItemType.PORCELAIN_MUG -> MeshShapes.buildPorcelainMug()
             }
             itemVbos[type] = createVbo(verts) to (verts.size / 11)
@@ -2157,7 +2228,7 @@ class HouseRenderer(
         val texId = ids[0]
         if (texId != 0) {
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
-            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR_MIPMAP_LINEAR)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR_MIPMAP_NEAREST)
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_REPEAT)
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_REPEAT)
