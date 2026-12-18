@@ -146,7 +146,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     loadingProgress = 1.0f
                 )
             }
-            delay(180)
+            delay(90)
             if (_uiState.value.screenState == GameScreenState.STARTUP_LOADING) {
                 audioEngine.stopStartupAhtmgVoice()
                 audioEngine.startMenuMusic(inGame = false)
@@ -264,7 +264,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 screenState = GameScreenState.LOADING,
                 hasSavedRun = false,
                 savedRunSummary = null,
-                loadingProgress = 0.08f,
+                loadingProgress = 0.14f,
                 loadingPhaseLabel = loadingPhases[0],
                 loadingTip = "",
                 mountGameplayViewport = false,
@@ -277,15 +277,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         viewModelScope.launch {
-            for (step in 1..3) {
-                delay(280)
-                val phase = loadingPhases[(step - 1).coerceIn(0, loadingPhases.lastIndex)]
-                _uiState.update {
-                    it.copy(
-                        loadingProgress = step * 0.22f,
-                        loadingPhaseLabel = phase
-                    )
-                }
+            delay(140)
+            _uiState.update {
+                it.copy(
+                    loadingProgress = 0.44f,
+                    loadingPhaseLabel = loadingPhases[1]
+                )
             }
             withContext(Dispatchers.Default) {
                 engine.newGame(difficulty = selectedDifficulty, darkMode = selectedDarkMode)
@@ -299,8 +296,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
             val startWaitMs = System.currentTimeMillis()
-            while (!_uiState.value.isGlFirstFrameReady && (System.currentTimeMillis() - startWaitMs) < 2800L) {
-                delay(40)
+            while (!_uiState.value.isGlFirstFrameReady && (System.currentTimeMillis() - startWaitMs) < 2600L) {
+                delay(24)
             }
             _uiState.update {
                 it.copy(
@@ -308,7 +305,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     loadingPhaseLabel = "Manor gates unbarred"
                 )
             }
-            delay(260)
+            delay(110)
             audioEngine.setGameplayRandomNoisesActive(true)
             engine.triggerWakeUpAudioAfterLoading()
             syncHudNow()
@@ -336,7 +333,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update {
             it.copy(
                 screenState = GameScreenState.LOADING,
-                loadingProgress = 0.18f,
+                loadingProgress = 0.25f,
                 loadingPhaseLabel = "Restoring Day ${snap.currentDay}...",
                 loadingTip = "",
                 mountGameplayViewport = false,
@@ -349,20 +346,20 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         viewModelScope.launch {
-            delay(260)
+            delay(110)
             withContext(Dispatchers.Default) {
                 engine.restoreFromRunSnapshot(snap)
             }
             _uiState.update {
                 it.copy(
                     mountGameplayViewport = true,
-                    loadingProgress = 0.82f,
+                    loadingProgress = 0.85f,
                     loadingPhaseLabel = loadingPhases.last()
                 )
             }
             val startWaitMs = System.currentTimeMillis()
-            while (!_uiState.value.isGlFirstFrameReady && (System.currentTimeMillis() - startWaitMs) < 2800L) {
-                delay(40)
+            while (!_uiState.value.isGlFirstFrameReady && (System.currentTimeMillis() - startWaitMs) < 2600L) {
+                delay(24)
             }
             _uiState.update {
                 it.copy(
@@ -370,7 +367,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     loadingPhaseLabel = "Day ${snap.currentDay} ready"
                 )
             }
-            delay(240)
+            delay(100)
             audioEngine.resumeGameplayAudio(inGame = true, isHunting = engine.isChasedByHaseeb)
             _uiState.update { it.copy(screenState = GameScreenState.PLAYING) }
             syncHudNow()

@@ -2,17 +2,23 @@ package com.example.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -63,6 +69,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -128,6 +135,17 @@ fun TitleScreen(
         animationSpec = infiniteRepeatable(tween(2200), RepeatMode.Reverse),
         label = "glow_alpha"
     )
+    val anyModalOpen = !isStartupLoading && (uiState.showSettingsDialog || uiState.showHowToPlayDialog)
+    val menuRecedeScale by animateFloatAsState(
+        targetValue = if (anyModalOpen) 0.96f else 1.0f,
+        animationSpec = spring(dampingRatio = 0.80f, stiffness = 480f),
+        label = "menu_recede_scale"
+    )
+    val menuRecedeAlpha by animateFloatAsState(
+        targetValue = if (anyModalOpen) 0.72f else 1.0f,
+        animationSpec = tween(165, easing = FastOutSlowInEasing),
+        label = "menu_recede_alpha"
+    )
 
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -167,7 +185,7 @@ fun TitleScreen(
         // Seamless oxidized-iron veil lifted once the 3D scene has rendered Frame 1
         AnimatedVisibility(
             visible = !glBackdropReady && !isStartupLoading,
-            exit = fadeOut(tween(340))
+            exit = fadeOut(tween(240, easing = FastOutSlowInEasing))
         ) {
             Box(
                 modifier = Modifier
@@ -209,14 +227,14 @@ fun TitleScreen(
                 ) { menuGlView.triggerHeadTwitch() }
         )
 
-        AnimatedVisibility(
-            visible = !isStartupLoading,
-            enter = fadeIn(tween(380)),
-            exit = fadeOut(tween(220))
-        ) {
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = menuRecedeScale
+                    scaleY = menuRecedeScale
+                    alpha = menuRecedeAlpha
+                }
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(horizontal = 20.dp, vertical = 12.dp)
         ) {
@@ -225,11 +243,19 @@ fun TitleScreen(
             val rightWidth = if (isCompactWidth) maxWidth * 0.46f else (maxWidth * 0.31f).coerceIn(220.dp, 310.dp)
 
             // Left Column: Worn Title Banner + Forged Action Plates
-            Column(
+            AnimatedVisibility(
+                visible = !isStartupLoading,
+                enter = fadeIn(tween(240, easing = FastOutSlowInEasing)) +
+                    slideInHorizontally(spring(dampingRatio = 0.82f, stiffness = 520f)) { -it / 7 },
+                exit = fadeOut(tween(150)) + slideOutHorizontally(tween(150)) { -it / 10 },
                 modifier = Modifier
                     .align(Alignment.CenterStart)
                     .width(leftWidth)
                     .fillMaxHeight()
+            ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.Center
             ) {
@@ -276,7 +302,11 @@ fun TitleScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    if (uiState.hasSavedRun) {
+                    AnimatedVisibility(
+                        visible = uiState.hasSavedRun,
+                        enter = fadeIn(tween(180)) + expandVertically(spring(dampingRatio = 0.80f, stiffness = 520f)),
+                        exit = fadeOut(tween(130)) + shrinkVertically(tween(150))
+                    ) {
                         ForgedActionButton(
                             onClick = onContinueRun,
                             containerColor = PatinaGreenDark,
@@ -368,14 +398,23 @@ fun TitleScreen(
                     }
                 }
             }
+            }
 
             // Right Column: Rusted Iron Ledger + Torn Parchment Difficulty Note
+            AnimatedVisibility(
+                visible = !isStartupLoading,
+                enter = fadeIn(tween(250, delayMillis = 35, easing = FastOutSlowInEasing)) +
+                    slideInHorizontally(spring(dampingRatio = 0.82f, stiffness = 500f)) { it / 7 },
+                exit = fadeOut(tween(150)) + slideOutHorizontally(tween(150)) { it / 10 },
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .width(rightWidth)
+            ) {
             Column(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 horizontalAlignment = Alignment.End,
                 modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .width(rightWidth)
+                    .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
             ) {
                 RustedIronPanel(
@@ -401,13 +440,25 @@ fun TitleScreen(
                             DifficultyLevel.entries.forEach { level ->
                                 val selected = uiState.difficulty == level
                                 val diffShape = RoundedCornerShape(10.dp)
+                                val chipBg by animateColorAsState(
+                                    targetValue = if (selected) WaxSealCrimson else ManorVoid.copy(alpha = 0.72f),
+                                    animationSpec = ManorMotion.colorTween,
+                                    label = "diff_bg"
+                                )
+                                val chipBorder by animateColorAsState(
+                                    targetValue = if (selected) RivetBronze else OxidizedIronBorder.copy(alpha = 0.65f),
+                                    animationSpec = ManorMotion.colorTween,
+                                    label = "diff_border"
+                                )
+                                val chipText by animateColorAsState(
+                                    targetValue = if (selected) BoneParchment else AshGray,
+                                    animationSpec = ManorMotion.colorTween,
+                                    label = "diff_text"
+                                )
                                 Surface(
                                     shape = diffShape,
-                                    color = if (selected) WaxSealCrimson else ManorVoid.copy(alpha = 0.72f),
-                                    border = BorderStroke(
-                                        1.dp,
-                                        if (selected) RivetBronze else OxidizedIronBorder.copy(alpha = 0.65f)
-                                    ),
+                                    color = chipBg,
+                                    border = BorderStroke(1.dp, chipBorder),
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(48.dp)
@@ -422,7 +473,7 @@ fun TitleScreen(
                                                 fontSize = 9.5.sp,
                                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                                             ),
-                                            color = if (selected) BoneParchment else AshGray,
+                                            color = chipText,
                                             maxLines = 1
                                         )
                                     }
@@ -446,6 +497,16 @@ fun TitleScreen(
 
                         // Iron Lantern Mode toggle
                         val darkRowShape = RoundedCornerShape(12.dp)
+                        val darkRowBorder by animateColorAsState(
+                            targetValue = if (uiState.darkMode) RivetBronze else OxidizedIronBorder.copy(alpha = 0.55f),
+                            animationSpec = ManorMotion.colorTween,
+                            label = "dark_row_border"
+                        )
+                        val darkIconTint by animateColorAsState(
+                            targetValue = if (uiState.darkMode) AmberGlow else AgedParchment,
+                            animationSpec = ManorMotion.colorTween,
+                            label = "dark_icon_tint"
+                        )
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -453,11 +514,8 @@ fun TitleScreen(
                                 .fillMaxWidth()
                                 .clip(darkRowShape)
                                 .background(ManorVoid.copy(alpha = 0.56f))
-                                .border(
-                                    1.dp,
-                                    if (uiState.darkMode) RivetBronze else OxidizedIronBorder.copy(alpha = 0.55f),
-                                    darkRowShape
-                                )
+                                .border(1.dp, darkRowBorder, darkRowShape)
+                                .tactileSpringClickable(pressedScale = 0.97f) { onDarkModeChanged(!uiState.darkMode) }
                                 .padding(horizontal = 9.dp, vertical = 4.dp)
                         ) {
                             Row(
@@ -468,7 +526,7 @@ fun TitleScreen(
                                 Icon(
                                     imageVector = if (uiState.darkMode) Icons.Default.DarkMode else Icons.Default.WbSunny,
                                     contentDescription = null,
-                                    tint = if (uiState.darkMode) AmberGlow else AgedParchment,
+                                    tint = darkIconTint,
                                     modifier = Modifier.size(17.dp)
                                 )
                                 Column {
@@ -499,7 +557,11 @@ fun TitleScreen(
                     }
                 }
 
-                if (uiState.hasWatchedIntro) {
+                AnimatedVisibility(
+                    visible = uiState.hasWatchedIntro,
+                    enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.92f, animationSpec = ManorMotion.modalPanelScaleSpec),
+                    exit = fadeOut(tween(130)) + scaleOut(targetScale = 0.94f, animationSpec = tween(130))
+                ) {
                     ForgedActionButton(
                         onClick = onWatchIntroAgain,
                         containerColor = ManorCharcoal.copy(alpha = 0.90f),
@@ -524,13 +586,14 @@ fun TitleScreen(
                     }
                 }
             }
-        }
+            }
         }
 
         AnimatedVisibility(
             visible = isStartupLoading,
-            enter = fadeIn(tween(150)),
-            exit = fadeOut(tween(460))
+            enter = fadeIn(tween(130)),
+            exit = fadeOut(tween(260, easing = FastOutSlowInEasing)) +
+                scaleOut(targetScale = 1.05f, animationSpec = tween(260, easing = FastOutSlowInEasing))
         ) {
             LoadingManorScreen(
                 phaseLabel = uiState.loadingPhaseLabel,
@@ -543,11 +606,8 @@ fun TitleScreen(
 
     AnimatedVisibility(
         visible = !isStartupLoading && uiState.showSettingsDialog,
-        enter = fadeIn(tween(240)) + scaleIn(
-            initialScale = 0.92f,
-            animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow)
-        ),
-        exit = fadeOut(tween(180)) + scaleOut(targetScale = 0.94f, animationSpec = tween(180))
+        enter = ManorMotion.scrimEnter,
+        exit = ManorMotion.scrimExit
     ) {
         SettingsDialog(
             uiState = uiState,
@@ -561,11 +621,8 @@ fun TitleScreen(
 
     AnimatedVisibility(
         visible = !isStartupLoading && uiState.showHowToPlayDialog,
-        enter = fadeIn(tween(240)) + scaleIn(
-            initialScale = 0.92f,
-            animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow)
-        ),
-        exit = fadeOut(tween(180)) + scaleOut(targetScale = 0.94f, animationSpec = tween(180))
+        enter = ManorMotion.scrimEnter,
+        exit = ManorMotion.scrimExit
     ) {
         HowToEscapeDialog(onDismiss = onCloseHowToPlay)
     }

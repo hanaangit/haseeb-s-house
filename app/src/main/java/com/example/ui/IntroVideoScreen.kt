@@ -95,9 +95,17 @@ fun IntroVideoScreen(
     val currentOnComplete by rememberUpdatedState(onFinishedOrSkipped)
 
     var hasFinished by remember { mutableStateOf(false) }
+    var videoClosing by remember { mutableStateOf(false) }
+    var videoFirstFrameReady by remember { mutableStateOf(false) }
     fun completeOnce() {
         if (!hasFinished) {
             hasFinished = true
+            videoClosing = true
+        }
+    }
+    LaunchedEffect(videoClosing) {
+        if (videoClosing) {
+            delay(170L)
             currentOnComplete()
         }
     }
@@ -125,6 +133,10 @@ fun IntroVideoScreen(
 
     DisposableEffect(exoPlayer) {
         val listener = object : Player.Listener {
+            override fun onRenderedFirstFrame() {
+                videoFirstFrameReady = true
+            }
+
             override fun onPlaybackStateChanged(playbackState: Int) {
                 if (playbackState == Player.STATE_ENDED) {
                     completeOnce()
@@ -195,7 +207,7 @@ fun IntroVideoScreen(
         }
     }
 
-    val showSkipButton = elapsedVideoMs >= 15_000L
+    val showSkipButton = elapsedVideoMs >= 15_000L && !videoClosing
     val holdScale by animateFloatAsState(
         targetValue = if (isHoldingSkip) 1.05f else 1.0f,
         animationSpec = androidx.compose.animation.core.spring(
@@ -203,6 +215,11 @@ fun IntroVideoScreen(
             stiffness = androidx.compose.animation.core.Spring.StiffnessMedium
         ),
         label = "skip_hold_scale"
+    )
+    val veilAlpha by animateFloatAsState(
+        targetValue = if (!videoFirstFrameReady || videoClosing) 1f else 0f,
+        animationSpec = tween(durationMillis = if (videoClosing) 160 else 240),
+        label = "intro_curtain_alpha"
     )
 
     Box(
@@ -231,6 +248,14 @@ fun IntroVideoScreen(
             },
             modifier = Modifier.fillMaxSize()
         )
+
+        if (veilAlpha > 0.005f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = veilAlpha))
+            )
+        }
 
         AnimatedVisibility(
             visible = showSkipButton,

@@ -14,12 +14,14 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
@@ -37,6 +39,7 @@ import com.example.ui.IntroVideoScreen
 import com.example.ui.LoadingManorScreen
 import com.example.ui.TitleScreen
 import com.example.ui.theme.HaseebHouseTheme
+import com.example.ui.theme.ManorVoid
 import kotlin.math.abs
 
 class MainActivity : ComponentActivity() {
@@ -70,79 +73,97 @@ class MainActivity : ComponentActivity() {
                     else -> 2
                 }
 
-                AnimatedContent(
-                    targetState = stageBucket,
-                    transitionSpec = {
-                        (fadeIn(tween(420)) + scaleIn(initialScale = 0.985f, animationSpec = tween(420))) togetherWith
-                            (fadeOut(tween(280)) + scaleOut(targetScale = 1.015f, animationSpec = tween(280)))
-                    },
-                    label = "root_stage_transition"
-                ) { bucket ->
-                    when (bucket) {
-                        0 -> {
-                            TitleScreen(
-                                uiState = uiState,
-                                isStartupLoading = uiState.screenState == GameScreenState.STARTUP_LOADING,
-                                onMenuGlFirstFrameRendered = viewModel::onMenuGlFirstFrameRendered,
-                                onStartGame = viewModel::onEnterHouseClicked,
-                                onContinueRun = viewModel::continueSavedRun,
-                                onWatchIntroAgain = viewModel::onWatchIntroAgainClicked,
-                                onDifficultySelected = viewModel::setDifficulty,
-                                onDarkModeChanged = viewModel::setDarkMode,
-                                onTargetFpsChange = viewModel::setTargetFps,
-                                onOpenSettings = { viewModel.setSettingsOpen(true) },
-                                onCloseSettings = { viewModel.setSettingsOpen(false) },
-                                onOpenHowToPlay = { viewModel.setHowToPlayOpen(true) },
-                                onCloseHowToPlay = { viewModel.setHowToPlayOpen(false) },
-                                onSensitivityChange = viewModel::updateSensitivity,
-                                onSfxVolumeChange = viewModel::updateSfxVolume,
-                                onMusicVolumeChange = viewModel::updateMusicVolume
-                            )
-                        }
-                        1 -> {
-                            IntroVideoScreen(
-                                onFinishedOrSkipped = viewModel::onIntroCompletedOrSkipped
-                            )
-                        }
-                        else -> {
-                            Box(modifier = Modifier.fillMaxSize()) {
-                                val showGameplaySurface = uiState.screenState != GameScreenState.LOADING || uiState.mountGameplayViewport
-                                if (showGameplaySurface) {
-                                    GameHudScreen(
-                                        uiState = uiState,
-                                        engine = viewModel.engine,
-                                        onRenderFrame = viewModel::onRenderFrame,
-                                        onFirstFrameRendered = viewModel::onGameplayGlFirstFrameRendered,
-                                        onMoveInput = viewModel::setMoveInput,
-                                        onLookDelta = viewModel::addLookDelta,
-                                        onInteract = viewModel::onInteractClicked,
-                                        onToggleCrouch = viewModel::onCrouchClicked,
-                                        onToggleFlashlight = viewModel::onFlashlightClicked,
-                                        onThrowItem = viewModel::onThrowClicked,
-                                        onUseTool = viewModel::onUseToolClicked,
-                                        onToggleChecklist = viewModel::toggleChecklist,
-                                        onPause = viewModel::pauseGame,
-                                        onResume = viewModel::resumeGame,
-                                        onRestart = viewModel::startNewGame,
-                                        onExitToTitle = viewModel::returnToTitle,
-                                        onOpenSettings = { viewModel.setSettingsOpen(true) },
-                                        onCloseSettings = { viewModel.setSettingsOpen(false) },
-                                        onTargetFpsChange = viewModel::setTargetFps,
-                                        onSensitivityChange = viewModel::updateSensitivity,
-                                        onSfxVolumeChange = viewModel::updateSfxVolume,
-                                        onMusicVolumeChange = viewModel::updateMusicVolume
-                                    )
-                                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(ManorVoid)
+                ) {
+                    AnimatedContent(
+                        targetState = stageBucket,
+                        transitionSpec = {
+                            val forward = targetState > initialState
+                            if (forward) {
+                                (fadeIn(tween(260, easing = FastOutSlowInEasing)) +
+                                    scaleIn(initialScale = 0.96f, animationSpec = tween(260, easing = FastOutSlowInEasing))) togetherWith
+                                    (fadeOut(tween(200, easing = FastOutSlowInEasing)) +
+                                        scaleOut(targetScale = 1.035f, animationSpec = tween(200, easing = FastOutSlowInEasing)))
+                            } else {
+                                (fadeIn(tween(240, easing = FastOutSlowInEasing)) +
+                                    scaleIn(initialScale = 1.03f, animationSpec = tween(240, easing = FastOutSlowInEasing))) togetherWith
+                                    (fadeOut(tween(190, easing = FastOutSlowInEasing)) +
+                                        scaleOut(targetScale = 0.96f, animationSpec = tween(190, easing = FastOutSlowInEasing)))
+                            }
+                        },
+                        label = "root_stage_transition"
+                    ) { bucket ->
+                        when (bucket) {
+                            0 -> {
+                                TitleScreen(
+                                    uiState = uiState,
+                                    isStartupLoading = uiState.screenState == GameScreenState.STARTUP_LOADING,
+                                    onMenuGlFirstFrameRendered = viewModel::onMenuGlFirstFrameRendered,
+                                    onStartGame = viewModel::onEnterHouseClicked,
+                                    onContinueRun = viewModel::continueSavedRun,
+                                    onWatchIntroAgain = viewModel::onWatchIntroAgainClicked,
+                                    onDifficultySelected = viewModel::setDifficulty,
+                                    onDarkModeChanged = viewModel::setDarkMode,
+                                    onTargetFpsChange = viewModel::setTargetFps,
+                                    onOpenSettings = { viewModel.setSettingsOpen(true) },
+                                    onCloseSettings = { viewModel.setSettingsOpen(false) },
+                                    onOpenHowToPlay = { viewModel.setHowToPlayOpen(true) },
+                                    onCloseHowToPlay = { viewModel.setHowToPlayOpen(false) },
+                                    onSensitivityChange = viewModel::updateSensitivity,
+                                    onSfxVolumeChange = viewModel::updateSfxVolume,
+                                    onMusicVolumeChange = viewModel::updateMusicVolume
+                                )
+                            }
+                            1 -> {
+                                IntroVideoScreen(
+                                    onFinishedOrSkipped = viewModel::onIntroCompletedOrSkipped
+                                )
+                            }
+                            else -> {
+                                Box(modifier = Modifier.fillMaxSize()) {
+                                    val showGameplaySurface = uiState.screenState != GameScreenState.LOADING || uiState.mountGameplayViewport
+                                    if (showGameplaySurface) {
+                                        GameHudScreen(
+                                            uiState = uiState,
+                                            engine = viewModel.engine,
+                                            onRenderFrame = viewModel::onRenderFrame,
+                                            onFirstFrameRendered = viewModel::onGameplayGlFirstFrameRendered,
+                                            onMoveInput = viewModel::setMoveInput,
+                                            onLookDelta = viewModel::addLookDelta,
+                                            onInteract = viewModel::onInteractClicked,
+                                            onToggleCrouch = viewModel::onCrouchClicked,
+                                            onToggleFlashlight = viewModel::onFlashlightClicked,
+                                            onThrowItem = viewModel::onThrowClicked,
+                                            onUseTool = viewModel::onUseToolClicked,
+                                            onToggleChecklist = viewModel::toggleChecklist,
+                                            onPause = viewModel::pauseGame,
+                                            onResume = viewModel::resumeGame,
+                                            onRestart = viewModel::startNewGame,
+                                            onExitToTitle = viewModel::returnToTitle,
+                                            onOpenSettings = { viewModel.setSettingsOpen(true) },
+                                            onCloseSettings = { viewModel.setSettingsOpen(false) },
+                                            onTargetFpsChange = viewModel::setTargetFps,
+                                            onSensitivityChange = viewModel::updateSensitivity,
+                                            onSfxVolumeChange = viewModel::updateSfxVolume,
+                                            onMusicVolumeChange = viewModel::updateMusicVolume
+                                        )
+                                    }
 
-                                AnimatedVisibility(
-                                    visible = uiState.screenState == GameScreenState.LOADING,
-                                    enter = fadeIn(tween(240)),
-                                    exit = fadeOut(tween(420))
-                                ) {
-                                    LoadingManorScreen(
-                                        phaseLabel = uiState.loadingPhaseLabel,
-                                        isStartup = false
-                                    )
+                                    AnimatedVisibility(
+                                        visible = uiState.screenState == GameScreenState.LOADING,
+                                        enter = fadeIn(tween(180, easing = FastOutSlowInEasing)) +
+                                            scaleIn(initialScale = 1.03f, animationSpec = tween(200, easing = FastOutSlowInEasing)),
+                                        exit = fadeOut(tween(260, easing = FastOutSlowInEasing)) +
+                                            scaleOut(targetScale = 1.05f, animationSpec = tween(260, easing = FastOutSlowInEasing))
+                                    ) {
+                                        LoadingManorScreen(
+                                            phaseLabel = uiState.loadingPhaseLabel,
+                                            isStartup = false
+                                        )
+                                    }
                                 }
                             }
                         }

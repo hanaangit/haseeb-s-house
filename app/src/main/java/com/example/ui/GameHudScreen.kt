@@ -1,8 +1,11 @@
 package com.example.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -11,8 +14,11 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -72,6 +78,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -324,11 +331,8 @@ fun GameHudScreen(
         // 7. Escape Checklist Parchment Popover
         AnimatedVisibility(
             visible = uiState.showEscapeChecklist && uiState.screenState == GameScreenState.PLAYING && !uiState.isWakingUp,
-            enter = fadeIn(tween(220)) + scaleIn(
-                initialScale = 0.90f,
-                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow)
-            ),
-            exit = fadeOut(tween(160)) + scaleOut(targetScale = 0.94f, animationSpec = tween(160)),
+            enter = ManorMotion.popoverEnter,
+            exit = ManorMotion.popoverExit,
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .windowInsetsPadding(WindowInsets.safeDrawing)
@@ -340,82 +344,120 @@ fun GameHudScreen(
         // 8. Bottom Controls + Bear Trap Escape Bar (only once standing out of bed)
         AnimatedVisibility(
             visible = uiState.screenState == GameScreenState.PLAYING && !uiState.isWakingUp,
-            enter = fadeIn(tween(300)) + slideInVertically(tween(300)) { it / 4 },
-            exit = fadeOut(tween(180)),
+            enter = fadeIn(tween(240, easing = FastOutSlowInEasing)) +
+                slideInVertically(spring(dampingRatio = 0.80f, stiffness = 500f)) { it / 4 },
+            exit = fadeOut(tween(150)),
             modifier = Modifier.fillMaxSize()
         ) {
             Box(modifier = Modifier.fillMaxSize()) {
-            if (uiState.isTrappedInBearTrap) {
-                RustedIronPanel(
-                    borderColor = WarningCrimson,
-                    showRivets = false,
-                    cornerRadius = 12.dp,
+                val smoothTrapProgress by animateFloatAsState(
+                    targetValue = uiState.bearTrapEscapeProgress.coerceIn(0.03f, 1f),
+                    animationSpec = tween(100),
+                    label = "trap_progress"
+                )
+                AnimatedVisibility(
+                    visible = uiState.isTrappedInBearTrap,
+                    enter = fadeIn(tween(160)) +
+                        scaleIn(initialScale = 0.90f, animationSpec = ManorMotion.modalPanelScaleSpec) +
+                        slideInVertically(tween(180)) { it / 4 },
+                    exit = fadeOut(tween(130)) +
+                        scaleOut(targetScale = 0.94f, animationSpec = tween(130)) +
+                        slideOutVertically(tween(130)) { it / 5 },
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
                         .padding(bottom = 26.dp)
                 ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
+                    RustedIronPanel(
+                        borderColor = WarningCrimson,
+                        showRivets = false,
+                        cornerRadius = 12.dp
                     ) {
-                        Text(
-                            text = "BEAR TRAP — PRY JAWS OPEN",
-                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
-                            color = BoneParchment
-                        )
-                        Box(
-                            modifier = Modifier
-                                .width(230.dp)
-                                .height(8.dp)
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(RustedSteelTrack)
-                                .border(1.dp, OxidizedIronBorder, RoundedCornerShape(6.dp))
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
                         ) {
+                            Text(
+                                text = "BEAR TRAP — PRY JAWS OPEN",
+                                style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
+                                color = BoneParchment
+                            )
                             Box(
                                 modifier = Modifier
-                                    .fillMaxHeight()
-                                    .fillMaxWidth(uiState.bearTrapEscapeProgress.coerceIn(0.03f, 1f))
+                                    .width(230.dp)
+                                    .height(8.dp)
                                     .clip(RoundedCornerShape(6.dp))
-                                    .background(AmberLantern)
-                            )
+                                    .background(RustedSteelTrack)
+                                    .border(1.dp, OxidizedIronBorder, RoundedCornerShape(6.dp))
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxHeight()
+                                        .fillMaxWidth(smoothTrapProgress)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(AmberLantern)
+                                )
+                            }
                         }
                     }
                 }
-            }
 
-            if (uiState.playerMode == PlayerMode.HIDING) {
-                ForgedActionButton(
-                    onClick = onInteract,
-                    containerColor = WaxSealCrimson,
-                    borderColor = RivetBronze,
-                    contentColor = BoneParchment,
-                    minHeight = 50.dp,
-                    contentPadding = PaddingValues(horizontal = 24.dp, vertical = 10.dp),
+                AnimatedVisibility(
+                    visible = uiState.playerMode == PlayerMode.HIDING,
+                    enter = fadeIn(tween(180)) +
+                        scaleIn(initialScale = 0.90f, animationSpec = ManorMotion.modalPanelScaleSpec) +
+                        slideInVertically(tween(180)) { it / 4 },
+                    exit = fadeOut(tween(130)) +
+                        scaleOut(targetScale = 0.92f, animationSpec = tween(130)),
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
                         .padding(bottom = 22.dp)
-                        .width(168.dp)
-                        .testTag("get_out_button")
                 ) {
-                    Text("GET OUT", style = MaterialTheme.typography.labelLarge, letterSpacing = 1.4.sp)
+                    ForgedActionButton(
+                        onClick = onInteract,
+                        containerColor = WaxSealCrimson,
+                        borderColor = RivetBronze,
+                        contentColor = BoneParchment,
+                        minHeight = 50.dp,
+                        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 10.dp),
+                        modifier = Modifier
+                            .width(168.dp)
+                            .testTag("get_out_button")
+                    ) {
+                        Text("GET OUT", style = MaterialTheme.typography.labelLarge, letterSpacing = 1.4.sp)
+                    }
                 }
-            } else {
-                BottomRightControls(
-                    uiState = uiState,
-                    onInteract = onInteract,
-                    onToggleCrouch = onToggleCrouch,
-                    onToggleFlashlight = onToggleFlashlight,
-                    onThrowItem = onThrowItem,
-                    onUseTool = onUseTool,
+
+                AnimatedVisibility(
+                    visible = uiState.playerMode != PlayerMode.HIDING,
+                    enter = fadeIn(tween(190)) +
+                        scaleIn(
+                            initialScale = 0.92f,
+                            transformOrigin = TransformOrigin(0.92f, 0.92f),
+                            animationSpec = ManorMotion.modalPanelScaleSpec
+                        ),
+                    exit = fadeOut(tween(140)) +
+                        scaleOut(
+                            targetScale = 0.92f,
+                            transformOrigin = TransformOrigin(0.92f, 0.92f),
+                            animationSpec = tween(140)
+                        ),
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .navigationBarsPadding()
                         .padding(end = 20.dp, bottom = 16.dp)
-                )
-            }
+                ) {
+                    BottomRightControls(
+                        uiState = uiState,
+                        onInteract = onInteract,
+                        onToggleCrouch = onToggleCrouch,
+                        onToggleFlashlight = onToggleFlashlight,
+                        onThrowItem = onThrowItem,
+                        onUseTool = onUseTool
+                    )
+                }
             }
         }
 
@@ -487,14 +529,12 @@ fun GameHudScreen(
         // 11. Pause / Game Over / Escaped Overlays
         AnimatedVisibility(
             visible = uiState.screenState == GameScreenState.PAUSED,
-            enter = fadeIn(tween(240)) + scaleIn(
-                initialScale = 0.92f,
-                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow)
-            ),
-            exit = fadeOut(tween(180)) + scaleOut(targetScale = 0.95f, animationSpec = tween(180))
+            enter = ManorMotion.scrimEnter,
+            exit = ManorMotion.scrimExit
         ) {
             PauseOverlay(
                 uiState = uiState,
+                isSettingsOpen = uiState.showSettingsDialog,
                 onResume = onResume,
                 onRestart = onRestart,
                 onOpenSettings = onOpenSettings,
@@ -504,11 +544,8 @@ fun GameHudScreen(
 
         AnimatedVisibility(
             visible = uiState.screenState == GameScreenState.GAME_OVER,
-            enter = fadeIn(tween(340)) + scaleIn(
-                initialScale = 0.92f,
-                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)
-            ),
-            exit = fadeOut(tween(200))
+            enter = ManorMotion.scrimEnter,
+            exit = ManorMotion.scrimExit
         ) {
             GameOverOverlay(
                 uiState = uiState,
@@ -519,11 +556,8 @@ fun GameHudScreen(
 
         AnimatedVisibility(
             visible = uiState.screenState == GameScreenState.ESCAPED,
-            enter = fadeIn(tween(340)) + scaleIn(
-                initialScale = 0.92f,
-                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)
-            ),
-            exit = fadeOut(tween(200))
+            enter = ManorMotion.scrimEnter,
+            exit = ManorMotion.scrimExit
         ) {
             EscapedVictoryOverlay(
                 uiState = uiState,
@@ -535,11 +569,8 @@ fun GameHudScreen(
 
     AnimatedVisibility(
         visible = uiState.showSettingsDialog,
-        enter = fadeIn(tween(240)) + scaleIn(
-            initialScale = 0.92f,
-            animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow)
-        ),
-        exit = fadeOut(tween(180)) + scaleOut(targetScale = 0.95f, animationSpec = tween(180))
+        enter = ManorMotion.scrimEnter,
+        exit = ManorMotion.scrimExit
     ) {
         SettingsDialog(
             uiState = uiState,
@@ -653,8 +684,23 @@ private fun CrosshairOverlay(
 ) {
     val dotScale by animateFloatAsState(
         targetValue = if (canInteract) 1.35f else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        animationSpec = ManorMotion.tactilePressSpec,
         label = "crosshair_dot_scale"
+    )
+    val dotColor by animateColorAsState(
+        targetValue = if (canInteract) AmberGlow else BoneParchment.copy(alpha = 0.74f),
+        animationSpec = ManorMotion.colorTween,
+        label = "crosshair_dot_color"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (canInteract) RivetBronze else OxidizedIronBorder.copy(alpha = 0.65f),
+        animationSpec = ManorMotion.colorTween,
+        label = "crosshair_border_color"
+    )
+    val promptColor by animateColorAsState(
+        targetValue = if (canInteract) AmberGlow else BoneParchment,
+        animationSpec = ManorMotion.colorTween,
+        label = "crosshair_prompt_color"
     )
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -668,30 +714,33 @@ private fun CrosshairOverlay(
                     scaleY = dotScale
                 }
                 .clip(CircleShape)
-                .background(if (canInteract) AmberGlow else BoneParchment.copy(alpha = 0.74f))
+                .background(dotColor)
                 .border(1.5.dp, ManorVoid.copy(alpha = 0.80f), CircleShape)
         )
         AnimatedVisibility(
             visible = prompt != null,
-            enter = fadeIn(tween(150)) + scaleIn(initialScale = 0.92f, animationSpec = tween(150)),
-            exit = fadeOut(tween(110))
+            enter = fadeIn(tween(140)) + scaleIn(initialScale = 0.90f, animationSpec = ManorMotion.modalPanelScaleSpec),
+            exit = fadeOut(tween(105)) + scaleOut(targetScale = 0.94f, animationSpec = tween(105))
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Spacer(modifier = Modifier.height(10.dp))
                 Surface(
                     shape = RoundedCornerShape(10.dp),
                     color = ManorCharcoal.copy(alpha = 0.92f),
-                    border = BorderStroke(
-                        1.dp,
-                        if (canInteract) RivetBronze else OxidizedIronBorder.copy(alpha = 0.65f)
-                    )
+                    border = BorderStroke(1.dp, borderColor)
                 ) {
-                    Text(
-                        text = prompt.orEmpty(),
-                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.5.sp),
-                        color = if (canInteract) AmberGlow else BoneParchment,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-                    )
+                    AnimatedContent(
+                        targetState = prompt.orEmpty(),
+                        transitionSpec = { fadeIn(tween(110)) togetherWith fadeOut(tween(80)) },
+                        label = "crosshair_prompt_text"
+                    ) { text ->
+                        Text(
+                            text = text,
+                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.5.sp),
+                            color = promptColor,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                        )
+                    }
                 }
             }
         }
@@ -761,10 +810,25 @@ private fun TopHudBar(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
                 ) {
+                    val noiseFill by animateFloatAsState(
+                        targetValue = uiState.noiseLevel.coerceIn(0.06f, 1f),
+                        animationSpec = tween(90),
+                        label = "noise_fill"
+                    )
+                    val noiseIconTint by animateColorAsState(
+                        targetValue = if (uiState.noiseLevel > 0.55f) WarningCrimson else AmberLantern,
+                        animationSpec = ManorMotion.colorTween,
+                        label = "noise_icon_tint"
+                    )
+                    val noiseBarTint by animateColorAsState(
+                        targetValue = if (uiState.noiseLevel > 0.6f) WarningCrimson else AmberGlow,
+                        animationSpec = ManorMotion.colorTween,
+                        label = "noise_bar_tint"
+                    )
                     Icon(
                         imageVector = Icons.Default.GraphicEq,
                         contentDescription = "Noise level",
-                        tint = if (uiState.noiseLevel > 0.55f) WarningCrimson else AmberLantern,
+                        tint = noiseIconTint,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(Modifier.width(5.dp))
@@ -778,9 +842,9 @@ private fun TopHudBar(
                         Box(
                             modifier = Modifier
                                 .fillMaxHeight()
-                                .fillMaxWidth(uiState.noiseLevel.coerceIn(0.06f, 1f))
+                                .fillMaxWidth(noiseFill)
                                 .clip(RoundedCornerShape(4.dp))
-                                .background(if (uiState.noiseLevel > 0.6f) WarningCrimson else AmberGlow)
+                                .background(noiseBarTint)
                         )
                     }
                 }
@@ -788,13 +852,20 @@ private fun TopHudBar(
 
             val anyRouteReady = uiState.frontLocks.allUnlocked || uiState.backyardLocks.allUnlocked
             val checklistShape = RoundedCornerShape(12.dp)
+            val checklistBorder by animateColorAsState(
+                targetValue = if (anyRouteReady) EscapeEmerald else RivetBronze,
+                animationSpec = ManorMotion.colorTween,
+                label = "checklist_border"
+            )
+            val checklistTint by animateColorAsState(
+                targetValue = if (anyRouteReady) EscapeEmerald else AmberGlow,
+                animationSpec = ManorMotion.colorTween,
+                label = "checklist_tint"
+            )
             Surface(
                 shape = checklistShape,
                 color = ManorCharcoal.copy(alpha = 0.90f),
-                border = BorderStroke(
-                    1.dp,
-                    if (anyRouteReady) EscapeEmerald else RivetBronze
-                ),
+                border = BorderStroke(1.dp, checklistBorder),
                 modifier = Modifier
                     .clip(checklistShape)
                     .tactileSpringClickable { onToggleChecklist() }
@@ -807,7 +878,7 @@ private fun TopHudBar(
                     Icon(
                         imageVector = Icons.Default.Lock,
                         contentDescription = "Escape locks checklist",
-                        tint = if (anyRouteReady) EscapeEmerald else AmberGlow,
+                        tint = checklistTint,
                         modifier = Modifier.size(15.dp)
                     )
                     Spacer(Modifier.width(5.dp))
@@ -855,65 +926,81 @@ private fun BottomRightControls(
     modifier: Modifier = Modifier
 ) {
     val held = uiState.heldItem
+    var lastHeld by remember { mutableStateOf(held) }
+    if (held != null) lastHeld = held
+    var lastDefenseTool by remember { mutableStateOf(held?.takeIf { it.isDefenseTool }) }
+    if (held != null && held.isDefenseTool) lastDefenseTool = held
     val haptics = LocalHapticFeedback.current
+
     Column(
         horizontalAlignment = Alignment.End,
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier
     ) {
-        if (held != null) {
-            val statusText = when (held) {
-                ItemType.PEPPER_SPRAY -> "${held.displayName} (${uiState.heldItemCharges})"
-                ItemType.SHOCK_TASER -> if (uiState.taserCooldownSec > 0.05f) {
-                    "${held.displayName} (${ceil(uiState.taserCooldownSec).toInt()}s)"
-                } else {
-                    "${held.displayName}"
+        AnimatedVisibility(
+            visible = held != null,
+            enter = fadeIn(tween(170)) +
+                slideInHorizontally(spring(dampingRatio = 0.78f, stiffness = 560f)) { it / 3 } +
+                scaleIn(initialScale = 0.90f, animationSpec = ManorMotion.modalPanelScaleSpec),
+            exit = fadeOut(tween(130)) +
+                slideOutHorizontally(tween(130)) { it / 3 } +
+                scaleOut(targetScale = 0.92f, animationSpec = tween(130))
+        ) {
+            val activeHeld = held ?: lastHeld
+            if (activeHeld != null) {
+                val statusText = when (activeHeld) {
+                    ItemType.PEPPER_SPRAY -> "${activeHeld.displayName} (${uiState.heldItemCharges})"
+                    ItemType.SHOCK_TASER -> if (uiState.taserCooldownSec > 0.05f) {
+                        "${activeHeld.displayName} (${ceil(uiState.taserCooldownSec).toInt()}s)"
+                    } else {
+                        activeHeld.displayName
+                    }
+                    else -> activeHeld.displayName
                 }
-                else -> held.displayName
-            }
-            val throwInteraction = remember { MutableInteractionSource() }
-            val throwScale = rememberTactileScale(throwInteraction, pressedScale = 0.88f)
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = ManorCharcoal.copy(alpha = 0.92f),
-                border = BorderStroke(1.2.dp, RivetBronze)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp)
+                val throwInteraction = remember { MutableInteractionSource() }
+                val throwScale = rememberTactileScale(throwInteraction, pressedScale = 0.88f)
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = ManorCharcoal.copy(alpha = 0.92f),
+                    border = BorderStroke(1.2.dp, RivetBronze)
                 ) {
-                    Icon(Icons.Default.Inventory2, contentDescription = null, tint = AmberGlow, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = statusText,
-                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 13.5.sp),
-                        color = BoneParchment
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Surface(
-                        onClick = {
-                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onThrowItem()
-                        },
-                        interactionSource = throwInteraction,
-                        shape = CircleShape,
-                        color = WaxSealCrimson,
-                        border = BorderStroke(1.2.dp, RivetBronze),
-                        modifier = Modifier
-                            .size(48.dp)
-                            .graphicsLayer {
-                                scaleX = throwScale
-                                scaleY = throwScale
-                            }
-                            .testTag("throw_button")
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp)
                     ) {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                            Icon(
-                                Icons.Default.NorthEast,
-                                contentDescription = "Throw held item",
-                                tint = AmberGlow,
-                                modifier = Modifier.size(18.dp)
-                            )
+                        Icon(Icons.Default.Inventory2, contentDescription = null, tint = AmberGlow, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = statusText,
+                            style = MaterialTheme.typography.titleMedium.copy(fontSize = 13.5.sp),
+                            color = BoneParchment
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Surface(
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onThrowItem()
+                            },
+                            interactionSource = throwInteraction,
+                            shape = CircleShape,
+                            color = WaxSealCrimson,
+                            border = BorderStroke(1.2.dp, RivetBronze),
+                            modifier = Modifier
+                                .size(48.dp)
+                                .graphicsLayer {
+                                    scaleX = throwScale
+                                    scaleY = throwScale
+                                }
+                                .testTag("throw_button")
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                Icon(
+                                    Icons.Default.NorthEast,
+                                    contentDescription = "Throw held item",
+                                    tint = AmberGlow,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -924,14 +1011,34 @@ private fun BottomRightControls(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (held != null && held.isDefenseTool) {
-                val ready = held != ItemType.SHOCK_TASER || uiState.taserCooldownSec <= 0.05f
+            AnimatedVisibility(
+                visible = held != null && held.isDefenseTool,
+                enter = fadeIn(tween(170)) + scaleIn(initialScale = 0.72f, animationSpec = ManorMotion.modalPanelScaleSpec),
+                exit = fadeOut(tween(130)) + scaleOut(targetScale = 0.78f, animationSpec = tween(130))
+            ) {
+                val defenseTool = held?.takeIf { it.isDefenseTool } ?: lastDefenseTool
+                val ready = defenseTool != ItemType.SHOCK_TASER || uiState.taserCooldownSec <= 0.05f
+                val toolBg by animateColorAsState(
+                    targetValue = if (ready) PatinaGreenDark else ManorCharcoal.copy(alpha = 0.84f),
+                    animationSpec = ManorMotion.colorTween,
+                    label = "tool_bg"
+                )
+                val toolBorder by animateColorAsState(
+                    targetValue = if (ready) EscapeEmerald else OxidizedIronBorder,
+                    animationSpec = ManorMotion.colorTween,
+                    label = "tool_border"
+                )
+                val toolTint by animateColorAsState(
+                    targetValue = if (ready) AmberGlow else AshGray,
+                    animationSpec = ManorMotion.colorTween,
+                    label = "tool_tint"
+                )
                 val toolInteraction = remember { MutableInteractionSource() }
                 val toolScale = rememberTactileScale(toolInteraction, pressedScale = 0.88f)
                 Surface(
                     shape = CircleShape,
-                    color = if (ready) PatinaGreenDark else ManorCharcoal.copy(alpha = 0.84f),
-                    border = BorderStroke(1.5.dp, if (ready) EscapeEmerald else OxidizedIronBorder),
+                    color = toolBg,
+                    border = BorderStroke(1.5.dp, toolBorder),
                     modifier = Modifier
                         .size(50.dp)
                         .graphicsLayer {
@@ -949,8 +1056,8 @@ private fun BottomRightControls(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Bolt,
-                            contentDescription = "Use ${held.displayName}",
-                            tint = if (ready) AmberGlow else AshGray
+                            contentDescription = "Use ${defenseTool?.displayName ?: "tool"}",
+                            tint = toolTint
                         )
                     }
                 }
@@ -959,10 +1066,25 @@ private fun BottomRightControls(
             if (uiState.darkMode) {
                 val torchInteraction = remember { MutableInteractionSource() }
                 val torchScale = rememberTactileScale(torchInteraction, pressedScale = 0.88f)
+                val torchBg by animateColorAsState(
+                    targetValue = if (uiState.isFlashlightOn) ManorSurface else ManorCharcoal.copy(alpha = 0.84f),
+                    animationSpec = ManorMotion.colorTween,
+                    label = "torch_bg"
+                )
+                val torchBorder by animateColorAsState(
+                    targetValue = if (uiState.isFlashlightOn) AmberGlow else OxidizedIronBorder,
+                    animationSpec = ManorMotion.colorTween,
+                    label = "torch_border"
+                )
+                val torchTint by animateColorAsState(
+                    targetValue = if (uiState.isFlashlightOn) AmberGlow else AshGray,
+                    animationSpec = ManorMotion.colorTween,
+                    label = "torch_tint"
+                )
                 Surface(
                     shape = CircleShape,
-                    color = if (uiState.isFlashlightOn) ManorSurface else ManorCharcoal.copy(alpha = 0.84f),
-                    border = BorderStroke(1.5.dp, if (uiState.isFlashlightOn) AmberGlow else OxidizedIronBorder),
+                    color = torchBg,
+                    border = BorderStroke(1.5.dp, torchBorder),
                     modifier = Modifier
                         .size(50.dp)
                         .graphicsLayer {
@@ -981,7 +1103,7 @@ private fun BottomRightControls(
                         Icon(
                             imageVector = if (uiState.isFlashlightOn) Icons.Default.FlashlightOn else Icons.Default.FlashlightOff,
                             contentDescription = "Toggle flashlight",
-                            tint = if (uiState.isFlashlightOn) AmberGlow else AshGray
+                            tint = torchTint
                         )
                     }
                 }
@@ -990,10 +1112,20 @@ private fun BottomRightControls(
             val crouching = uiState.playerMode == PlayerMode.CROUCHING
             val crouchInteraction = remember { MutableInteractionSource() }
             val crouchScale = rememberTactileScale(crouchInteraction, pressedScale = 0.88f)
+            val crouchBg by animateColorAsState(
+                targetValue = if (crouching) WaxSealCrimson else ManorCharcoal.copy(alpha = 0.84f),
+                animationSpec = ManorMotion.colorTween,
+                label = "crouch_bg"
+            )
+            val crouchBorder by animateColorAsState(
+                targetValue = if (crouching) RivetBronze else OxidizedIronBorder,
+                animationSpec = ManorMotion.colorTween,
+                label = "crouch_border"
+            )
             Surface(
                 shape = CircleShape,
-                color = if (crouching) WaxSealCrimson else ManorCharcoal.copy(alpha = 0.84f),
-                border = BorderStroke(1.5.dp, if (crouching) RivetBronze else OxidizedIronBorder),
+                color = crouchBg,
+                border = BorderStroke(1.5.dp, crouchBorder),
                 modifier = Modifier
                     .size(50.dp)
                     .graphicsLayer {
@@ -1025,13 +1157,28 @@ private fun BottomRightControls(
                     uiState.canInteract -> 1.05f
                     else -> 1f
                 },
-                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                animationSpec = ManorMotion.tactilePressSpec,
                 label = "interact_scale"
+            )
+            val interactBg by animateColorAsState(
+                targetValue = if (uiState.canInteract) BloodRust else ManorSurface.copy(alpha = 0.88f),
+                animationSpec = ManorMotion.colorTween,
+                label = "interact_bg"
+            )
+            val interactBorder by animateColorAsState(
+                targetValue = if (uiState.canInteract) AmberGlow else OxidizedIronBorder,
+                animationSpec = ManorMotion.colorTween,
+                label = "interact_border"
+            )
+            val interactTint by animateColorAsState(
+                targetValue = if (uiState.canInteract) AmberGlow else BoneParchment.copy(alpha = 0.80f),
+                animationSpec = ManorMotion.colorTween,
+                label = "interact_tint"
             )
             Surface(
                 shape = CircleShape,
-                color = if (uiState.canInteract) BloodRust else ManorSurface.copy(alpha = 0.88f),
-                border = BorderStroke(2.dp, if (uiState.canInteract) AmberGlow else OxidizedIronBorder),
+                color = interactBg,
+                border = BorderStroke(2.dp, interactBorder),
                 modifier = Modifier
                     .size(66.dp)
                     .graphicsLayer {
@@ -1050,7 +1197,7 @@ private fun BottomRightControls(
                     Icon(
                         imageVector = Icons.Default.PanTool,
                         contentDescription = "Interact",
-                        tint = if (uiState.canInteract) AmberGlow else BoneParchment.copy(alpha = 0.80f),
+                        tint = interactTint,
                         modifier = Modifier.size(26.dp)
                     )
                 }
@@ -1131,6 +1278,7 @@ private fun WakeUpEyelidOverlay(
         }
         val captionAlpha = (1f - ((open - 0.04f) / 0.36f).coerceIn(0f, 1f))
         if (captionAlpha > 0.02f) {
+            val captionScale = 0.94f + captionAlpha * 0.06f
             Text(
                 text = if (isPractice) "PRACTICE" else "DAY $day",
                 style = MaterialTheme.typography.displayMedium.copy(
@@ -1138,7 +1286,12 @@ private fun WakeUpEyelidOverlay(
                     letterSpacing = 6.sp
                 ),
                 color = BoneParchment.copy(alpha = captionAlpha),
-                modifier = Modifier.align(Alignment.Center)
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .graphicsLayer {
+                        scaleX = captionScale
+                        scaleY = captionScale
+                    }
             )
         }
     }

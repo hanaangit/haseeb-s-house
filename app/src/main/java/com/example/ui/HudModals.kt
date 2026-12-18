@@ -1,5 +1,17 @@
 package com.example.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -30,14 +42,15 @@ import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -86,7 +99,7 @@ fun EscapeChecklistCard(
                     style = MaterialTheme.typography.titleMedium.copy(fontSize = 13.5.sp),
                     color = InkCharcoal
                 )
-                IconButton(onClick = onClose) {
+                TactileIconButton(onClick = onClose) {
                     Icon(Icons.Default.Close, contentDescription = "Close", tint = WaxSealCrimson, modifier = Modifier.size(18.dp))
                 }
             }
@@ -111,29 +124,59 @@ fun EscapeChecklistCard(
 
 @Composable
 private fun ChecklistRow(label: String, done: Boolean) {
+    val iconTint by animateColorAsState(
+        targetValue = if (done) Color(0xFF216A39) else InkSepia.copy(alpha = 0.72f),
+        animationSpec = ManorMotion.colorTween,
+        label = "check_icon_tint"
+    )
+    val labelTint by animateColorAsState(
+        targetValue = if (done) Color(0xFF1A572E) else InkCharcoal,
+        animationSpec = ManorMotion.colorTween,
+        label = "check_label_tint"
+    )
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Icon(
-            imageVector = if (done) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
-            contentDescription = null,
-            tint = if (done) Color(0xFF216A39) else InkSepia.copy(alpha = 0.72f),
-            modifier = Modifier.size(17.dp)
-        )
+        AnimatedContent(
+            targetState = done,
+            transitionSpec = {
+                (fadeIn(tween(170)) + scaleIn(initialScale = 0.65f, animationSpec = ManorMotion.modalPanelScaleSpec)) togetherWith
+                    (fadeOut(tween(110)) + scaleOut(targetScale = 0.70f, animationSpec = tween(110)))
+            },
+            label = "check_icon_swap"
+        ) { isDone ->
+            Icon(
+                imageVector = if (isDone) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
+                contentDescription = null,
+                tint = iconTint,
+                modifier = Modifier.size(17.dp)
+            )
+        }
         Text(
             text = label,
             style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
-            color = if (done) Color(0xFF1A572E) else InkCharcoal
+            color = labelTint
         )
     }
 }
 
 @Composable
-fun PauseOverlay(
+fun AnimatedVisibilityScope.PauseOverlay(
     uiState: HudUiState,
+    isSettingsOpen: Boolean = false,
     onResume: () -> Unit,
     onRestart: () -> Unit,
     onOpenSettings: () -> Unit,
     onExitToTitle: () -> Unit
 ) {
+    val pauseRecedeScale by animateFloatAsState(
+        targetValue = if (isSettingsOpen) 0.94f else 1.0f,
+        animationSpec = spring(dampingRatio = 0.80f, stiffness = 500f),
+        label = "pause_recede_scale"
+    )
+    val pauseRecedeAlpha by animateFloatAsState(
+        targetValue = if (isSettingsOpen) 0.28f else 1.0f,
+        animationSpec = tween(160, easing = FastOutSlowInEasing),
+        label = "pause_recede_alpha"
+    )
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
@@ -146,6 +189,15 @@ fun PauseOverlay(
             borderColor = RivetBronze,
             showRivets = true,
             modifier = Modifier
+                .animateEnterExit(
+                    enter = ManorMotion.dialogCardEnter,
+                    exit = ManorMotion.dialogCardExit
+                )
+                .graphicsLayer {
+                    scaleX = pauseRecedeScale
+                    scaleY = pauseRecedeScale
+                    alpha = pauseRecedeAlpha
+                }
                 .widthIn(max = 460.dp)
                 .fillMaxWidth()
         ) {
@@ -228,7 +280,7 @@ fun PauseOverlay(
 }
 
 @Composable
-fun GameOverOverlay(
+fun AnimatedVisibilityScope.GameOverOverlay(
     uiState: HudUiState,
     onTryAgain: () -> Unit,
     onExitToTitle: () -> Unit
@@ -245,6 +297,10 @@ fun GameOverOverlay(
             borderColor = WarningCrimson,
             showRivets = true,
             modifier = Modifier
+                .animateEnterExit(
+                    enter = ManorMotion.dialogCardEnter,
+                    exit = ManorMotion.dialogCardExit
+                )
                 .widthIn(max = 460.dp)
                 .fillMaxWidth()
         ) {
@@ -289,7 +345,7 @@ fun GameOverOverlay(
 }
 
 @Composable
-fun EscapedVictoryOverlay(
+fun AnimatedVisibilityScope.EscapedVictoryOverlay(
     uiState: HudUiState,
     onPlayAgain: () -> Unit,
     onExitToTitle: () -> Unit
@@ -307,6 +363,10 @@ fun EscapedVictoryOverlay(
         WornParchmentPanel(
             showCornerTacks = true,
             modifier = Modifier
+                .animateEnterExit(
+                    enter = ManorMotion.dialogCardEnter,
+                    exit = ManorMotion.dialogCardExit
+                )
                 .widthIn(max = 490.dp)
                 .fillMaxWidth()
         ) {

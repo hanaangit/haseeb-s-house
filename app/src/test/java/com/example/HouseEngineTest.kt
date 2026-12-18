@@ -1998,4 +1998,179 @@ class HouseEngineTest {
 
         audio.release()
     }
+
+    @Test
+    fun itemsFitContainersLieFlatOnSurfacesAndWishingWellBucketPicksUpAfterCrank() {
+        val disallowedInDrawersAndWell = setOf(
+            ItemType.CROWBAR,
+            ItemType.WRENCH,
+            ItemType.CERAMIC_VASE,
+            ItemType.TABLE_LAMP,
+            ItemType.VINTAGE_RADIO,
+            ItemType.BRASS_CANDLESTICK,
+            ItemType.METAL_KETTLE
+        )
+        val disallowedInSmallCupboards = setOf(
+            ItemType.CROWBAR,
+            ItemType.WRENCH,
+            ItemType.CERAMIC_VASE,
+            ItemType.TABLE_LAMP,
+            ItemType.VINTAGE_RADIO,
+            ItemType.BRASS_CANDLESTICK
+        )
+        val smallCupboardIds = setOf(
+            "cab_master_nightstand",
+            "cab_living_1",
+            "cab_living_2",
+            "cab_bath_vanity_l",
+            "cab_bath_vanity_r"
+        )
+        val flatTools = setOf(
+            ItemType.PADLOCK_KEY,
+            ItemType.SAFE_KEY,
+            ItemType.GATE_KEY,
+            ItemType.CROWBAR,
+            ItemType.WRENCH,
+            ItemType.CUTTING_PLIERS,
+            ItemType.FUSE,
+            ItemType.SHOCK_TASER
+        )
+
+        for (seed in 1L..10L) {
+            val world = HouseLayoutBuilder.build(seed = seed)
+            val drawerIds = world.drawers.map { it.id }.toSet()
+            for (item in world.items) {
+                val cid = item.containerId
+                if (cid != null && (cid in drawerIds || cid == "well_bucket")) {
+                    assertFalse(
+                        "Large item ${item.type} must not spawn inside $cid (seed=$seed)",
+                        item.type in disallowedInDrawersAndWell
+                    )
+                }
+                if (cid in smallCupboardIds) {
+                    assertFalse(
+                        "Oversized item ${item.type} must not spawn inside small cupboard $cid (seed=$seed)",
+                        item.type in disallowedInSmallCupboards
+                    )
+                }
+                if (item.type in flatTools) {
+                    val isFlat = kotlin.math.abs(item.restPitchDeg) >= 85f || kotlin.math.abs(item.restRollDeg) >= 85f
+                    assertTrue(
+                        "Tool/key ${item.type} (${item.id}) must rest flat on its side rather than upright (pitch=${item.restPitchDeg}, roll=${item.restRollDeg})",
+                        isFlat
+                    )
+                }
+            }
+        }
+
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val audio = GameAudioEngine(context)
+        val haseeb = HaseebAiController(audio)
+        val engine = HouseEngine(audio, haseeb)
+        engine.newGame(difficulty = DifficultyLevel.PRACTICE, darkMode = false, seed = 42L)
+        repeat(100) {
+            engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
+        }
+
+        val posField = engine.javaClass.getDeclaredField("playerPos")
+        posField.isAccessible = true
+        val yawField = engine.javaClass.getDeclaredField("yawDeg")
+        yawField.isAccessible = true
+        val pitchField = engine.javaClass.getDeclaredField("pitchDeg")
+        pitchField.isAccessible = true
+        val raycastMethod = engine.javaClass.getDeclaredMethod("updateRaycastTarget")
+        raycastMethod.isAccessible = true
+
+        val wellItem = engine.world.items.firstOrNull { it.containerId == "well_bucket" }
+        assertNotNull("Seed 42 should spawn a small item inside the wishing well bucket", wellItem)
+
+        // Stand beside the Wishing Well rim and look straight at the bucket spot
+        val standX = 5.50f
+        val standY = 0.0f
+        val standZ = -13.15f
+        posField.set(engine, Vec3(standX, standY, standZ))
+        val bucketSpot = engine.world.well.bucketItemSpot
+        val dx = bucketSpot.x - standX
+        val dy = bucketSpot.y - (standY + 1.65f)
+        val dz = bucketSpot.z - standZ
+        val yaw = Math.toDegrees(kotlin.math.atan2(-dx.toDouble(), -dz.toDouble())).toFloat()
+        val horiz = kotlin.math.hypot(dx.toDouble(), dz.toDouble()).toFloat()
+        val pitch = Math.toDegrees(kotlin.math.atan2(dy.toDouble(), horiz.toDouble())).toFloat()
+        yawField.setFloat(engine, yaw)
+        pitchField.setFloat(engine, pitch)
+
+        // Before cranking, the item deep down the well must NOT be targetable
+        raycastMethod.invoke(engine)
+        assertFalse(
+            "Well bucket item must not be targetable before cranking",
+            engine.currentTarget is com.example.game.world.InteractTarget.ItemTarget
+        )
+
+        // Crank well completely -> looking at the bucket now targets the raised item cleanly
+        engine.world.well.isCranked = true
+        engine.world.well.crankProgress = 1.0f
+        raycastMethod.invoke(engine)
+        val target = engine.currentTarget
+        assertTrue(
+            "Once cranked, looking into the raised bucket must target its item (got $target)",
+            target is com.example.game.world.InteractTarget.ItemTarget && target.item.id == wellItem!!.id
+        )
+
+        audio.release()
+    }
+
+    @Test
+    fun smoothCameraAndCutsceneBlackoutTransitionsWork() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val audio = GameAudioEngine(context)
+        val haseeb = HaseebAiController(audio)
+        val engine = HouseEngine(audio, haseeb)
+        engine.newGame(difficulty = DifficultyLevel.NORMAL, darkMode = false, seed = 42L)
+        repeat(100) {
+            engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
+        }
+
+        // 1. Entering hiding blends eye position smoothly instead of snapping
+        val hideSpot = engine.world.hideSpots.first()
+        val posField = engine.javaClass.getDeclaredField("playerPos")
+        posField.isAccessible = true
+        posField.set(engine, hideSpot.exitPos)
+        val standingEye = engine.getEyePosition()
+
+        val enterHidingMethod = engine.javaClass.getDeclaredMethod(
+            "enterHiding",
+            com.example.game.model.HideSpotEntity::class.java
+        )
+        enterHidingMethod.isAccessible = true
+        enterHidingMethod.invoke(engine, hideSpot)
+
+        val immediateEye = engine.getEyePosition()
+        assertEquals(standingEye.y, immediateEye.y, 0.05f)
+        assertTrue(
+            "Immediately after enterHiding, camera starts gliding from prior eye instead of cutting",
+            immediateEye.horizontalDistTo(hideSpot.hideCameraPos) > 0.05f ||
+                kotlin.math.abs(immediateEye.y - hideSpot.hideCameraPos.y) > 0.05f
+        )
+
+        repeat(8) {
+            engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
+        }
+        val settledEye = engine.getEyePosition()
+        assertEquals(hideSpot.hideCameraPos.x, settledEye.x, 0.01f)
+        assertEquals(hideSpot.hideCameraPos.y, settledEye.y, 0.01f)
+        assertEquals(hideSpot.hideCameraPos.z, settledEye.z, 0.01f)
+
+        // 2. Day 5 balcony cutscene begins black (0.98f) and fades out smoothly to reveal balcony
+        val beginBalcony = engine.javaClass.getDeclaredMethod("beginBalconyCutscene", Function0::class.java)
+        beginBalcony.isAccessible = true
+        beginBalcony.invoke(engine, {})
+        assertTrue("Balcony cutscene must start from blackout fade", engine.knockoutFlashAlpha >= 0.90f)
+        repeat(12) {
+            engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
+        }
+        assertTrue("Balcony cutscene blackout must lift smoothly over ~0.42s", engine.knockoutFlashAlpha < 0.05f)
+
+        audio.release()
+    }
 }
+

@@ -343,6 +343,55 @@ data class WorldItem(
     var restSpinDeg: Float = 0f
 )
 
+data class ItemRestPose(
+    val offsetY: Float,
+    val yawDeg: Float,
+    val pitchDeg: Float,
+    val rollDeg: Float
+)
+
+fun ItemType.naturalSurfaceRestPose(
+    surfaceY: Float,
+    yawDeg: Float = 0f,
+    inTightContainer: Boolean = false
+): ItemRestPose {
+    val spec = physicsSpec()
+    val mustLayOnSide = when (this) {
+        ItemType.PADLOCK_KEY,
+        ItemType.SAFE_KEY,
+        ItemType.GATE_KEY,
+        ItemType.CROWBAR,
+        ItemType.WRENCH,
+        ItemType.CUTTING_PLIERS,
+        ItemType.FUSE,
+        ItemType.SHOCK_TASER -> true
+        ItemType.PEPPER_SPRAY,
+        ItemType.PORCELAIN_MUG -> inTightContainer
+        ItemType.TABLE_LAMP,
+        ItemType.CERAMIC_VASE,
+        ItemType.METAL_KETTLE,
+        ItemType.VINTAGE_RADIO,
+        ItemType.BRASS_CANDLESTICK -> false
+    }
+    if (!mustLayOnSide) {
+        return ItemRestPose(
+            offsetY = surfaceY + 0.002f,
+            yawDeg = yawDeg,
+            pitchDeg = 0f,
+            rollDeg = 0f
+        )
+    }
+    val pitch = spec.tippedPitchDeg
+    val roll = spec.tippedRollDeg
+    val minY = spec.computeOrientedMinY(pitch, roll)
+    return ItemRestPose(
+        offsetY = surfaceY - minY + 0.002f,
+        yawDeg = yawDeg,
+        pitchDeg = pitch,
+        rollDeg = roll
+    )
+}
+
 data class ThrownItemEntity(
     val id: String,
     val type: ItemType,

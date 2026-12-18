@@ -195,6 +195,7 @@ class HouseRenderer(
     private var bearTrapOpenVbo = 0 to 0
     private var bearTrapClosedVbo = 0 to 0
     private var wellBucketVbo = 0 to 0
+    private var wellRopeVbo = 0 to 0
     private var wellWindlassVbo = 0 to 0
     private var breakerBodyVbo = 0 to 0
     private var breakerSwitchVbo = 0 to 0
@@ -761,7 +762,7 @@ class HouseRenderer(
                 val cid = it.containerId
                 var hiddenInContainer = false
                 if (cid != null) {
-                    if (cid == "well_bucket" && !wellCranked) hiddenInContainer = true
+                    if (cid == "well_bucket" && (!wellCranked || wellCrankP < 0.35f)) hiddenInContainer = true
                     val drawer = drawerById[cid]
                     if (drawer != null && drawer.currentSlide < 0.04f) hiddenInContainer = true
                     val door = doorById[cid]
@@ -776,7 +777,12 @@ class HouseRenderer(
                 s.visible = true
                 s.type = it.type
                 s.x = it.position.x
-                s.y = it.position.y
+                s.y = if (cid == "well_bucket" && wellCrankP < 1f) {
+                    val curBucketY = 0.34f + wellCrankP * (bucketPos.y - 0.34f)
+                    curBucketY + (it.position.y - bucketPos.y)
+                } else {
+                    it.position.y
+                }
                 s.z = it.position.z
                 s.yaw = it.restYawDeg
                 s.pitch = it.restPitchDeg
@@ -1192,8 +1198,8 @@ class HouseRenderer(
             drawVbo(padlockVbo.first, padlockVbo.second, modelMatrix)
         }
 
-        // Backyard Wishing Well rotating windlass + bucket
-        if (isSphereInFrustum(5.5f, 1.6f, -14.5f, 2.2f)) {
+        // Backyard Wishing Well rotating windlass + vertical taut rope + hollow stave bucket
+        if (isSphereInFrustum(5.5f, 1.4f, -14.5f, 2.2f)) {
             if (houseAtlasTextureId != boundTexId) {
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, houseAtlasTextureId)
                 boundTexId = houseAtlasTextureId
@@ -1201,15 +1207,21 @@ class HouseRenderer(
             Matrix.setIdentityM(modelMatrix, 0)
             Matrix.translateM(modelMatrix, 0, 5.5f, 1.98f, -14.5f)
             Matrix.rotateM(modelMatrix, 0, wellCrankP * 720f, 1f, 0f, 0f)
-            setTint(0.88f, 0.82f, 0.74f)
+            setTint(0.92f, 0.86f, 0.78f)
             drawVbo(wellWindlassVbo.first, wellWindlassVbo.second, modelMatrix)
 
-            val bx = 5.5f
-            val by = 0.45f + wellCrankP * (bucketPos.y - 0.45f)
-            val bz = -14.50f + wellCrankP * (bucketPos.z + 14.50f)
+            val by = 0.34f + wellCrankP * (bucketPos.y - 0.34f)
+            val bailTopY = by + 0.36f
+            val ropeLen = (1.98f - bailTopY).coerceAtLeast(0.05f)
             Matrix.setIdentityM(modelMatrix, 0)
-            Matrix.translateM(modelMatrix, 0, bx, by, bz)
-            setTint(0.88f, 0.78f, 0.66f)
+            Matrix.translateM(modelMatrix, 0, 5.5f, bailTopY, -14.5f)
+            Matrix.scaleM(modelMatrix, 0, 1f, ropeLen, 1f)
+            setTint(0.86f, 0.76f, 0.58f)
+            drawVbo(wellRopeVbo.first, wellRopeVbo.second, modelMatrix)
+
+            Matrix.setIdentityM(modelMatrix, 0)
+            Matrix.translateM(modelMatrix, 0, 5.5f, by, -14.5f)
+            setTint(0.94f, 0.86f, 0.76f)
             drawVbo(wellBucketVbo.first, wellBucketVbo.second, modelMatrix)
         }
 
@@ -2142,19 +2154,63 @@ class HouseRenderer(
         val trapClosed = buildDetailedBearTrap(snapped = true)
         bearTrapClosedVbo = createVbo(trapClosed.toFloatArray()) to trapClosed.vertexCount
 
-        // Wishing Well Bucket + Rope
+        // Wishing Well Hollow Stave Oak Bucket + Iron Hoops & Bail Handle (interior floor top = y +0.025)
         val bucket = LowPolyMeshBuilder().apply {
-            addTaperedCylinder(0f, -0.22f, 0f, 0.15f, 0.20f, 0.26f, 10, 0.56f, 0.40f, 0.28f, TextureAtlasBuilder.TILE_MAHOGANY)
-            addCylinder(0f, 0.04f, 0f, 0.015f, 1.45f, 6, 0.72f, 0.64f, 0.46f, TextureAtlasBuilder.TILE_OAK_FLOOR)
+            addCylinder(0f, 0f, 0f, 0.175f, 0.025f, 14, 0.46f, 0.32f, 0.20f, TextureAtlasBuilder.TILE_MAHOGANY)
+            val segs = 12
+            for (s in 0 until segs) {
+                val aDeg = 360f * s / segs
+                val aRad = Math.toRadians(aDeg.toDouble()).toFloat()
+                val cosA = kotlin.math.cos(aRad)
+                val sinA = kotlin.math.sin(aRad)
+                val rMid = 0.194f
+                val shade = if (s % 2 == 0) 1.0f else 0.90f
+                addOrientedBox(
+                    cx = cosA * rMid, cy = 0.126f, cz = sinA * rMid,
+                    hx = 0.053f, hy = 0.122f, hz = 0.014f,
+                    yawDeg = 90f - aDeg, pitchDeg = 11f,
+                    r = 0.58f * shade, g = 0.41f * shade, b = 0.27f * shade,
+                    tileIndex = TextureAtlasBuilder.TILE_MAHOGANY
+                )
+                // Lower & upper forged iron barrel hoops
+                addOrientedBox(
+                    cx = cosA * 0.197f, cy = 0.068f, cz = sinA * 0.197f,
+                    hx = 0.057f, hy = 0.014f, hz = 0.008f,
+                    yawDeg = 90f - aDeg, pitchDeg = 11f,
+                    r = 0.24f, g = 0.26f, b = 0.30f,
+                    tileIndex = TextureAtlasBuilder.TILE_METAL
+                )
+                addOrientedBox(
+                    cx = cosA * 0.222f, cy = 0.204f, cz = sinA * 0.222f,
+                    hx = 0.062f, hy = 0.014f, hz = 0.008f,
+                    yawDeg = 90f - aDeg, pitchDeg = 11f,
+                    r = 0.24f, g = 0.26f, b = 0.30f,
+                    tileIndex = TextureAtlasBuilder.TILE_METAL
+                )
+            }
+            // Forged iron bail ears + crossbar
+            addBox(-0.232f, 0.18f, -0.013f, -0.210f, 0.365f, 0.013f, 0.28f, 0.30f, 0.34f, TextureAtlasBuilder.TILE_METAL)
+            addBox(0.210f, 0.18f, -0.013f, 0.232f, 0.365f, 0.013f, 0.28f, 0.30f, 0.34f, TextureAtlasBuilder.TILE_METAL)
+            addBox(-0.232f, 0.352f, -0.013f, 0.232f, 0.376f, 0.013f, 0.28f, 0.30f, 0.34f, TextureAtlasBuilder.TILE_METAL)
         }
         wellBucketVbo = createVbo(bucket.toFloatArray()) to bucket.vertexCount
 
-        // Wishing Well Wooden Windlass Axle + Iron Crank Handle (centered at axle origin)
+        // Unit-height braided rope cylinder scaled dynamically from bucket bail to windlass axle
+        val rope = LowPolyMeshBuilder().apply {
+            addCylinder(0f, 0f, 0f, 0.016f, 1.0f, 8, 0.78f, 0.68f, 0.48f, TextureAtlasBuilder.TILE_OAK_FLOOR)
+        }
+        wellRopeVbo = createVbo(rope.toFloatArray()) to rope.vertexCount
+
+        // Wishing Well Wooden Windlass Drum + Coiled Rope Wrap + Iron Axle & Crank Handle
         val windlass = LowPolyMeshBuilder().apply {
-            addBox(-0.68f, -0.075f, -0.075f, 0.68f, 0.075f, 0.075f, 0.64f, 0.45f, 0.28f, TextureAtlasBuilder.TILE_MAHOGANY)
-            addBox(0.68f, -0.028f, -0.028f, 0.88f, 0.028f, 0.028f, 0.48f, 0.52f, 0.58f, TextureAtlasBuilder.TILE_METAL)
-            addBox(0.84f, -0.03f, -0.03f, 0.90f, 0.30f, 0.03f, 0.48f, 0.52f, 0.58f, TextureAtlasBuilder.TILE_METAL)
-            addBox(0.84f, 0.24f, -0.03f, 1.04f, 0.30f, 0.03f, 0.68f, 0.48f, 0.26f, TextureAtlasBuilder.TILE_OAK_FLOOR)
+            addBox(-0.62f, -0.075f, -0.075f, 0.62f, 0.075f, 0.075f, 0.60f, 0.42f, 0.26f, TextureAtlasBuilder.TILE_MAHOGANY)
+            for (cIdx in 0 until 5) {
+                val x0 = -0.095f + cIdx * 0.038f
+                addBox(x0, -0.098f, -0.098f, x0 + 0.032f, 0.098f, 0.098f, 0.76f, 0.65f, 0.45f, TextureAtlasBuilder.TILE_OAK_FLOOR)
+            }
+            addBox(-0.76f, -0.026f, -0.026f, 0.90f, 0.026f, 0.026f, 0.46f, 0.50f, 0.56f, TextureAtlasBuilder.TILE_METAL)
+            addBox(0.84f, -0.026f, -0.026f, 0.90f, 0.28f, 0.026f, 0.46f, 0.50f, 0.56f, TextureAtlasBuilder.TILE_METAL)
+            addBox(0.84f, 0.23f, -0.026f, 1.05f, 0.29f, 0.026f, 0.68f, 0.48f, 0.26f, TextureAtlasBuilder.TILE_OAK_FLOOR)
         }
         wellWindlassVbo = createVbo(windlass.toFloatArray()) to windlass.vertexCount
     }

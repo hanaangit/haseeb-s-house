@@ -84,6 +84,13 @@ class HouseShader {
         private const val VERTEX_SHADER = """
             uniform mat4 uMvp;
             uniform mat4 uModel;
+            uniform float uDarkMode;
+            uniform int uActiveLightCount;
+            uniform vec4 uLightPosRad[6];
+            uniform vec4 uLightColor[6];
+            uniform vec4 uLightBoundsMin[6];
+            uniform vec4 uLightBoundsMax[6];
+
             attribute vec3 aPos;
             attribute vec3 aNormal;
             attribute vec2 aUv;
@@ -95,14 +102,82 @@ class HouseShader {
             varying vec2 vUv;
             varying vec3 vColor;
             varying float vAlpha;
+            varying vec3 vLight;
+
+            const vec3 V_MOON_DIR = vec3(0.1404, 0.3611, 0.9220);
+
+            vec3 calcVertexPointLight(
+                vec4 posRadSq,
+                vec4 colSpec,
+                vec4 bMinInvRad,
+                vec3 bMax,
+                vec3 n,
+                vec3 pos
+            ) {
+                vec3 toLight = posRadSq.xyz - pos;
+                float distSq = dot(toLight, toLight);
+                if (distSq >= posRadSq.w) return vec3(0.0);
+
+                vec3 eLo = clamp((pos - bMinInvRad.xyz + 0.11) * 4.54545, 0.0, 1.0);
+                vec3 eHi = clamp((bMax - pos + 0.11) * 4.54545, 0.0, 1.0);
+                float roomMask = eLo.x * eLo.y * eLo.z * eHi.x * eHi.y * eHi.z;
+                if (roomMask <= 0.001) return vec3(0.0);
+
+                float invD = inversesqrt(max(distSq, 0.0001));
+                float d = distSq * invD;
+                vec3 l = toLight * invD;
+
+                float nDotL = dot(n, l);
+                float directDiff = max(nDotL, 0.0);
+                float wrapBounce = clamp(nDotL * 0.35 + 0.35, 0.0, 0.45) * 0.28;
+                float diff = directDiff * 0.90 + wrapBounce;
+
+                float att = 1.0 - (d * bMinInvRad.w);
+                att = att * att * (0.38 + 0.62 * att);
+
+                return colSpec.rgb * (diff * att * roomMask);
+            }
 
             void main() {
                 vec4 worldPos = uModel * vec4(aPos, 1.0);
-                vWorldPos = worldPos.xyz;
-                vNormal = normalize(mat3(uModel) * aNormal);
+                vec3 pos = worldPos.xyz;
+                vec3 n = normalize(mat3(uModel) * aNormal);
+                vWorldPos = pos;
+                vNormal = n;
                 vUv = aUv;
                 vColor = aColor;
                 vAlpha = aAlpha;
+
+                if (uDarkMode < 0.5) {
+                    float upMix = n.y * 0.5 + 0.5;
+                    vec3 lgt = mix(vec3(0.20, 0.21, 0.24), vec3(0.35, 0.34, 0.38), upMix);
+
+                    float outSideX = clamp((abs(pos.x) - 11.42) * 5.0, 0.0, 1.0);
+                    float outFrontZ = clamp((pos.z - 9.44) * 5.0, 0.0, 1.0);
+                    float outBackZ = clamp((-8.94 - pos.z) * 5.0, 0.0, 1.0);
+                    float outRoofY = clamp((pos.y - 6.08) * 5.55, 0.0, 1.0);
+                    float isOutdoor = max(max(outSideX, outFrontZ), max(outBackZ, outRoofY));
+                    if (isOutdoor > 0.001) {
+                        float moonDiff = max(dot(n, V_MOON_DIR), 0.0);
+                        lgt += (vec3(0.11, 0.15, 0.24) + vec3(0.30, 0.39, 0.58) * moonDiff) * isOutdoor;
+                    }
+
+                    for (int i = 0; i < 6; i++) {
+                        if (i >= uActiveLightCount) break;
+                        lgt += calcVertexPointLight(
+                            uLightPosRad[i],
+                            uLightColor[i],
+                            uLightBoundsMin[i],
+                            uLightBoundsMax[i].xyz,
+                            n,
+                            pos
+                        );
+                    }
+                    vLight = lgt;
+                } else {
+                    vLight = vec3(0.008, 0.009, 0.014);
+                }
+
                 gl_Position = uMvp * vec4(aPos, 1.0);
             }
         """
@@ -127,17 +202,13 @@ class HouseShader {
             uniform float uIsSky;
             uniform float uEmissive;
             uniform float uPickupGlow;
-            uniform int uActiveLightCount;
-            uniform POS_HP vec4 uLightPosRad[6];
-            uniform vec4 uLightColor[6];
-            uniform POS_HP vec4 uLightBoundsMin[6];
-            uniform POS_HP vec4 uLightBoundsMax[6];
 
             varying POS_HP vec3 vWorldPos;
             varying vec3 vNormal;
             varying vec2 vUv;
             varying vec3 vColor;
             varying float vAlpha;
+            varying vec3 vLight;
 
             const vec3 MOON_DIR = vec3(0.1404, 0.3611, 0.9220);
 
@@ -217,39 +288,6 @@ class HouseShader {
                 return col;
             }
 
-            vec3 calcPointLight(
-                POS_HP vec4 posRadSq,
-                vec4 colSpec,
-                POS_HP vec4 bMinInvRad,
-                POS_HP vec3 bMax,
-                vec3 n,
-                POS_HP vec3 pos
-            ) {
-                POS_HP vec3 toLight = posRadSq.xyz - pos;
-                POS_HP float distSq = dot(toLight, toLight);
-                if (distSq >= posRadSq.w) return vec3(0.0);
-
-                // Linear containment envelope prevents light bleed across walls/ceilings cleanly and fast
-                vec3 eLo = clamp((vec3(pos - bMinInvRad.xyz) + 0.11) * 4.54545, 0.0, 1.0);
-                vec3 eHi = clamp((vec3(bMax - pos) + 0.11) * 4.54545, 0.0, 1.0);
-                float roomMask = eLo.x * eLo.y * eLo.z * eHi.x * eHi.y * eHi.z;
-                if (roomMask <= 0.001) return vec3(0.0);
-
-                float invD = inversesqrt(max(float(distSq), 0.0001));
-                float d = float(distSq) * invD;
-                vec3 l = vec3(toLight) * invD;
-
-                float nDotL = dot(n, l);
-                float directDiff = max(nDotL, 0.0);
-                float wrapBounce = clamp(nDotL * 0.35 + 0.35, 0.0, 0.45) * 0.28;
-                float diff = directDiff * 0.90 + wrapBounce;
-
-                float att = 1.0 - (d * float(bMinInvRad.w));
-                att = att * att * (0.38 + 0.62 * att);
-
-                return colSpec.rgb * (diff * att * roomMask);
-            }
-
             void main() {
                 POS_HP vec3 toFrag = vWorldPos - uCameraPos;
                 POS_HP float camDistSq = dot(toFrag, toFrag);
@@ -280,32 +318,7 @@ class HouseShader {
                 vec3 lighting;
                 float flashSpot = 0.0;
                 if (uDarkMode < 0.5) {
-                    float upMix = n.y * 0.5 + 0.5;
-                    lighting = mix(vec3(0.20, 0.21, 0.24), vec3(0.35, 0.34, 0.38), upMix);
-
-                    // Exterior moonlight strictly outside manor envelope
-                    float outSideX = clamp((float(abs(vWorldPos.x)) - 11.42) * 5.0, 0.0, 1.0);
-                    float outFrontZ = clamp((float(vWorldPos.z) - 9.44) * 5.0, 0.0, 1.0);
-                    float outBackZ = clamp((-8.94 - float(vWorldPos.z)) * 5.0, 0.0, 1.0);
-                    float outRoofY = clamp((float(vWorldPos.y) - 6.08) * 5.55, 0.0, 1.0);
-                    float isOutdoor = max(max(outSideX, outFrontZ), max(outBackZ, outRoofY));
-                    if (isOutdoor > 0.001) {
-                        float moonDiff = max(dot(n, MOON_DIR), 0.0);
-                        lighting += (vec3(0.11, 0.15, 0.24) + vec3(0.30, 0.39, 0.58) * moonDiff) * isOutdoor;
-                    }
-
-                    // Top 6 frustum & zone-culled room-contained manor fixtures
-                    for (int i = 0; i < 6; i++) {
-                        if (i >= uActiveLightCount) break;
-                        lighting += calcPointLight(
-                            uLightPosRad[i],
-                            uLightColor[i],
-                            uLightBoundsMin[i],
-                            uLightBoundsMax[i].xyz,
-                            n,
-                            vWorldPos
-                        );
-                    }
+                    lighting = vLight;
                 } else {
                     // Pitch-dark mode: remove all house/moon lighting — ONLY the flashlight illuminates
                     lighting = vec3(0.008, 0.009, 0.014);
@@ -325,9 +338,11 @@ class HouseShader {
                 vec3 litColor = baseColor * lighting + baseColor * uEmissive;
 
                 if (uPickupGlow > 0.01) {
-                    float rim = pow(clamp(1.0 - abs(dot(n, viewDir)), 0.0, 1.0), 2.5);
-                    float modeVis = (uDarkMode < 0.5) ? 0.15 : (flashSpot * 0.28);
-                    litColor += vec3(0.96, 0.86, 0.58) * (rim * modeVis * uPickupGlow);
+                    float ndv = abs(dot(n, viewDir));
+                    float rim = smoothstep(0.10, 0.80, 1.0 - ndv);
+                    float modeVis = (uDarkMode < 0.5) ? 0.52 : (flashSpot * 0.72);
+                    float innerSheen = (uDarkMode < 0.5) ? 0.05 : (flashSpot * 0.07);
+                    litColor += vec3(1.0, 0.88, 0.54) * ((rim * modeVis + innerSheen) * uPickupGlow);
                 }
 
                 float fogDensity = mix(0.010, 0.030, uDarkMode);

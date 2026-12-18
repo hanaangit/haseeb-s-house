@@ -22,6 +22,7 @@ import com.example.game.model.PlayerMode
 import com.example.game.model.ThrownItemEntity
 import com.example.game.model.Vec3
 import com.example.game.model.WorldItem
+import com.example.game.model.naturalSurfaceRestPose
 import com.example.game.model.physicsSpec
 import kotlin.math.PI
 import kotlin.math.abs
@@ -158,6 +159,10 @@ class HouseEngine(
         private set
     var wasPulledFromHiding = false
         private set
+    private var hideCamBlending = false
+    private var hideCamBlendTimer = 0f
+    private val hideCamBlendDuration = 0.24f
+    private var hideCamFromPos = Vec3(0f, 0f, 0f)
     private var pullStartPos = Vec3(0f, 0f, 0f)
     private var pullEndPos = Vec3(0f, 0f, 0f)
 
@@ -240,6 +245,8 @@ class HouseEngine(
             yawDeg = world.spawnYawDeg
             playerMode = PlayerMode.STANDING
             activeHideSpot = null
+            hideCamBlending = false
+            hideCamBlendTimer = 0f
             isFlashlightOn = darkMode
             heldItem = null
             heldItemCharges = 0
@@ -521,20 +528,36 @@ class HouseEngine(
                         target.item.type.maxCharges
                     }
                     if (prev != null) {
-                        val dropPos = if (target.item.containerId == null) {
-                            val supportY = solveProjectileSupportY(target.item.position.x, target.item.position.z, target.item.position.y + 0.15f)
-                            Vec3(target.item.position.x, supportY + 0.002f, target.item.position.z)
+                        val cid = target.item.containerId
+                        val prevTargetSpec = target.item.type.physicsSpec()
+                        val prevTargetTipped = abs(target.item.restPitchDeg) > 1f || abs(target.item.restRollDeg) > 1f
+                        val containerSurfaceY = if (prevTargetTipped) {
+                            target.item.position.y + prevTargetSpec.computeOrientedMinY(target.item.restPitchDeg, target.item.restRollDeg) - 0.002f
                         } else {
-                            target.item.position
+                            target.item.position.y - 0.002f
                         }
+                        val surfaceY = if (cid == null) {
+                            solveProjectileSupportY(target.item.position.x, target.item.position.z, target.item.position.y + 0.15f)
+                        } else {
+                            containerSurfaceY
+                        }
+                        val inTight = cid == "well_bucket" || (cid != null && cid.startsWith("drawer_"))
+                        val swapRest = prev.naturalSurfaceRestPose(
+                            surfaceY = surfaceY,
+                            yawDeg = target.item.restYawDeg,
+                            inTightContainer = inTight
+                        )
                         world.items.add(
                             WorldItem(
                                 id = "swapped_${prev.name}_${System.nanoTime()}",
                                 type = prev,
-                                position = dropPos,
+                                position = Vec3(target.item.position.x, swapRest.offsetY, target.item.position.z),
                                 isCollected = false,
-                                containerId = target.item.containerId,
-                                chargesRemaining = prevCharges
+                                containerId = cid,
+                                chargesRemaining = prevCharges,
+                                restYawDeg = swapRest.yawDeg,
+                                restPitchDeg = swapRest.pitchDeg,
+                                restRollDeg = swapRest.rollDeg
                             )
                         )
                         emitNoise(playerPos, radius = 5.5f, intensity = 0.45f, label = "Swapped item")
@@ -696,6 +719,9 @@ class HouseEngine(
     }
 
     private fun enterHiding(spot: HideSpotEntity) {
+        hideCamFromPos = getEyePosition()
+        hideCamBlendTimer = 0f
+        hideCamBlending = true
         activeHideSpot = spot
         playerMode = PlayerMode.HIDING
         yawDeg = spot.hideLookYawDeg
@@ -706,6 +732,9 @@ class HouseEngine(
     fun exitHiding() {
         synchronized(lock) {
             val spot = activeHideSpot ?: return
+            hideCamFromPos = getEyePosition()
+            hideCamBlendTimer = 0f
+            hideCamBlending = true
             playerPos = spot.exitPos
             yawDeg = spot.hideLookYawDeg
             pitchDeg = 0f
@@ -827,6 +856,12 @@ class HouseEngine(
             taserCooldownSec = (taserCooldownSec - dt).coerceAtLeast(0f)
             stunFlashAlpha = (stunFlashAlpha - dt * 1.9f).coerceAtLeast(0f)
             noiseLevel = (noiseLevel - dt * 0.40f).coerceAtLeast(0f)
+            if (hideCamBlending) {
+                hideCamBlendTimer += dt
+                if (hideCamBlendTimer >= hideCamBlendDuration) {
+                    hideCamBlending = false
+                }
+            }
 
             if (isWakingUp) {
                 val wakeDt = dtRaw.coerceIn(0.001f, 0.16f)
@@ -1079,7 +1114,8 @@ class HouseEngine(
         yawDeg = 0f
         pitchDeg = -4f
         cameraRollDeg = 0f
-        knockoutFlashAlpha = 0f
+        hideCamBlending = false
+        knockoutFlashAlpha = 0.98f
         balconyCutsceneCaption = "DAY 5 OVER — HASEEB DRAGS YOU TO THE BALCONY..."
         world.doors.find { it.id == "door_balcony" }?.let {
             it.isOpen = true
@@ -1094,6 +1130,9 @@ class HouseEngine(
         balconyCutsceneTimer += dt
         val t = balconyCutsceneTimer
         if (t < 1.15f) {
+            val fadeInT = (t / 0.42f).coerceIn(0f, 1f)
+            val smoothFadeIn = fadeInT * fadeInT * (3f - 2f * fadeInT)
+            knockoutFlashAlpha = (0.98f * (1f - smoothFadeIn)).coerceIn(0f, 0.98f)
             val p = (t / 1.15f).coerceIn(0f, 1f)
             val hz = 10.15f + p * 0.78f
             val armAngle = if (p < 0.72f) {
@@ -1117,11 +1156,9 @@ class HouseEngine(
             eyeHeight = totalEyeY
             pitchDeg = -4f + fallT * 36f
             cameraRollDeg = sin(fallT * PI * 1.4).toFloat() * 34f
-            knockoutFlashAlpha = if (fallT < 0.90f) {
-                (0.50f * (1f - fallT)).coerceAtLeast(0.08f)
-            } else {
-                ((fallT - 0.90f) / 0.10f).coerceIn(0.15f, 0.92f)
-            }
+            val endFadeT = ((t - 2.95f) / 0.85f).coerceIn(0f, 1f)
+            val baseFallAlpha = (0.50f * (1f - fallT)).coerceAtLeast(0.06f)
+            knockoutFlashAlpha = maxOf(baseFallAlpha, endFadeT * 0.96f).coerceIn(0f, 1.0f)
             if (fallT >= 0.96f && !balconyImpactPlayed) {
                 balconyImpactPlayed = true
                 audioEngine.playNoiseClatter()
@@ -1130,6 +1167,7 @@ class HouseEngine(
         }
         if (t >= 3.85f) {
             isBalconyCutscene = false
+            knockoutFlashAlpha = 1.0f
             onGameOver()
         }
     }
@@ -1823,21 +1861,33 @@ class HouseEngine(
     }
 
     fun getEyePosition(): Vec3 {
-        if (playerMode == PlayerMode.HIDING && activeHideSpot != null) {
-            return activeHideSpot!!.hideCameraPos
+        val targetEye = when {
+            playerMode == PlayerMode.HIDING && activeHideSpot != null -> activeHideSpot!!.hideCameraPos
+            isWakingUp -> {
+                val standFrac = ((wakeTimer - 3.15f) / 1.56f).coerceIn(0f, 1f)
+                val smooth = standFrac * standFrac * (3f - 2f * standFrac)
+                val bedPillowX = -10.42f
+                val bedPillowZ = 2.30f
+                val camX = bedPillowX + smooth * (playerPos.x - bedPillowX)
+                val camZ = bedPillowZ + smooth * (playerPos.z - bedPillowZ)
+                val liftArc = sin(smooth * Math.PI).toFloat() * 0.08f
+                Vec3(camX, playerPos.y + eyeHeight + liftArc, camZ)
+            }
+            else -> {
+                val bobOffset = if (playerMode == PlayerMode.STANDING && !isCollapsing && !isBalconyCutscene) sin(walkBobPhase) * 0.028f else 0f
+                Vec3(playerPos.x, playerPos.y + eyeHeight + bobOffset, playerPos.z)
+            }
         }
-        if (isWakingUp) {
-            val standFrac = ((wakeTimer - 3.15f) / 1.56f).coerceIn(0f, 1f)
-            val smooth = standFrac * standFrac * (3f - 2f * standFrac)
-            val bedPillowX = -10.42f
-            val bedPillowZ = 2.30f
-            val camX = bedPillowX + smooth * (playerPos.x - bedPillowX)
-            val camZ = bedPillowZ + smooth * (playerPos.z - bedPillowZ)
-            val liftArc = sin(smooth * Math.PI).toFloat() * 0.08f
-            return Vec3(camX, playerPos.y + eyeHeight + liftArc, camZ)
+        if (hideCamBlending && !isCollapsing && !isWakingUp && !isBalconyCutscene) {
+            val rawT = (hideCamBlendTimer / hideCamBlendDuration).coerceIn(0f, 1f)
+            val smooth = rawT * rawT * (3f - 2f * rawT)
+            return Vec3(
+                hideCamFromPos.x + (targetEye.x - hideCamFromPos.x) * smooth,
+                hideCamFromPos.y + (targetEye.y - hideCamFromPos.y) * smooth,
+                hideCamFromPos.z + (targetEye.z - hideCamFromPos.z) * smooth
+            )
         }
-        val bobOffset = if (playerMode == PlayerMode.STANDING && !isCollapsing && !isBalconyCutscene) sin(walkBobPhase) * 0.028f else 0f
-        return Vec3(playerPos.x, playerPos.y + eyeHeight + bobOffset, playerPos.z)
+        return targetEye
     }
 
     fun getLookDirection(): Vec3 {
@@ -1918,7 +1968,7 @@ class HouseEngine(
             if (dx * dx + dy * dy + dz * dz > 11.5f) continue
             val containerId = item.containerId
             if (containerId != null) {
-                if (containerId == "well_bucket" && !world.well.isCranked) continue
+                if (containerId == "well_bucket" && (!world.well.isCranked || world.well.crankProgress < 0.85f)) continue
                 val drawerOpen = world.drawers.find { it.id == containerId }?.isOpen
                 val safeOpen = world.doors.find { it.id == containerId }?.isOpen
                 val cabOpen = world.cabinets.find { it.id == containerId }?.isOpen
@@ -2006,7 +2056,12 @@ class HouseEngine(
             }
         }
 
-        world.well.interactBox.rayIntersect(origin, dir, bestDist)?.let { hit ->
+        val wellHitBox = if (world.well.isCranked) {
+            Aabb(5.40f, 1.78f, -14.70f, 6.62f, 2.35f, -14.30f)
+        } else {
+            world.well.interactBox
+        }
+        wellHitBox.rayIntersect(origin, dir, bestDist)?.let { hit ->
             if (hit < bestDist && !isTargetOccluded(origin, dir, hit, world.well.bucketItemSpot)) {
                 bestDist = hit
                 val (prompt, act) = if (world.well.isCranked) {
@@ -2194,6 +2249,8 @@ class HouseEngine(
             pitchDeg = snap.pitchDeg
             playerMode = snap.playerMode
             activeHideSpot = null
+            hideCamBlending = false
+            hideCamBlendTimer = 0f
             isFlashlightOn = darkMode && snap.isFlashlightOn
             heldItem = snap.heldItem
             heldItemCharges = snap.heldItemCharges

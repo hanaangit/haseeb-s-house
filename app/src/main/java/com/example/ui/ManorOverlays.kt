@@ -1,11 +1,15 @@
 package com.example.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -13,8 +17,11 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -336,12 +343,21 @@ fun LoadingManorScreen(
                             color = BoneParchment,
                             textAlign = TextAlign.Center
                         )
-                        Text(
-                            text = phaseLabel,
-                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
-                            color = AgedParchment,
-                            textAlign = TextAlign.Center
-                        )
+                        AnimatedContent(
+                            targetState = phaseLabel,
+                            transitionSpec = {
+                                (fadeIn(tween(180)) + slideInVertically(tween(180)) { it / 4 }) togetherWith
+                                    (fadeOut(tween(120)) + slideOutVertically(tween(120)) { -it / 4 })
+                            },
+                            label = "loading_phase_label"
+                        ) { labelText ->
+                            Text(
+                                text = labelText,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                                color = AgedParchment,
+                                textAlign = TextAlign.Center
+                            )
+                        }
                     }
                 }
             }
@@ -384,7 +400,7 @@ fun LoadingManorScreen(
 }
 
 @Composable
-fun SettingsDialog(
+fun AnimatedVisibilityScope.SettingsDialog(
     uiState: HudUiState,
     onDismiss: () -> Unit,
     onTargetFpsChange: (TargetFps) -> Unit,
@@ -411,6 +427,10 @@ fun SettingsDialog(
             borderColor = RivetBronze,
             showRivets = true,
             modifier = Modifier
+                .animateEnterExit(
+                    enter = ManorMotion.dialogCardEnter,
+                    exit = ManorMotion.dialogCardExit
+                )
                 .widthIn(max = 520.dp)
                 .fillMaxWidth()
                 .clickable(
@@ -435,7 +455,7 @@ fun SettingsDialog(
                         style = MaterialTheme.typography.headlineMedium,
                         color = BoneParchment
                     )
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
+                    TactileIconButton(onClick = onDismiss) {
                         Icon(Icons.Default.Close, contentDescription = "Close settings", tint = AmberGlow)
                     }
                 }
@@ -467,13 +487,20 @@ fun SettingsDialog(
                             val selected = uiState.targetFps == fps
                             val supported = uiState.maxDisplayHz >= fps.hz - 5
                             val fpsShape = RoundedCornerShape(10.dp)
+                            val chipBg by animateColorAsState(
+                                targetValue = if (selected) WaxSealCrimson else ManorVoid.copy(alpha = 0.72f),
+                                animationSpec = ManorMotion.colorTween,
+                                label = "fps_bg"
+                            )
+                            val chipBorder by animateColorAsState(
+                                targetValue = if (selected) RivetBronze else OxidizedIronBorder.copy(alpha = if (supported) 0.75f else 0.35f),
+                                animationSpec = ManorMotion.colorTween,
+                                label = "fps_border"
+                            )
                             Surface(
                                 shape = fpsShape,
-                                color = if (selected) WaxSealCrimson else ManorVoid.copy(alpha = 0.72f),
-                                border = BorderStroke(
-                                    1.2.dp,
-                                    if (selected) RivetBronze else OxidizedIronBorder.copy(alpha = if (supported) 0.75f else 0.35f)
-                                ),
+                                color = chipBg,
+                                border = BorderStroke(1.2.dp, chipBorder),
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(48.dp)
@@ -589,7 +616,7 @@ fun SettingsDialog(
 }
 
 @Composable
-fun HowToEscapeDialog(onDismiss: () -> Unit) {
+fun AnimatedVisibilityScope.HowToEscapeDialog(onDismiss: () -> Unit) {
     BackHandler { onDismiss() }
 
     Box(
@@ -608,6 +635,10 @@ fun HowToEscapeDialog(onDismiss: () -> Unit) {
         WornParchmentPanel(
             showCornerTacks = true,
             modifier = Modifier
+                .animateEnterExit(
+                    enter = ManorMotion.dialogCardEnter,
+                    exit = ManorMotion.dialogCardExit
+                )
                 .widthIn(max = 560.dp)
                 .fillMaxWidth()
                 .clickable(
@@ -632,7 +663,7 @@ fun HowToEscapeDialog(onDismiss: () -> Unit) {
                         style = MaterialTheme.typography.headlineMedium,
                         color = InkCharcoal
                     )
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
+                    TactileIconButton(onClick = onDismiss) {
                         Icon(Icons.Default.Close, contentDescription = "Close guide", tint = WaxSealCrimson)
                     }
                 }

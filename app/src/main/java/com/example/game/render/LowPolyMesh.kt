@@ -116,19 +116,99 @@ class LowPolyMeshBuilder(
         faceShade: Float = 0.05f
     ) {
         val inv = 1f / maxOf(0.25f, tileScaleMeters)
-        val wx = (maxX - minX) * inv
-        val wy = (maxY - minY) * inv
-        val wz = (maxZ - minZ) * inv
+        val sx = maxX - minX
+        val sy = maxY - minY
+        val sz = maxZ - minZ
+        val wx = sx * inv
+        val wy = sy * inv
+        val wz = sz * inv
         val uvTop = floatArrayOf(minX * inv, minZ * inv, maxX * inv, maxZ * inv)
         val uvFront = floatArrayOf(0f, 0f, wx, wy)
         val uvSide = floatArrayOf(0f, 0f, wz, wy)
-        addUvBox(
-            minX, minY, minZ, maxX, maxY, maxZ,
-            r, g, b, faceShade,
-            uvFront = uvFront, uvBack = uvFront,
-            uvLeft = uvSide, uvRight = uvSide,
-            uvTop = uvTop, uvBottom = uvTop
-        )
+
+        // Subdivide large architectural surfaces (<= 1.6m per quad, capped at 8 segments) for smooth vertex lighting
+        val subX = if (sx > 1.7f) (sx / 1.6f).toInt().coerceIn(2, 8) else 1
+        val subY = if (sy > 1.7f) (sy / 1.6f).toInt().coerceIn(2, 6) else 1
+        val subZ = if (sz > 1.7f) (sz / 1.6f).toInt().coerceIn(2, 8) else 1
+
+        if (subX == 1 && subY == 1 && subZ == 1) {
+            addUvBox(
+                minX, minY, minZ, maxX, maxY, maxZ,
+                r, g, b, faceShade,
+                uvFront = uvFront, uvBack = uvFront,
+                uvLeft = uvSide, uvRight = uvSide,
+                uvTop = uvTop, uvBottom = uvTop
+            )
+            return
+        }
+
+        val topR = (r + faceShade).coerceIn(0f, 1f)
+        val topG = (g + faceShade).coerceIn(0f, 1f)
+        val topB = (b + faceShade).coerceIn(0f, 1f)
+        val sideR = (r - faceShade * 0.5f).coerceIn(0f, 1f)
+        val sideG = (g - faceShade * 0.5f).coerceIn(0f, 1f)
+        val sideB = (b - faceShade * 0.5f).coerceIn(0f, 1f)
+        val botR = (r - faceShade * 1.2f).coerceIn(0f, 1f)
+        val botG = (g - faceShade * 1.2f).coerceIn(0f, 1f)
+        val botB = (b - faceShade * 1.2f).coerceIn(0f, 1f)
+
+        // +Y & -Y subdivided grid (X x Z)
+        for (ix in 0 until subX) {
+            val fx0 = ix.toFloat() / subX
+            val fx1 = (ix + 1).toFloat() / subX
+            val x0 = minX + sx * fx0
+            val x1 = minX + sx * fx1
+            val ut0 = uvTop[0] + (uvTop[2] - uvTop[0]) * fx0
+            val ut1 = uvTop[0] + (uvTop[2] - uvTop[0]) * fx1
+            for (iz in 0 until subZ) {
+                val fz0 = iz.toFloat() / subZ
+                val fz1 = (iz + 1).toFloat() / subZ
+                val z0 = minZ + sz * fz0
+                val z1 = minZ + sz * fz1
+                val vt0 = uvTop[1] + (uvTop[3] - uvTop[1]) * fz0
+                val vt1 = uvTop[1] + (uvTop[3] - uvTop[1]) * fz1
+                addQuad(x0, maxY, z1, ut0, vt1, x1, maxY, z1, ut1, vt1, x1, maxY, z0, ut1, vt0, x0, maxY, z0, ut0, vt0, 0f, 1f, 0f, topR, topG, topB)
+                addQuad(x0, minY, z0, ut0, vt0, x1, minY, z0, ut1, vt0, x1, minY, z1, ut1, vt1, x0, minY, z1, ut0, vt1, 0f, -1f, 0f, botR, botG, botB)
+            }
+        }
+        // +Z & -Z subdivided grid (X x Y)
+        for (ix in 0 until subX) {
+            val fx0 = ix.toFloat() / subX
+            val fx1 = (ix + 1).toFloat() / subX
+            val x0 = minX + sx * fx0
+            val x1 = minX + sx * fx1
+            val uf0 = uvFront[0] + (uvFront[2] - uvFront[0]) * fx0
+            val uf1 = uvFront[0] + (uvFront[2] - uvFront[0]) * fx1
+            for (iy in 0 until subY) {
+                val fy0 = iy.toFloat() / subY
+                val fy1 = (iy + 1).toFloat() / subY
+                val y0 = minY + sy * fy0
+                val y1 = minY + sy * fy1
+                val vfBot = uvFront[3] - (uvFront[3] - uvFront[1]) * fy0
+                val vfTop = uvFront[3] - (uvFront[3] - uvFront[1]) * fy1
+                addQuad(x0, y0, maxZ, uf0, vfBot, x1, y0, maxZ, uf1, vfBot, x1, y1, maxZ, uf1, vfTop, x0, y1, maxZ, uf0, vfTop, 0f, 0f, 1f, r, g, b)
+                addQuad(x1, y0, minZ, uf0, vfBot, x0, y0, minZ, uf1, vfBot, x0, y1, minZ, uf1, vfTop, x1, y1, minZ, uf0, vfTop, 0f, 0f, -1f, r, g, b)
+            }
+        }
+        // +X & -X subdivided grid (Z x Y)
+        for (iz in 0 until subZ) {
+            val fz0 = iz.toFloat() / subZ
+            val fz1 = (iz + 1).toFloat() / subZ
+            val z0 = minZ + sz * fz0
+            val z1 = minZ + sz * fz1
+            val us0 = uvSide[0] + (uvSide[2] - uvSide[0]) * fz0
+            val us1 = uvSide[0] + (uvSide[2] - uvSide[0]) * fz1
+            for (iy in 0 until subY) {
+                val fy0 = iy.toFloat() / subY
+                val fy1 = (iy + 1).toFloat() / subY
+                val y0 = minY + sy * fy0
+                val y1 = minY + sy * fy1
+                val vsBot = uvSide[3] - (uvSide[3] - uvSide[1]) * fy0
+                val vsTop = uvSide[3] - (uvSide[3] - uvSide[1]) * fy1
+                addQuad(maxX, y0, z1, us0, vsBot, maxX, y0, z0, us1, vsBot, maxX, y1, z0, us1, vsTop, maxX, y1, z1, us0, vsTop, 1f, 0f, 0f, sideR, sideG, sideB)
+                addQuad(minX, y0, z0, us0, vsBot, minX, y0, z1, us1, vsBot, minX, y1, z1, us1, vsTop, minX, y1, z0, us0, vsTop, -1f, 0f, 0f, sideR, sideG, sideB)
+            }
+        }
     }
 
     fun addUvBox(
@@ -1178,6 +1258,18 @@ class MultiMaterialMeshBuilder {
         materialId: Int
     ) {
         bucket(materialId).addRoundedDome(cx, bottomY, cz, rx, ry, rz, rings, segments, r, g, b, materialId)
+    }
+
+    fun addOrientedBox(
+        cx: Float, cy: Float, cz: Float,
+        hx: Float, hy: Float, hz: Float,
+        yawDeg: Float = 0f,
+        pitchDeg: Float = 0f,
+        rollDeg: Float = 0f,
+        r: Float, g: Float, b: Float,
+        materialId: Int
+    ) {
+        bucket(materialId).addOrientedBox(cx, cy, cz, hx, hy, hz, yawDeg, pitchDeg, rollDeg, r, g, b, materialId)
     }
 
     /**

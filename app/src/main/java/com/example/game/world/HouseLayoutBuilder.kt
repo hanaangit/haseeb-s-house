@@ -13,9 +13,21 @@ import com.example.game.model.Vec3
 import com.example.game.model.WaypointNode
 import com.example.game.model.WellEntity
 import com.example.game.model.WorldItem
+import com.example.game.model.naturalSurfaceRestPose
+import com.example.game.model.physicsSpec
 import com.example.game.render.MultiMaterialMeshBuilder
 import com.example.game.render.TextureAtlasBuilder
 import kotlin.random.Random
+
+enum class ContainerSize {
+    DRAWER,
+    WELL_BUCKET,
+    SMALL_CUPBOARD,
+    MEDIUM_CUPBOARD,
+    LARGE_CUPBOARD,
+    SAFE,
+    TABLETOP
+}
 
 enum class FootstepSurface {
     WOOD,
@@ -197,7 +209,7 @@ object HouseLayoutBuilder {
             tile: Int,
             tint: Triple<Float, Float, Float> = TINT_WHITE
         ) {
-            val step = 3.0f
+            val step = 1.6f
             var x = minX
             while (x < maxX - 0.01f) {
                 val nx = minOf(maxX, x + step)
@@ -1455,36 +1467,68 @@ object HouseLayoutBuilder {
         addBox(-10.28f, 2.48f, -15.54f, -6.32f, 2.60f, -15.26f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
         addCeilingPendantLamp(-8.30f, 2.48f, -15.40f)
 
-        // Sculpted Granny Wishing Well (X: 5.5, Z: -14.5) — Stone Wall Ring, Deep Shaft, Timber Posts & Shingled Gable Roof
-        mesh.addTaperedCylinder(5.5f, 0.0f, -14.5f, 0.98f, 0.94f, 0.16f, 16, 0.76f, 0.78f, 0.80f, TextureAtlasBuilder.TILE_BASEMENT_STONE)
-        for (seg in 0 until 14) {
-            val a = (2.0 * Math.PI * seg / 14).toFloat()
-            val ringR = if (seg % 2 == 0) 0.762f else 0.750f
-            val bodyTopY = 0.892f + (seg % 2) * 0.014f
-            val capMinY = 0.876f + (seg % 2) * 0.010f
-            val capMaxY = 0.974f + (seg % 2) * 0.010f
-            val sx = 5.5f + kotlin.math.cos(a) * ringR
-            val sz = -14.5f + kotlin.math.sin(a) * ringR
-            addBox(sx - 0.155f, 0.156f, sz - 0.155f, sx + 0.155f, bodyTopY, sz + 0.155f, TextureAtlasBuilder.TILE_BASEMENT_STONE, Triple(0.84f, 0.85f, 0.88f), collide = false)
-            addBox(sx - 0.185f, capMinY, sz - 0.185f, sx + 0.185f, capMaxY, sz + 0.185f, TextureAtlasBuilder.TILE_BASEMENT_STONE, Triple(0.92f, 0.92f, 0.94f), collide = false)
-        }
+        // Sculpted Granny Wishing Well (X: 5.5, Z: -14.5) — Circular Cut-Stone Masonry Ring, Deep Shaft, 45° Knee Braces & Gable Roof
+        mesh.addTaperedCylinder(5.5f, 0.0f, -14.5f, 0.96f, 0.92f, 0.16f, 16, 0.70f, 0.72f, 0.76f, TextureAtlasBuilder.TILE_BASEMENT_STONE)
         // Deep dark shadow water disc inside well mouth
-        mesh.addCylinder(5.5f, 0.22f, -14.5f, 0.66f, 0.04f, 14, 0.05f, 0.07f, 0.10f, TextureAtlasBuilder.TILE_WHITE_SOLID)
-        // Chamfered upright oak posts + diagonal knee braces + crossbeam + shingled pitched gable roof
-        addBox(4.68f, 0.96f, -14.58f, 4.84f, 2.222f, -14.42f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
-        addBox(6.16f, 0.96f, -14.58f, 6.32f, 2.222f, -14.42f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
-        addBox(4.62f, 2.22f, -14.60f, 6.38f, 2.34f, -14.40f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
-        addBox(4.83f, 1.95f, -14.54f, 5.06f, 2.222f, -14.46f, TextureAtlasBuilder.MAT_OAK_FURNITURE, TINT_OAK_WOOD, collide = false)
-        addBox(5.94f, 1.95f, -14.54f, 6.17f, 2.222f, -14.46f, TextureAtlasBuilder.MAT_OAK_FURNITURE, TINT_OAK_WOOD, collide = false)
+        mesh.addCylinder(5.5f, 0.16f, -14.5f, 0.65f, 0.04f, 16, 0.05f, 0.08f, 0.12f, TextureAtlasBuilder.TILE_WHITE_SOLID)
+        val wellSegs = 14
+        for (seg in 0 until wellSegs) {
+            val aDegLower = (360f * seg / wellSegs)
+            val aRadLower = Math.toRadians(aDegLower.toDouble()).toFloat()
+            val ringR = 0.775f
+            val sx0 = 5.5f + kotlin.math.cos(aRadLower) * ringR
+            val sz0 = -14.5f + kotlin.math.sin(aRadLower) * ringR
+            // Lower stone masonry course (y = 0.15..0.52) tangentially oriented
+            mesh.addOrientedBox(
+                sx0, 0.335f, sz0,
+                hx = 0.175f, hy = 0.185f, hz = 0.132f,
+                yawDeg = 90f - aDegLower,
+                r = 0.80f, g = 0.81f, b = 0.85f,
+                materialId = TextureAtlasBuilder.TILE_BASEMENT_STONE
+            )
+
+            // Upper staggered stone masonry course (y = 0.52..0.89)
+            val aDegUpper = aDegLower + (180f / wellSegs)
+            val aRadUpper = Math.toRadians(aDegUpper.toDouble()).toFloat()
+            val sx1 = 5.5f + kotlin.math.cos(aRadUpper) * ringR
+            val sz1 = -14.5f + kotlin.math.sin(aRadUpper) * ringR
+            mesh.addOrientedBox(
+                sx1, 0.705f, sz1,
+                hx = 0.175f, hy = 0.185f, hz = 0.132f,
+                yawDeg = 90f - aDegUpper,
+                r = 0.86f, g = 0.87f, b = 0.90f,
+                materialId = TextureAtlasBuilder.TILE_BASEMENT_STONE
+            )
+
+            // Stone coping rim blocks (y = 0.885..0.985)
+            mesh.addOrientedBox(
+                sx0, 0.935f, sz0,
+                hx = 0.195f, hy = 0.050f, hz = 0.162f,
+                yawDeg = 90f - aDegLower,
+                r = 0.93f, g = 0.93f, b = 0.96f,
+                materialId = TextureAtlasBuilder.TILE_BASEMENT_STONE
+            )
+        }
+        // Chamfered upright oak posts + true 45-degree diagonal knee braces + iron windlass bearings + crossbeam + shingled gable roof
+        mesh.addChamferedBox(4.68f, 0.97f, -14.57f, 4.82f, 2.28f, -14.43f, bevel = 0.014f, r = TINT_DARK_WOOD.first, g = TINT_DARK_WOOD.second, b = TINT_DARK_WOOD.third, materialId = TextureAtlasBuilder.TILE_MAHOGANY)
+        mesh.addChamferedBox(6.18f, 0.97f, -14.57f, 6.32f, 2.28f, -14.43f, bevel = 0.014f, r = TINT_DARK_WOOD.first, g = TINT_DARK_WOOD.second, b = TINT_DARK_WOOD.third, materialId = TextureAtlasBuilder.TILE_MAHOGANY)
+        mesh.addOrientedBox(4.95f, 2.04f, -14.50f, hx = 0.042f, hy = 0.27f, hz = 0.042f, rollDeg = -45f, r = TINT_OAK_WOOD.first, g = TINT_OAK_WOOD.second, b = TINT_OAK_WOOD.third, materialId = TextureAtlasBuilder.MAT_OAK_FURNITURE)
+        mesh.addOrientedBox(6.05f, 2.04f, -14.50f, hx = 0.042f, hy = 0.27f, hz = 0.042f, rollDeg = 45f, r = TINT_OAK_WOOD.first, g = TINT_OAK_WOOD.second, b = TINT_OAK_WOOD.third, materialId = TextureAtlasBuilder.MAT_OAK_FURNITURE)
+        addBox(4.81f, 1.92f, -14.55f, 4.86f, 2.04f, -14.45f, TextureAtlasBuilder.TILE_METAL, TINT_CHROME, collide = false)
+        addBox(6.14f, 1.92f, -14.55f, 6.19f, 2.04f, -14.45f, TextureAtlasBuilder.TILE_METAL, TINT_CHROME, collide = false)
+        addBox(4.62f, 2.22f, -14.59f, 6.38f, 2.32f, -14.41f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
         mesh.addPitchedGableRoof(
             cx = 5.5f, eaveY = 2.28f, cz = -14.5f,
-            halfW = 1.06f, halfD = 0.80f, ridgeHeight = 0.62f,
+            halfW = 1.06f, halfD = 0.78f, ridgeHeight = 0.58f,
             roofMatId = TextureAtlasBuilder.MAT_ROOF_SHINGLE, gableMatId = TextureAtlasBuilder.TILE_MAHOGANY
         )
-        colliders.add(Aabb(4.56f, 0.0f, -15.44f, 6.44f, 2.35f, -13.56f))
+        // Ring collider capped at stone coping height (0.99f) so downward raycasts into the raised bucket never get occluded
+        colliders.add(Aabb(4.60f, 0.0f, -15.40f, 6.40f, 0.99f, -13.60f))
+        colliders.add(Aabb(4.66f, 0.99f, -14.60f, 4.85f, 2.32f, -14.40f))
+        colliders.add(Aabb(6.15f, 0.99f, -14.60f, 6.34f, 2.32f, -14.40f))
         val well = WellEntity(
-            interactBox = Aabb(4.52f, 0.0f, -15.52f, 6.48f, 2.35f, -13.48f),
-            bucketItemSpot = Vec3(5.5f, 0.98f, -13.95f)
+            interactBox = Aabb(4.56f, 0.0f, -15.44f, 6.44f, 2.35f, -13.56f),
+            bucketItemSpot = Vec3(5.5f, 1.024f, -14.50f)
         )
 
         fun addBackyardTree(tx: Float, tz: Float, height: Float) {
@@ -1739,108 +1783,175 @@ object HouseLayoutBuilder {
         // 8. FULL-HOUSE SEEDED ITEMS (Escape Keys/Tools + Defense + Pickable Decor Props)
         // =========================================================================
         val rng = Random(seed)
+        val drawerLongAxisX = drawers.associate { it.id to (it.width >= it.depth) }
+        val drawerById = drawers.associateBy { it.id }
+
         data class SpawnSlot(
             val containerId: String?,
-            val pos: Vec3,
-            val isSafe: Boolean = false,
-            val isDrawer: Boolean = false,
-            val isTabletop: Boolean = false
+            val x: Float,
+            val surfaceY: Float,
+            val z: Float,
+            val size: ContainerSize,
+            val longAxisIsX: Boolean = false
         )
 
+        fun drawerSlot(id: String): SpawnSlot {
+            val dr = drawerById.getValue(id)
+            // Center slightly toward the pull-out front half so opened drawers display items cleanly
+            val frontBias = 0.04f
+            return SpawnSlot(
+                containerId = id,
+                x = dr.basePos.x + dr.slideDir.x * frontBias,
+                surfaceY = dr.basePos.y - dr.height * 0.5f + 0.035f,
+                z = dr.basePos.z + dr.slideDir.z * frontBias,
+                size = ContainerSize.DRAWER,
+                longAxisIsX = drawerLongAxisX[id] ?: false
+            )
+        }
+
+        fun canItemFit(type: ItemType, size: ContainerSize): Boolean = when (size) {
+            ContainerSize.DRAWER -> type !in setOf(
+                ItemType.CROWBAR, ItemType.WRENCH, ItemType.TABLE_LAMP,
+                ItemType.CERAMIC_VASE, ItemType.VINTAGE_RADIO, ItemType.BRASS_CANDLESTICK, ItemType.METAL_KETTLE
+            )
+            ContainerSize.WELL_BUCKET -> type !in setOf(
+                ItemType.CROWBAR, ItemType.WRENCH, ItemType.TABLE_LAMP,
+                ItemType.CERAMIC_VASE, ItemType.VINTAGE_RADIO, ItemType.BRASS_CANDLESTICK, ItemType.METAL_KETTLE
+            )
+            ContainerSize.SMALL_CUPBOARD -> type !in setOf(
+                ItemType.CROWBAR, ItemType.WRENCH, ItemType.TABLE_LAMP,
+                ItemType.CERAMIC_VASE, ItemType.VINTAGE_RADIO, ItemType.BRASS_CANDLESTICK
+            )
+            ContainerSize.MEDIUM_CUPBOARD -> type !in setOf(
+                ItemType.TABLE_LAMP, ItemType.CERAMIC_VASE, ItemType.VINTAGE_RADIO, ItemType.BRASS_CANDLESTICK
+            )
+            ContainerSize.LARGE_CUPBOARD, ContainerSize.SAFE, ContainerSize.TABLETOP -> true
+        }
+
+        fun createFlushItem(
+            id: String,
+            type: ItemType,
+            slot: SpawnSlot,
+            chargesRemaining: Int = type.maxCharges
+        ): WorldItem {
+            val isTight = slot.size == ContainerSize.DRAWER || slot.size == ContainerSize.WELL_BUCKET
+            val spec = type.physicsSpec()
+            val alignsLengthAlongX = slot.longAxisIsX
+            // Crowbar & Shock Taser roll 90 deg around Z -> longest axis along local X (yaw=0 -> X, yaw=90 -> Z).
+            // Pitch-90 items (Wrench, Pliers, Keys, Fuse) rotate local Y onto local Z -> yaw=90 -> X, yaw=0 -> Z.
+            val baseYaw = when {
+                type == ItemType.VINTAGE_RADIO -> if (alignsLengthAlongX) 0f else 90f
+                type == ItemType.CROWBAR || type == ItemType.SHOCK_TASER -> if (alignsLengthAlongX) 0f else 90f
+                spec.tippedPitchDeg > 1f -> if (alignsLengthAlongX) 90f else 0f
+                else -> 0f
+            }
+            val jitter = when (slot.size) {
+                ContainerSize.DRAWER, ContainerSize.WELL_BUCKET -> (rng.nextFloat() - 0.5f) * 14f
+                ContainerSize.SMALL_CUPBOARD, ContainerSize.MEDIUM_CUPBOARD -> (rng.nextFloat() - 0.5f) * 18f
+                else -> (rng.nextFloat() - 0.5f) * 32f
+            }
+            val yaw = ((baseYaw + jitter) % 360f + 360f) % 360f
+            val rest = type.naturalSurfaceRestPose(
+                surfaceY = slot.surfaceY,
+                yawDeg = yaw,
+                inTightContainer = isTight
+            )
+            return WorldItem(
+                id = id,
+                type = type,
+                position = Vec3(slot.x, rest.offsetY, slot.z),
+                containerId = slot.containerId,
+                chargesRemaining = chargesRemaining,
+                restYawDeg = rest.yawDeg,
+                restPitchDeg = rest.pitchDeg,
+                restRollDeg = rest.rollDeg
+            )
+        }
+
         val allKeyAndPropSlots = mutableListOf(
-            // Drawers across every floor & shed
-            SpawnSlot("drawer_basement_bench", Vec3(-4.82f, -2.40f, -2.90f), isDrawer = true),
-            SpawnSlot("drawer_kitchen_1", Vec3(10.54f, 0.72f, 2.85f), isDrawer = true),
-            SpawnSlot("drawer_kitchen_2", Vec3(10.54f, 0.72f, 4.10f), isDrawer = true),
-            SpawnSlot("drawer_bath_vanity", Vec3(-10.59f, 0.64f, -0.55f), isDrawer = true),
-            SpawnSlot("drawer_study_desk", Vec3(8.12f, 0.54f, -5.80f), isDrawer = true),
-            SpawnSlot("drawer_master_nightstand", Vec3(-10.65f, 3.48f, 4.10f), isDrawer = true),
-            SpawnSlot("drawer_guest_dresser", Vec3(7.00f, 3.66f, 8.71f), isDrawer = true),
-            SpawnSlot("drawer_attic_bench", Vec3(9.45f, 3.62f, -6.82f), isDrawer = true),
-            SpawnSlot("drawer_shed_toolbox", Vec3(-9.41f, 0.60f, -14.90f), isDrawer = true),
-            // Cabinets across every floor & shed
-            SpawnSlot("cab_foyer_console", Vec3(2.30f, 0.44f, 8.35f)),
-            SpawnSlot("cab_living_1", Vec3(-4.00f, 0.40f, 7.95f)),
-            SpawnSlot("cab_living_2", Vec3(-4.00f, 0.40f, 8.75f)),
-            SpawnSlot("cab_kitchen_1", Vec3(10.72f, 0.12f, 2.85f)),
-            SpawnSlot("cab_kitchen_sink", Vec3(10.72f, 0.12f, 6.65f)),
-            SpawnSlot("cab_kitchen_upper_1", Vec3(11.02f, 1.98f, 2.85f)),
-            SpawnSlot("cab_bath_vanity_l", Vec3(-10.78f, 0.12f, -1.10f)),
-            SpawnSlot("cab_bath_vanity_r", Vec3(-10.78f, 0.12f, 0.05f)),
-            SpawnSlot("cab_study_bookcase_l", Vec3(4.15f, 0.14f, -8.48f)),
-            SpawnSlot("cab_study_bookcase_r", Vec3(5.45f, 0.14f, -8.48f)),
-            SpawnSlot("cab_master_nightstand", Vec3(-10.80f, 3.08f, 4.10f)),
-            SpawnSlot("cab_guest_dresser_l", Vec3(6.45f, 3.08f, 8.85f)),
-            SpawnSlot("cab_guest_dresser_r", Vec3(7.55f, 3.08f, 8.85f)),
-            SpawnSlot("cab_attic_bench", Vec3(10.65f, 3.12f, -7.25f)),
-            SpawnSlot("cab_shed_bench", Vec3(-9.60f, 0.14f, -16.40f)),
-            // Iron Safe & Wishing Well
-            SpawnSlot("door_safe", Vec3(10.70f, 0.24f, -1.15f), isSafe = true),
-            SpawnSlot("well_bucket", well.bucketItemSpot),
-            // Open furniture tabletops (available for keys/tools OR decor props)
-            SpawnSlot(null, Vec3(-8.70f, 0.48f, 5.45f), isTabletop = true), // Living coffee table
-            SpawnSlot(null, Vec3(6.60f, 0.78f, 5.05f), isTabletop = true),  // Kitchen dining table
-            SpawnSlot(null, Vec3(-7.60f, 3.78f, -2.50f), isTabletop = true), // Nursery table
-            SpawnSlot(null, Vec3(10.00f, 3.94f, -2.80f), isTabletop = true), // Attic crate
-            SpawnSlot(null, Vec3(5.10f, -2.06f, -2.00f), isTabletop = true), // Cellar crate
-            SpawnSlot(null, Vec3(-6.80f, 3.78f, 7.50f), isTabletop = true),  // Master writing table
-            SpawnSlot(null, Vec3(2.00f, 0.47f, -16.95f), isTabletop = true), // Backyard bench
-            SpawnSlot(null, Vec3(-9.65f, 0.86f, -15.60f), isTabletop = true) // Shed workbench top
+            // Drawers across every floor & shed (tight height ~0.13m: compact flat items only)
+            drawerSlot("drawer_basement_bench"),
+            drawerSlot("drawer_kitchen_1"),
+            drawerSlot("drawer_kitchen_2"),
+            drawerSlot("drawer_bath_vanity"),
+            drawerSlot("drawer_study_desk"),
+            drawerSlot("drawer_master_nightstand"),
+            drawerSlot("drawer_guest_dresser"),
+            drawerSlot("drawer_attic_bench"),
+            drawerSlot("drawer_shed_toolbox"),
+            // Cabinets across every floor & shed with true interior shelf Y, long axis & height class
+            SpawnSlot("cab_foyer_console", 2.30f, 0.42f, 8.35f, ContainerSize.MEDIUM_CUPBOARD, longAxisIsX = false),
+            SpawnSlot("cab_living_1", -4.00f, 0.38f, 7.95f, ContainerSize.SMALL_CUPBOARD, longAxisIsX = false),
+            SpawnSlot("cab_living_2", -4.00f, 0.38f, 8.75f, ContainerSize.SMALL_CUPBOARD, longAxisIsX = false),
+            SpawnSlot("cab_kitchen_1", 10.75f, 0.05f, 2.85f, ContainerSize.LARGE_CUPBOARD, longAxisIsX = false),
+            SpawnSlot("cab_kitchen_sink", 10.75f, 0.05f, 6.65f, ContainerSize.LARGE_CUPBOARD, longAxisIsX = false),
+            SpawnSlot("cab_kitchen_upper_1", 11.02f, 1.91f, 2.85f, ContainerSize.LARGE_CUPBOARD, longAxisIsX = false),
+            SpawnSlot("cab_bath_vanity_l", -10.80f, 0.05f, -1.10f, ContainerSize.SMALL_CUPBOARD, longAxisIsX = false),
+            SpawnSlot("cab_bath_vanity_r", -10.80f, 0.05f, 0.05f, ContainerSize.SMALL_CUPBOARD, longAxisIsX = false),
+            SpawnSlot("cab_study_bookcase_l", 4.15f, 0.05f, -8.48f, ContainerSize.LARGE_CUPBOARD, longAxisIsX = true),
+            SpawnSlot("cab_study_bookcase_r", 5.45f, 0.05f, -8.48f, ContainerSize.LARGE_CUPBOARD, longAxisIsX = true),
+            SpawnSlot("cab_master_nightstand", -10.80f, 3.05f, 4.10f, ContainerSize.SMALL_CUPBOARD, longAxisIsX = false),
+            SpawnSlot("cab_guest_dresser_l", 6.45f, 3.05f, 8.85f, ContainerSize.MEDIUM_CUPBOARD, longAxisIsX = true),
+            SpawnSlot("cab_guest_dresser_r", 7.55f, 3.05f, 8.85f, ContainerSize.MEDIUM_CUPBOARD, longAxisIsX = true),
+            SpawnSlot("cab_attic_bench", 10.65f, 3.05f, -7.25f, ContainerSize.MEDIUM_CUPBOARD, longAxisIsX = true),
+            SpawnSlot("cab_shed_bench", -9.60f, 0.05f, -16.40f, ContainerSize.MEDIUM_CUPBOARD, longAxisIsX = false),
+            // Iron Safe & Wishing Well Bucket
+            SpawnSlot("door_safe", 10.70f, 0.14f, -1.15f, ContainerSize.SAFE, longAxisIsX = true),
+            SpawnSlot("well_bucket", well.bucketItemSpot.x, well.bucketItemSpot.y, well.bucketItemSpot.z, ContainerSize.WELL_BUCKET, longAxisIsX = false),
+            // Open furniture tabletops (true top surface Y)
+            SpawnSlot(null, -8.70f, 0.46f, 5.45f, ContainerSize.TABLETOP, longAxisIsX = false),            // Living coffee table
+            SpawnSlot(null, 6.60f, 0.76f, 5.05f, ContainerSize.TABLETOP, longAxisIsX = false),             // Kitchen dining table
+            SpawnSlot(null, -7.60f, 3.76f, -2.50f, ContainerSize.TABLETOP, longAxisIsX = true),            // Nursery table
+            SpawnSlot(null, 10.45f, 3.92f, -2.95f, ContainerSize.TABLETOP, longAxisIsX = false),           // Attic crate
+            SpawnSlot(null, 5.10f, -2.10f, -2.00f, ContainerSize.TABLETOP, longAxisIsX = false),           // Cellar crate
+            SpawnSlot(null, -6.80f, 3.76f, 7.50f, ContainerSize.TABLETOP, longAxisIsX = false),            // Master writing table
+            SpawnSlot(null, 2.00f, benchY + 0.45f, -16.95f, ContainerSize.TABLETOP, longAxisIsX = true),   // Backyard bench
+            SpawnSlot(null, -9.65f, 0.84f, -15.60f, ContainerSize.TABLETOP, longAxisIsX = false)           // Shed workbench top
         ).shuffled(rng)
 
         val usedIndices = HashSet<Int>(36)
 
-        // Place SAFE_KEY strictly OUTSIDE the Iron Safe so no circular soft-lock can occur
-        val safeKeyIdx = allKeyAndPropSlots.indexOfFirst { !it.isSafe }
+        // Place SAFE_KEY strictly OUTSIDE the Iron Safe in a fitting slot
+        val safeKeyIdx = allKeyAndPropSlots.indexOfFirst { it.size != ContainerSize.SAFE && canItemFit(ItemType.SAFE_KEY, it.size) }
         usedIndices.add(safeKeyIdx)
         val safeKeySlot = allKeyAndPropSlots[safeKeyIdx]
-        items.add(WorldItem("item_safe_key", ItemType.SAFE_KEY, safeKeySlot.pos, containerId = safeKeySlot.containerId))
+        items.add(createFlushItem("item_safe_key", ItemType.SAFE_KEY, safeKeySlot))
 
-        // Place remaining 6 escape tools & 2 defense tools across distinct shuffled slots
+        // Place remaining 6 escape tools & 2 defense tools across distinct shuffled slots that physically fit them
         val remainingProgression = listOf(
-            "item_padlock_key" to ItemType.PADLOCK_KEY,
             "item_crowbar" to ItemType.CROWBAR,
-            "item_fuse" to ItemType.FUSE,
-            "item_pliers" to ItemType.CUTTING_PLIERS,
-            "item_gate_key" to ItemType.GATE_KEY,
             "item_wrench" to ItemType.WRENCH,
+            "item_pliers" to ItemType.CUTTING_PLIERS,
+            "item_taser" to ItemType.SHOCK_TASER,
             "item_pepper_spray" to ItemType.PEPPER_SPRAY,
-            "item_shock_taser" to ItemType.SHOCK_TASER
+            "item_padlock_key" to ItemType.PADLOCK_KEY,
+            "item_fuse" to ItemType.FUSE,
+            "item_gate_key" to ItemType.GATE_KEY
         )
         for ((itemId, itemType) in remainingProgression) {
-            val slotIdx = allKeyAndPropSlots.indices.first { it !in usedIndices }
+            val slotIdx = allKeyAndPropSlots.indices.first { idx ->
+                idx !in usedIndices && canItemFit(itemType, allKeyAndPropSlots[idx].size)
+            }
             usedIndices.add(slotIdx)
             val slot = allKeyAndPropSlots[slotIdx]
-            items.add(
-                WorldItem(
-                    id = itemId,
-                    type = itemType,
-                    position = slot.pos,
-                    containerId = slot.containerId,
-                    chargesRemaining = itemType.maxCharges
-                )
-            )
+            items.add(createFlushItem(itemId, itemType, slot))
         }
 
-        // Always spawn pickable & throwable Table Lamps on bedside/hall/desk lamp surfaces
+        // Always spawn pickable & throwable Table Lamps flush on bedside/hall/desk surfaces
         val lampSpots = listOf(
-            "prop_lamp_foyer" to Vec3(2.35f, 0.84f, 8.35f),
-            "prop_lamp_study_desk" to Vec3(8.50f, 0.78f, -6.40f),
-            "prop_lamp_study_side" to Vec3(4.05f, 0.80f, -3.55f),
-            "prop_lamp_hallway" to Vec3(0.00f, 3.80f, 6.00f),
-            "prop_lamp_master" to Vec3(-10.82f, 3.72f, 4.10f),
-            "prop_lamp_guest" to Vec3(7.00f, 3.80f, 5.20f)
+            "prop_lamp_foyer" to Vec3(2.35f, 0.822f, 8.35f),
+            "prop_lamp_study_desk" to Vec3(8.50f, 0.762f, -6.40f),
+            "prop_lamp_study_side" to Vec3(4.05f, 0.782f, -3.55f),
+            "prop_lamp_hallway" to Vec3(0.00f, 3.782f, 6.00f),
+            "prop_lamp_master" to Vec3(-10.82f, 3.702f, 4.10f),
+            "prop_lamp_guest" to Vec3(7.00f, 3.782f, 5.20f)
         )
         for ((lampId, lampPos) in lampSpots) {
             items.add(WorldItem(lampId, ItemType.TABLE_LAMP, lampPos, containerId = null))
         }
 
-        // Fill leftover drawers, cabinets, and tabletops with randomized pickable/throwable decor props
-        val drawerDecorPool = listOf(
-            ItemType.PORCELAIN_MUG,
-            ItemType.BRASS_CANDLESTICK
-        )
-        val shelfDecorPool = listOf(
+        // Fill leftover drawers, cabinets, and tabletops with properly sized decor props resting realistically
+        val allDecorPool = listOf(
             ItemType.CERAMIC_VASE,
             ItemType.METAL_KETTLE,
             ItemType.VINTAGE_RADIO,
@@ -1851,17 +1962,11 @@ object HouseLayoutBuilder {
         for (i in allKeyAndPropSlots.indices) {
             if (i in usedIndices) continue
             val slot = allKeyAndPropSlots[i]
-            if (slot.isSafe || slot.containerId == "well_bucket") continue
-            val pool = if (slot.isDrawer) drawerDecorPool else shelfDecorPool
-            val chosen = pool[rng.nextInt(pool.size)]
-            items.add(
-                WorldItem(
-                    id = "prop_decor_${decorCounter++}",
-                    type = chosen,
-                    position = slot.pos,
-                    containerId = slot.containerId
-                )
-            )
+            if (slot.size == ContainerSize.SAFE) continue
+            val fittingPool = allDecorPool.filter { canItemFit(it, slot.size) }
+            if (fittingPool.isEmpty()) continue
+            val chosen = fittingPool[rng.nextInt(fittingPool.size)]
+            items.add(createFlushItem("prop_decor_${decorCounter++}", chosen, slot))
         }
 
         bearTraps.add(BearTrapEntity("trap_study", Vec3(5.6f, 0.0f, -3.5f)))
@@ -1996,7 +2101,7 @@ object HouseLayoutBuilder {
             breakerAnchor = Vec3(-2.50f, -1.60f, 1.88f),
             keypadAnchor = Vec3(0.96f, 1.44f, 9.40f),
             alarmWireAnchor = Vec3(0.96f, 1.28f, 9.38f),
-            wellBucketAnchor = Vec3(5.5f, 0.92f, -13.95f),
+            wellBucketAnchor = Vec3(5.5f, 1.00f, -14.50f),
             backyardGateAnchor = Vec3(0.0f, 0.0f, -18.50f),
             spawnPos = Vec3(-8.25f, 3.0f, 2.30f),
             spawnYawDeg = 270f

@@ -1,8 +1,20 @@
 package com.example.ui
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,8 +29,10 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -37,11 +51,13 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.AgedParchment
@@ -60,25 +76,99 @@ import com.example.ui.theme.RivetBronze
 import com.example.ui.theme.ScorchedVellum
 import com.example.ui.theme.WaxSealCrimson
 
+object ManorMotion {
+    const val SCRIM_ENTER_MS = 165
+    const val SCRIM_EXIT_MS = 140
+    const val QUICK_MS = 175
+
+    val modalPanelScaleSpec = spring<Float>(
+        dampingRatio = 0.72f,
+        stiffness = 620f
+    )
+    val modalPanelSlideSpec = spring<IntOffset>(
+        dampingRatio = 0.76f,
+        stiffness = 580f
+    )
+    val tactilePressSpec = spring<Float>(
+        dampingRatio = 0.56f,
+        stiffness = 720f
+    )
+    val colorTween = tween<Color>(durationMillis = 170, easing = FastOutSlowInEasing)
+
+    val scrimEnter: EnterTransition = fadeIn(tween(SCRIM_ENTER_MS, easing = FastOutSlowInEasing))
+    val scrimExit: ExitTransition = fadeOut(tween(SCRIM_EXIT_MS, easing = FastOutSlowInEasing))
+
+    val dialogCardEnter: EnterTransition =
+        fadeIn(tween(150, easing = FastOutSlowInEasing)) +
+            scaleIn(initialScale = 0.89f, animationSpec = modalPanelScaleSpec) +
+            slideInVertically(animationSpec = modalPanelSlideSpec) { it / 16 }
+
+    val dialogCardExit: ExitTransition =
+        fadeOut(tween(130, easing = FastOutSlowInEasing)) +
+            scaleOut(targetScale = 0.93f, animationSpec = tween(140, easing = FastOutSlowInEasing)) +
+            slideOutVertically(animationSpec = tween(140, easing = FastOutSlowInEasing)) { it / 20 }
+
+    val popoverEnter: EnterTransition =
+        fadeIn(tween(160, easing = FastOutSlowInEasing)) +
+            scaleIn(
+                initialScale = 0.86f,
+                transformOrigin = TransformOrigin(0.92f, 0.04f),
+                animationSpec = modalPanelScaleSpec
+            )
+
+    val popoverExit: ExitTransition =
+        fadeOut(tween(130, easing = FastOutSlowInEasing)) +
+            scaleOut(
+                targetScale = 0.90f,
+                transformOrigin = TransformOrigin(0.92f, 0.04f),
+                animationSpec = tween(140, easing = FastOutSlowInEasing)
+            )
+}
+
 @Composable
 fun rememberTactileScale(
     interactionSource: MutableInteractionSource,
-    pressedScale: Float = 0.93f
+    pressedScale: Float = 0.925f
 ): Float {
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (isPressed) pressedScale else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
+        animationSpec = ManorMotion.tactilePressSpec,
         label = "tactile_press_scale"
     )
     return scale
 }
 
+@Composable
+fun TactileIconButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    pressedScale: Float = 0.86f,
+    enabled: Boolean = true,
+    content: @Composable () -> Unit
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val scale = rememberTactileScale(interactionSource, pressedScale = pressedScale)
+    val haptics = LocalHapticFeedback.current
+    IconButton(
+        onClick = {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onClick()
+        },
+        enabled = enabled,
+        interactionSource = interactionSource,
+        modifier = modifier
+            .size(48.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            },
+        content = content
+    )
+}
+
 fun Modifier.tactileSpringClickable(
-    pressedScale: Float = 0.94f,
+    pressedScale: Float = 0.935f,
     enableHaptics: Boolean = true,
     onClick: () -> Unit
 ): Modifier = composed {
@@ -262,7 +352,16 @@ fun ForgedActionButton(
 ) {
     val shape: Shape = RoundedCornerShape(cornerRadius)
     val interactionSource = remember { MutableInteractionSource() }
-    val pressScale = rememberTactileScale(interactionSource, pressedScale = 0.94f)
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScale = rememberTactileScale(interactionSource, pressedScale = 0.935f)
+    val animContainer by animateColorAsState(containerColor, ManorMotion.colorTween, label = "btn_bg")
+    val animBorder by animateColorAsState(borderColor, ManorMotion.colorTween, label = "btn_border")
+    val animContent by animateColorAsState(contentColor, ManorMotion.colorTween, label = "btn_fg")
+    val pressHighlight by animateFloatAsState(
+        targetValue = if (isPressed) 0.20f else 0.11f,
+        animationSpec = tween(120),
+        label = "btn_sheen"
+    )
     val haptics = LocalHapticFeedback.current
 
     Surface(
@@ -272,9 +371,9 @@ fun ForgedActionButton(
         },
         interactionSource = interactionSource,
         shape = shape,
-        color = containerColor,
-        contentColor = contentColor,
-        border = BorderStroke(1.3.dp, borderColor),
+        color = animContainer,
+        contentColor = animContent,
+        border = BorderStroke(1.3.dp, animBorder),
         modifier = modifier
             .heightIn(min = minHeight)
             .graphicsLayer {
@@ -291,7 +390,7 @@ fun ForgedActionButton(
                     drawRect(
                         brush = Brush.verticalGradient(
                             colors = listOf(
-                                Color.White.copy(alpha = 0.11f),
+                                Color.White.copy(alpha = pressHighlight),
                                 Color.Transparent,
                                 ManorVoid.copy(alpha = 0.28f)
                             )
@@ -300,7 +399,7 @@ fun ForgedActionButton(
                     val inset = 3.dp.toPx()
                     val innerR = (cornerRadius - 2.dp).coerceAtLeast(4.dp).toPx()
                     drawRoundRect(
-                        color = borderColor.copy(alpha = 0.35f),
+                        color = animBorder.copy(alpha = 0.35f),
                         topLeft = Offset(inset, inset),
                         size = Size(
                             (size.width - inset * 2f).coerceAtLeast(0f),

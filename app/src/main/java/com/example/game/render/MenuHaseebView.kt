@@ -155,6 +155,8 @@ private class MenuHaseebRenderer(
         GLES20.glUniform1f(shader.uIsTerrainLoc, 0.0f)
         GLES20.glUniform1f(shader.uIsSkyLoc, 0.0f)
         GLES20.glUniform1f(shader.uEmissiveLoc, 0.0f)
+        GLES20.glUniform1f(shader.uPickupGlowLoc, 0.0f)
+        GLES20.glUniform1i(shader.uActiveLightCountLoc, 0)
 
         lightPosRadUniform.fill(0f)
         lightColorUniform.fill(0f)
