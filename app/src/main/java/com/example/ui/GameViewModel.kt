@@ -749,7 +749,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 currentFloorName = floor,
                 interactPrompt = if (engine.isTrappedInBearTrap) "PRY BEAR TRAP OPEN!" else target?.prompt,
                 canInteract = engine.isTrappedInBearTrap || (target?.actionable == true),
-                toastMessage = null,
+                toastMessage = engine.toastMessage,
                 frontLocks = engine.frontLocks,
                 backyardLocks = engine.backyardLocks,
                 doorsOpenedCount = engine.doorsOpenedCount,

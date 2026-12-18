@@ -58,6 +58,7 @@ object TextureAtlasBuilder {
     const val MAT_MUD_SOIL = 32
     const val MAT_BACKYARD_TERRAIN = 33
     const val MAT_EXT_WINDOW_GLOW = 34
+    const val MAT_WATER = 35
 
     /**
      * Uploads dedicated high-resolution GL textures (bundled CC0 photo maps + paintings)
@@ -102,6 +103,7 @@ object TextureAtlasBuilder {
         gen(MAT_NIGHT_SKY, 512, repeat = true) { px, s -> renderHauntedNightSky(px, s) }
         gen(MAT_MOON_DISC, 256, repeat = false) { px, s -> renderPaleMoonDisc(px, s) }
         gen(MAT_EXT_WINDOW_GLOW, 256, repeat = false) { px, s -> renderLitManorWindow(px, s) }
+        gen(MAT_WATER, 256, repeat = true) { px, s -> renderMoonlitWaterTexture(px, s) }
 
         map[MAT_PAINTING_ADAM] = uploadDrawableTexture(context, R.drawable.painting_creation_adam, repeat = false)
         map[MAT_PAINTING_MONA] = uploadDrawableTexture(context, R.drawable.painting_mona_lisa, repeat = false)
@@ -934,6 +936,28 @@ object TextureAtlasBuilder {
                         (0.28f * glow).coerceIn(0.04f, 0.45f)
                     )
                 }
+            }
+        }
+    }
+
+    /**
+     * Deep moonlit cyan-teal reflective water texture with layered caustic ripples and specular shimmer.
+     */
+    private fun renderMoonlitWaterTexture(px: IntArray, s: Int) {
+        val invS = 1f / s
+        for (y in 0 until s) {
+            val v = y * invS
+            for (x in 0 until s) {
+                val u = x * invS
+                val wave1 = kotlin.math.sin(u * 22.0 + v * 14.0) * 0.5 + 0.5
+                val wave2 = kotlin.math.sin(u * 38.0 - v * 28.0) * 0.5 + 0.5
+                val wave3 = kotlin.math.sin(u * 12.0 + v * 48.0) * 0.5 + 0.5
+                val caustics = (wave1 * 0.45 + wave2 * 0.35 + wave3 * 0.20).toFloat()
+
+                val r = 0.04f + caustics * 0.08f
+                val g = 0.16f + caustics * 0.22f
+                val b = 0.32f + caustics * 0.38f
+                px[y * s + x] = rgb(r.coerceIn(0f, 1f), g.coerceIn(0f, 1f), b.coerceIn(0f, 1f))
             }
         }
     }

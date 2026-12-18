@@ -347,12 +347,21 @@ class HouseShader {
 
                 vec3 litColor = baseColor * lighting + baseColor * uEmissive;
 
+                // Dynamic specular moon reflection and wave caustics on water surfaces
+                if (n.y > 0.70 && texSample4.b > 0.45 && texSample4.r < 0.38) {
+                    vec3 refDir = reflect(fragDir, n);
+                    float moonGlint = pow(max(dot(refDir, MOON_DIR), 0.0), 36.0);
+                    float waveNoise = sin(vWorldPos.x * 4.5 + vWorldPos.z * 4.5 + uTime * 2.2) * 0.5 + 0.5;
+                    litColor += vec3(0.50, 0.75, 1.0) * (moonGlint * (0.60 + 0.40 * waveNoise) * (1.0 - uDarkMode * 0.45));
+                }
+
                 if (uPickupGlow > 0.01) {
                     float ndv = abs(dot(n, viewDir));
-                    float rim = smoothstep(0.10, 0.80, 1.0 - ndv);
-                    float modeVis = (uDarkMode < 0.5) ? 0.52 : (flashSpot * 0.72);
-                    float innerSheen = (uDarkMode < 0.5) ? 0.05 : (flashSpot * 0.07);
-                    litColor += vec3(1.0, 0.88, 0.54) * ((rim * modeVis + innerSheen) * uPickupGlow);
+                    // Razor-sharp silhouette edge: ONLY outer grazing outline lights up, zero body sheen
+                    float rim = smoothstep(0.68, 0.98, 1.0 - ndv);
+                    float modeVis = (uDarkMode < 0.5) ? 0.78 : (flashSpot * 0.92);
+                    vec3 outlineGold = vec3(1.0, 0.84, 0.38);
+                    litColor += outlineGold * (pow(rim, 2.2) * modeVis * uPickupGlow);
                 }
 
                 float fogDensity = mix(0.010, 0.030, uDarkMode);

@@ -1075,6 +1075,7 @@ class MultiMaterialMeshBuilder {
         TextureAtlasBuilder.MAT_BACKYARD_TERRAIN -> 1.65f
         TextureAtlasBuilder.MAT_DOOR_WOOD -> 1.10f
         TextureAtlasBuilder.MAT_DOOR_GATE -> 0.85f
+        TextureAtlasBuilder.MAT_WATER -> 1.50f
         else -> 1.0f
     }
 

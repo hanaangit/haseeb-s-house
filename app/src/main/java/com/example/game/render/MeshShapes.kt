@@ -239,143 +239,273 @@ object MeshShapes {
 
     fun buildCuttingPliers(): FloatArray {
         val b = LowPolyMeshBuilder()
-        // Crossed ergonomic rubber-dipped crimson handles
-        b.addOrientedBox(-0.024f, 0.09f, 0f, 0.012f, 0.095f, 0.010f, rollDeg = -11f, r = 0.78f, g = 0.16f, b = 0.16f)
-        b.addOrientedBox(0.024f, 0.09f, 0f, 0.012f, 0.095f, 0.010f, rollDeg = 11f, r = 0.78f, g = 0.16f, b = 0.16f)
-        // Central pivot joint & brass rivet
-        b.addCylinder(0f, 0.175f, 0f, 0.024f, 0.024f, 12, 0.68f, 0.72f, 0.76f)
-        // Twin forged steel jaws tapering to tip
-        b.addOrientedBox(-0.009f, 0.235f, 0f, 0.009f, 0.042f, 0.011f, rollDeg = 9f, r = 0.80f, g = 0.84f, b = 0.88f)
-        b.addOrientedBox(0.009f, 0.235f, 0f, 0.009f, 0.042f, 0.011f, rollDeg = -9f, r = 0.80f, g = 0.84f, b = 0.88f)
+        val gripR = 0.82f; val gripG = 0.14f; val gripB = 0.14f
+        val steelR = 0.78f; val steelG = 0.82f; val steelB = 0.86f
+        val darkR = 0.22f; val darkG = 0.24f; val darkB = 0.28f
+
+        // Curved ergonomic rubber-dipped crimson handles with palm flare
+        b.addOrientedBox(-0.026f, 0.055f, 0f, 0.011f, 0.065f, 0.010f, rollDeg = -14f, r = gripR, g = gripG, b = gripB)
+        b.addOrientedBox(0.026f, 0.055f, 0f, 0.011f, 0.065f, 0.010f, rollDeg = 14f, r = gripR, g = gripG, b = gripB)
+        b.addOrientedBox(-0.016f, 0.125f, 0f, 0.010f, 0.055f, 0.009f, rollDeg = -6f, r = gripR * 0.9f, g = gripG * 0.9f, b = gripB * 0.9f)
+        b.addOrientedBox(0.016f, 0.125f, 0f, 0.010f, 0.055f, 0.009f, rollDeg = 6f, r = gripR * 0.9f, g = gripG * 0.9f, b = gripB * 0.9f)
+
+        // Textured tactile grip ridges along handles
+        for (gy in listOf(0.03f, 0.06f, 0.09f, 0.12f)) {
+            b.addOrientedBox(-0.024f + (0.12f - gy) * 0.10f, gy, 0f, 0.0125f, 0.004f, 0.0115f, r = darkR, g = darkG, b = darkB)
+            b.addOrientedBox(0.024f - (0.12f - gy) * 0.10f, gy, 0f, 0.0125f, 0.004f, 0.0115f, r = darkR, g = darkG, b = darkB)
+        }
+
+        // Heavy central cylindrical pivot joint with hex fastener bolt
+        b.addCylinder(0f, 0.180f, 0f, 0.026f, 0.024f, 14, steelR, steelG, steelB)
+        b.addCylinder(0f, 0.180f, 0.012f, 0.012f, 0.006f, 6, darkR, darkG, darkB)
+        b.addCylinder(0f, 0.180f, -0.018f, 0.012f, 0.006f, 6, darkR, darkG, darkB)
+
+        // Precision forged steel cutter jaws with ground shear bevels & wire stripper notch
+        b.addOrientedBox(-0.010f, 0.228f, 0f, 0.009f, 0.038f, 0.011f, rollDeg = 11f, r = steelR, g = steelG, b = steelB)
+        b.addOrientedBox(0.010f, 0.228f, 0f, 0.009f, 0.038f, 0.011f, rollDeg = -11f, r = steelR, g = steelG, b = steelB)
+        b.addOrientedBox(-0.006f, 0.252f, 0f, 0.0055f, 0.022f, 0.008f, rollDeg = 16f, r = steelR * 1.08f, g = steelG * 1.08f, b = steelB * 1.08f)
+        b.addOrientedBox(0.006f, 0.252f, 0f, 0.0055f, 0.022f, 0.008f, rollDeg = -16f, r = steelR * 1.08f, g = steelG * 1.08f, b = steelB * 1.08f)
         return b.toFloatArray()
     }
 
     fun buildFuse(): FloatArray {
         val b = LowPolyMeshBuilder()
-        b.addCylinder(0f, 0f, 0f, 0.020f, 0.018f, 12, 0.92f, 0.75f, 0.26f)
-        b.addCylinder(0f, 0.018f, 0f, 0.017f, 0.064f, 12, 0.74f, 0.90f, 0.96f)
-        b.addCylinder(0f, 0.024f, 0f, 0.004f, 0.052f, 6, 0.98f, 0.62f, 0.22f)
-        b.addCylinder(0f, 0.082f, 0f, 0.020f, 0.018f, 12, 0.92f, 0.75f, 0.26f)
+        val brassR = 0.94f; val brassG = 0.78f; val brassB = 0.28f
+        val copperR = 0.98f; val copperG = 0.58f; val copperB = 0.24f
+
+        // Bottom stamped brass ferrule with rim flange & terminal rivet
+        b.addCylinder(0f, 0f, 0f, 0.022f, 0.020f, 14, brassR, brassG, brassB)
+        b.addCylinder(0f, 0.018f, 0f, 0.024f, 0.004f, 14, brassR * 0.9f, brassG * 0.9f, brassB * 0.9f)
+        b.addCylinder(0f, -0.004f, 0f, 0.008f, 0.005f, 8, 0.82f, 0.85f, 0.88f)
+
+        // Clear transparent high-voltage cylindrical glass cartridge body
+        b.addCylinder(0f, 0.022f, 0f, 0.0185f, 0.060f, 14, 0.80f, 0.92f, 0.98f)
+
+        // Fine visible coiled copper/tungsten fuse link filament inside
+        b.addCylinder(0f, 0.024f, 0f, 0.0045f, 0.056f, 8, copperR, copperG, copperB)
+        for (i in 0 until 5) {
+            val fy = 0.030f + i * 0.009f
+            b.addCylinder(0f, fy, 0f, 0.0085f, 0.003f, 8, copperR * 1.05f, copperG * 1.05f, copperB * 1.05f)
+        }
+
+        // Top stamped brass ferrule with rim flange & terminal rivet
+        b.addCylinder(0f, 0.082f, 0f, 0.024f, 0.004f, 14, brassR * 0.9f, brassG * 0.9f, brassB * 0.9f)
+        b.addCylinder(0f, 0.086f, 0f, 0.022f, 0.020f, 14, brassR, brassG, brassB)
+        b.addCylinder(0f, 0.106f, 0f, 0.008f, 0.005f, 8, 0.82f, 0.85f, 0.88f)
         return b.toFloatArray()
     }
 
     fun buildKeyMesh(r: Float, g: Float, bCol: Float): FloatArray {
         val b = LowPolyMeshBuilder()
-        // Ornate pierced bow ring + collar + shaft + bit teeth
-        b.addChamferedBox(-0.026f, 0f, -0.007f, 0.026f, 0.048f, 0.007f, bevel = 0.006f, r = r, g = g, b = bCol, bevelBottom = true)
-        b.addCylinder(0f, 0.048f, 0f, 0.014f, 0.012f, 10, r, g, bCol)
-        b.addCylinder(0f, 0.060f, 0f, 0.0075f, 0.095f, 8, r, g, bCol)
-        b.addChamferedBox(0.004f, 0.120f, -0.006f, 0.032f, 0.150f, 0.006f, bevel = 0.003f, r = r * 0.95f, g = g * 0.95f, b = bCol * 0.95f)
+        // Ornate Victorian cloverleaf pierced key bow (outer frame + central open cutouts)
+        b.addChamferedBox(-0.028f, 0f, -0.008f, 0.028f, 0.052f, 0.008f, bevel = 0.007f, r = r, g = g, b = bCol, bevelBottom = true)
+        // Pierced cutouts in bow (simulated via dark contrast apertures)
+        b.addOrientedBox(-0.012f, 0.018f, 0f, 0.006f, 0.006f, 0.010f, r = r * 0.45f, g = g * 0.45f, b = bCol * 0.45f)
+        b.addOrientedBox(0.012f, 0.018f, 0f, 0.006f, 0.006f, 0.010f, r = r * 0.45f, g = g * 0.45f, b = bCol * 0.45f)
+        b.addOrientedBox(-0.012f, 0.034f, 0f, 0.006f, 0.006f, 0.010f, r = r * 0.45f, g = g * 0.45f, b = bCol * 0.45f)
+        b.addOrientedBox(0.012f, 0.034f, 0f, 0.006f, 0.006f, 0.010f, r = r * 0.45f, g = g * 0.45f, b = bCol * 0.45f)
+        b.addCylinder(0f, 0.026f, 0f, 0.005f, 0.018f, 8, r * 1.1f, g * 1.1f, bCol * 1.1f)
+
+        // Molded collar ring & stepped shoulder stop
+        b.addCylinder(0f, 0.052f, 0f, 0.015f, 0.008f, 12, r * 1.05f, g * 1.05f, bCol * 1.05f)
+        b.addCylinder(0f, 0.060f, 0f, 0.011f, 0.006f, 10, r * 0.95f, g * 0.95f, bCol * 0.95f)
+
+        // Fluted hexagonal key shaft with longitudinal ward grooves
+        b.addCylinder(0f, 0.066f, 0f, 0.008f, 0.108f, 8, r, g, bCol)
+        b.addOrientedBox(0f, 0.120f, -0.0085f, 0.0025f, 0.050f, 0.002f, r = r * 0.65f, g = g * 0.65f, b = bCol * 0.65f)
+
+        // 5-step precision bitting teeth flag with ward cutouts
+        val teethH = listOf(0.014f, 0.022f, 0.017f, 0.026f, 0.020f)
+        for (i in teethH.indices) {
+            val ty = 0.128f + i * 0.008f
+            val w = teethH[i]
+            b.addChamferedBox(0.006f, ty, -0.006f, 0.006f + w, ty + 0.007f, 0.006f, bevel = 0.0018f, r = r * 0.94f, g = g * 0.94f, b = bCol * 0.94f)
+        }
         return b.toFloatArray()
     }
 
     fun buildTableLamp(): FloatArray {
         val b = LowPolyMeshBuilder()
+        // Stepped turned brass lamp base with bead moulding
         val profile = listOf(
-            0.072f to 0.000f,
-            0.068f to 0.022f,
-            0.038f to 0.045f,
-            0.022f to 0.090f,
-            0.030f to 0.128f,
-            0.018f to 0.185f,
-            0.125f to 0.195f,
-            0.098f to 0.315f,
-            0.075f to 0.345f
+            0.082f to 0.000f,
+            0.078f to 0.015f,
+            0.064f to 0.026f,
+            0.038f to 0.048f,
+            0.024f to 0.085f,
+            0.034f to 0.115f,
+            0.046f to 0.145f,
+            0.028f to 0.175f,
+            0.022f to 0.198f,
+            0.138f to 0.208f,
+            0.112f to 0.315f,
+            0.078f to 0.355f,
+            0.018f to 0.368f
         )
-        b.addLatheProfile(0f, 0f, 0f, profile, segments = 16, r = 0.85f, g = 0.72f, b = 0.42f, capBottom = true, capTop = true) { _, yNorm ->
+        b.addLatheProfile(0f, 0f, 0f, profile, segments = 18, r = 0.88f, g = 0.74f, b = 0.38f, capBottom = true, capTop = true) { _, yNorm ->
             when {
-                yNorm < 0.54f -> Triple(0.84f, 0.66f, 0.28f)
-                else -> Triple(0.96f, 0.88f, 0.68f)
+                yNorm < 0.52f -> Triple(0.88f, 0.72f, 0.32f) // Polished brass column
+                yNorm < 0.58f -> Triple(0.96f, 0.92f, 0.82f) // Kerosene glass burner gallery
+                yNorm < 0.95f -> Triple(0.95f, 0.89f, 0.74f) // Pleated vintage silk lampshade
+                else -> Triple(0.92f, 0.78f, 0.30f)          // Top brass finial cap
             }
         }
+        // Lateral turn-key wick adjuster knob
+        b.addCylinder(0.038f, 0.185f, 0f, 0.007f, 0.018f, 8, 0.90f, 0.75f, 0.30f)
         return b.toFloatArray()
     }
 
     fun buildBrassCandlestick(): FloatArray {
         val b = LowPolyMeshBuilder()
+        // Wide saucer drip pan + turned baluster column + candle with dripping wax
         val profile = listOf(
-            0.056f to 0.000f,
-            0.046f to 0.018f,
-            0.016f to 0.048f,
-            0.024f to 0.095f,
-            0.015f to 0.145f,
-            0.036f to 0.165f,
-            0.018f to 0.172f,
-            0.017f to 0.265f,
-            0.004f to 0.282f
+            0.068f to 0.000f,
+            0.062f to 0.014f,
+            0.052f to 0.022f,
+            0.022f to 0.042f,
+            0.016f to 0.078f,
+            0.026f to 0.115f,
+            0.016f to 0.148f,
+            0.038f to 0.168f,
+            0.019f to 0.176f,
+            0.018f to 0.272f,
+            0.003f to 0.292f
         )
-        b.addLatheProfile(0f, 0f, 0f, profile, segments = 14, r = 0.90f, g = 0.74f, b = 0.30f, capBottom = true, capTop = true) { _, yNorm ->
+        b.addLatheProfile(0f, 0f, 0f, profile, segments = 16, r = 0.92f, g = 0.76f, b = 0.30f, capBottom = true, capTop = true) { _, yNorm ->
             when {
-                yNorm < 0.60f -> Triple(0.90f, 0.74f, 0.28f)
-                yNorm < 0.94f -> Triple(0.96f, 0.93f, 0.84f)
-                else -> Triple(0.22f, 0.18f, 0.16f)
+                yNorm < 0.58f -> Triple(0.92f, 0.76f, 0.28f) // Antique turned brass column
+                yNorm < 0.92f -> Triple(0.96f, 0.93f, 0.86f) // Cream beeswax taper candle
+                else -> Triple(0.18f, 0.16f, 0.14f)          // Charred blackened candle wick
             }
         }
+        // Scrolled brass finger ring handle
+        b.addOrientedBox(0.062f, 0.042f, 0f, 0.006f, 0.024f, 0.006f, rollDeg = 35f, r = 0.90f, g = 0.74f, b = 0.28f)
+        b.addOrientedBox(0.082f, 0.062f, 0f, 0.006f, 0.018f, 0.006f, rollDeg = -25f, r = 0.90f, g = 0.74f, b = 0.28f)
         return b.toFloatArray()
     }
 
     fun buildMetalKettle(): FloatArray {
         val b = LowPolyMeshBuilder()
         val profile = listOf(
-            0.095f to 0.000f,
-            0.115f to 0.042f,
-            0.106f to 0.105f,
-            0.072f to 0.148f,
-            0.068f to 0.158f,
-            0.020f to 0.182f
+            0.098f to 0.000f,
+            0.126f to 0.038f,
+            0.122f to 0.085f,
+            0.104f to 0.126f,
+            0.075f to 0.154f,
+            0.068f to 0.168f,
+            0.022f to 0.192f
         )
-        b.addLatheProfile(0f, 0f, 0f, profile, segments = 16, r = 0.68f, g = 0.72f, b = 0.78f, capBottom = true, capTop = true)
-        // Curved spout + arched handle
-        b.addOrientedBox(0.115f, 0.095f, 0f, 0.016f, 0.052f, 0.016f, rollDeg = -34f, r = 0.64f, g = 0.68f, b = 0.74f)
-        b.addOrientedBox(-0.108f, 0.105f, 0f, 0.012f, 0.060f, 0.014f, rollDeg = 14f, r = 0.18f, g = 0.16f, b = 0.16f)
+        b.addLatheProfile(0f, 0f, 0f, profile, segments = 18, r = 0.72f, g = 0.75f, b = 0.80f, capBottom = true, capTop = true)
+        // Multi-segment curved swan-neck pouring spout with steam whistle tip
+        b.addOrientedBox(0.118f, 0.082f, 0f, 0.018f, 0.038f, 0.018f, rollDeg = -38f, r = 0.70f, g = 0.73f, b = 0.78f)
+        b.addOrientedBox(0.144f, 0.128f, 0f, 0.014f, 0.032f, 0.014f, rollDeg = -18f, r = 0.74f, g = 0.77f, b = 0.82f)
+        b.addOrientedBox(0.158f, 0.154f, 0f, 0.011f, 0.016f, 0.011f, rollDeg = 15f, r = 0.88f, g = 0.74f, b = 0.28f) // Brass whistle
+
+        // Heavy arched steel bail handle with turned dark walnut insulator grip
+        b.addOrientedBox(-0.112f, 0.112f, 0f, 0.010f, 0.068f, 0.010f, rollDeg = 16f, r = 0.24f, g = 0.26f, b = 0.30f)
+        b.addOrientedBox(0f, 0.188f, 0f, 0.105f, 0.009f, 0.009f, r = 0.24f, g = 0.26f, b = 0.30f)
+        b.addCylinder(0f, 0.188f, 0f, 0.018f, 0.065f, 10, 0.44f, 0.28f, 0.18f) // Walnut grip
         return b.toFloatArray()
     }
 
     fun buildVintageRadio(): FloatArray {
         val b = LowPolyMeshBuilder()
-        b.addChamferedBox(-0.13f, 0f, -0.065f, 0.13f, 0.155f, 0.065f, bevel = 0.014f, r = 0.44f, g = 0.28f, b = 0.18f, bevelBottom = true)
-        b.addChamferedBox(-0.10f, 0.03f, 0.062f, 0.02f, 0.125f, 0.070f, bevel = 0.004f, r = 0.72f, g = 0.62f, b = 0.44f)
-        b.addChamferedBox(0.035f, 0.08f, 0.062f, 0.105f, 0.125f, 0.070f, bevel = 0.003f, r = 0.96f, g = 0.84f, b = 0.48f)
-        b.addCylinder(0.055f, 0.042f, 0.068f, 0.014f, 0.014f, 8, 0.88f, 0.72f, 0.28f)
-        b.addCylinder(0.095f, 0.042f, 0.068f, 0.014f, 0.014f, 8, 0.88f, 0.72f, 0.28f)
-        b.addCylinder(-0.095f, 0.150f, -0.025f, 0.005f, 0.15f, 6, 0.84f, 0.86f, 0.90f)
+        // Art-deco waterfall curved walnut cabinet with bevels
+        b.addChamferedBox(-0.135f, 0f, -0.068f, 0.135f, 0.160f, 0.068f, bevel = 0.016f, r = 0.44f, g = 0.28f, b = 0.18f, bevelBottom = true)
+        // Louvered horizontal speaker cloth grille with routed slats
+        b.addChamferedBox(-0.108f, 0.035f, 0.064f, 0.018f, 0.132f, 0.072f, bevel = 0.004f, r = 0.74f, g = 0.64f, b = 0.46f)
+        for (sy in listOf(0.052f, 0.072f, 0.092f, 0.112f)) {
+            b.addOrientedBox(-0.045f, sy, 0.073f, 0.058f, 0.004f, 0.002f, r = 0.28f, g = 0.18f, b = 0.12f)
+        }
+
+        // Backlit amber circular frequency tuning dial with needle
+        b.addCylinder(0.070f, 0.105f, 0.068f, 0.032f, 0.006f, 14, 0.96f, 0.86f, 0.50f)
+        b.addOrientedBox(0.070f, 0.105f, 0.073f, 0.0025f, 0.024f, 0.003f, rollDeg = 24f, r = 0.88f, g = 0.18f, b = 0.14f)
+
+        // Twin fluted bakelite volume and tuning control knobs
+        b.addCylinder(0.048f, 0.042f, 0.072f, 0.015f, 0.016f, 10, 0.20f, 0.18f, 0.16f)
+        b.addCylinder(0.095f, 0.042f, 0.072f, 0.015f, 0.016f, 10, 0.20f, 0.18f, 0.16f)
+
+        // Chrome multi-stage telescoping whip antenna
+        b.addCylinder(-0.105f, 0.155f, -0.025f, 0.006f, 0.085f, 8, 0.86f, 0.88f, 0.92f)
+        b.addCylinder(-0.105f, 0.238f, -0.025f, 0.004f, 0.095f, 6, 0.92f, 0.94f, 0.98f)
         return b.toFloatArray()
     }
 
     fun buildPorcelainMug(): FloatArray {
         val b = LowPolyMeshBuilder()
         val profile = listOf(
-            0.040f to 0.0f,
-            0.045f to 0.015f,
-            0.044f to 0.095f,
-            0.047f to 0.108f,
-            0.039f to 0.108f,
-            0.036f to 0.018f,
-            0.002f to 0.014f
+            0.042f to 0.0f,
+            0.048f to 0.016f,
+            0.046f to 0.098f,
+            0.049f to 0.112f,
+            0.041f to 0.112f,
+            0.038f to 0.020f,
+            0.002f to 0.015f
         )
-        b.addLatheProfile(0f, 0f, 0f, profile, segments = 14, r = 0.94f, g = 0.91f, b = 0.85f, capBottom = true, capTop = false)
-        b.addChamferedBox(0.040f, 0.028f, -0.008f, 0.068f, 0.082f, 0.008f, bevel = 0.004f, r = 0.92f, g = 0.89f, b = 0.83f)
+        b.addLatheProfile(0f, 0f, 0f, profile, segments = 16, r = 0.95f, g = 0.92f, b = 0.86f, capBottom = true, capTop = false)
+        // Ergonomic D-shaped handle with thumb rest
+        b.addChamferedBox(0.042f, 0.024f, -0.009f, 0.072f, 0.088f, 0.009f, bevel = 0.005f, r = 0.93f, g = 0.90f, b = 0.84f)
+        b.addOrientedBox(0.068f, 0.086f, 0f, 0.008f, 0.005f, 0.007f, r = 0.93f, g = 0.90f, b = 0.84f)
         return b.toFloatArray()
     }
 
     fun buildCrossPeinHammerFallback(): FloatArray {
         val b = LowPolyMeshBuilder()
-        b.addCylinder(0f, 0f, 0f, 0.016f, 0.34f, 10, 0.56f, 0.38f, 0.22f)
-        b.addChamferedBox(-0.022f, 0.285f, -0.065f, 0.022f, 0.335f, 0.065f, bevel = 0.008f, r = 0.32f, g = 0.34f, b = 0.38f, bevelBottom = true)
+        // Turned hickory handle with grip taper & swell
+        b.addCylinder(0f, 0f, 0f, 0.017f, 0.335f, 12, 0.62f, 0.44f, 0.28f)
+        b.addCylinder(0f, 0.02f, 0f, 0.020f, 0.075f, 12, 0.52f, 0.36f, 0.22f) // Grip swell
+        // Hardened forged steel hammer head with cylindrical poll and tapered cross pein
+        b.addCylinder(0f, 0.30f, 0.022f, 0.024f, 0.048f, 10, 0.74f, 0.78f, 0.82f)
+        b.addChamferedBox(-0.019f, 0.284f, -0.072f, 0.019f, 0.316f, 0.018f, bevel = 0.006f, r = 0.68f, g = 0.72f, b = 0.76f)
+        b.addOrientedBox(0f, 0.30f, -0.074f, 0.015f, 0.004f, 0.012f, r = 0.82f, g = 0.86f, b = 0.90f)
         return b.toFloatArray()
     }
 
     fun buildCrowbarFallback(): FloatArray {
         val b = LowPolyMeshBuilder()
-        b.addCylinder(0f, 0f, 0f, 0.015f, 0.42f, 8, 0.76f, 0.18f, 0.16f)
-        b.addOrientedBox(0f, 0.43f, 0.035f, 0.016f, 0.022f, 0.048f, pitchDeg = 32f, r = 0.68f, g = 0.70f, b = 0.74f)
+        val coatR = 0.82f; val coatG = 0.15f; val coatB = 0.15f
+        val steelR = 0.78f; val steelG = 0.82f; val steelB = 0.86f
+
+        // Octagonal faceted forged steel shaft with industrial crimson enamel coat
+        b.addCylinder(0f, 0.045f, 0f, 0.016f, 0.355f, 8, coatR, coatG, coatB)
+
+        // Lower straight pry chisel end with beveled ground edge
+        b.addChamferedBox(-0.016f, 0.002f, -0.008f, 0.016f, 0.048f, 0.008f, bevel = 0.003f, r = steelR, g = steelG, b = steelB)
+        b.addOrientedBox(0f, 0.004f, 0f, 0.018f, 0.005f, 0.003f, r = steelR * 1.1f, g = steelG * 1.1f, b = steelB * 1.1f)
+
+        // Upper swan-neck gooseneck high-leverage curve
+        b.addOrientedBox(0f, 0.408f, 0.022f, 0.015f, 0.022f, 0.038f, pitchDeg = 28f, r = coatR * 0.9f, g = coatG * 0.9f, b = coatB * 0.9f)
+        b.addOrientedBox(0f, 0.435f, 0.058f, 0.015f, 0.020f, 0.034f, pitchDeg = 55f, r = steelR, g = steelG, b = steelB)
+
+        // Forged split claw with beveled nail puller V-notch
+        b.addChamferedBox(-0.022f, 0.438f, 0.068f, -0.003f, 0.468f, 0.098f, bevel = 0.003f, r = steelR, g = steelG, b = steelB)
+        b.addChamferedBox(0.003f, 0.438f, 0.068f, 0.022f, 0.468f, 0.098f, bevel = 0.003f, r = steelR, g = steelG, b = steelB)
         return b.toFloatArray()
     }
 
     fun buildWrenchFallback(): FloatArray {
         val b = LowPolyMeshBuilder()
-        b.addChamferedBox(-0.014f, 0f, -0.007f, 0.014f, 0.30f, 0.007f, bevel = 0.003f, r = 0.72f, g = 0.74f, b = 0.78f, bevelBottom = true)
-        b.addChamferedBox(-0.036f, 0.28f, -0.012f, 0.036f, 0.36f, 0.012f, bevel = 0.005f, r = 0.74f, g = 0.76f, b = 0.80f, bevelBottom = true)
+        val steelR = 0.74f; val steelG = 0.78f; val steelB = 0.82f
+        val brassR = 0.92f; val brassG = 0.76f; val brassB = 0.28f
+
+        // Drop-forged I-beam ergonomic handle with central recessed webbing
+        b.addChamferedBox(-0.018f, 0.035f, -0.009f, 0.018f, 0.275f, 0.009f, bevel = 0.003f, r = steelR, g = steelG, b = steelB, bevelBottom = true)
+        b.addChamferedBox(-0.012f, 0.045f, -0.0105f, 0.012f, 0.265f, 0.0105f, bevel = 0.002f, r = steelR * 0.82f, g = steelG * 0.82f, b = steelB * 0.82f)
+
+        // Base hanging teardrop eyelet hole
+        b.addCylinder(0f, 0.022f, 0f, 0.018f, 0.016f, 10, steelR, steelG, steelB)
+        b.addCylinder(0f, 0.022f, 0f, 0.008f, 0.020f, 8, 0.22f, 0.24f, 0.28f)
+
+        // Wrench head with fixed jaw and calibrated millimeter gauge rack
+        b.addChamferedBox(-0.038f, 0.270f, -0.013f, 0.038f, 0.355f, 0.013f, bevel = 0.005f, r = steelR, g = steelG, b = steelB)
+        b.addChamferedBox(-0.042f, 0.330f, -0.012f, -0.012f, 0.378f, 0.012f, bevel = 0.004f, r = steelR * 1.05f, g = steelG * 1.05f, b = steelB * 1.05f)
+
+        // Knurled brass worm gear thumb adjuster wheel
+        b.addCylinder(0.012f, 0.292f, 0f, 0.014f, 0.022f, 12, brassR, brassG, brassB)
+
+        // Moveable adjustable jaw with precision milled gripping teeth
+        b.addChamferedBox(0.008f, 0.328f, -0.012f, 0.038f, 0.375f, 0.012f, bevel = 0.004f, r = steelR * 1.05f, g = steelG * 1.05f, b = steelB * 1.05f)
         return b.toFloatArray()
     }
 }
