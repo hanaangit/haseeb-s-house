@@ -172,9 +172,7 @@ fun TitleScreen(
     }
 
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(ManorVoid)
+        modifier = Modifier.fillMaxSize()
     ) {
         // Live 3D Manor Hallway + Haseeb NPC standing in the center (pre-warmed behind startup loader!)
         AndroidView(

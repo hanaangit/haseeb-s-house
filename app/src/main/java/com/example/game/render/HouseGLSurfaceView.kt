@@ -2,11 +2,10 @@ package com.example.game.render
 
 import android.app.Activity
 import android.content.Context
-import android.opengl.GLSurfaceView
+import android.graphics.SurfaceTexture
 import android.os.Build
 import android.view.Display
 import android.view.Surface
-import android.view.SurfaceHolder
 import com.example.game.model.TargetFps
 import com.example.game.world.HouseEngine
 import kotlin.math.abs
@@ -17,7 +16,7 @@ class HouseGLSurfaceView(
     engine: HouseEngine,
     onTickFrame: (Float) -> Unit,
     onFirstFrameRendered: () -> Unit = {}
-) : GLSurfaceView(context) {
+) : GLTextureView(context) {
 
     private var desiredFps: TargetFps = TargetFps.FPS_60
 
@@ -32,18 +31,11 @@ class HouseGLSurfaceView(
     fun applyTargetFps(targetFps: TargetFps) {
         desiredFps = targetFps
         applyRefreshRateToWindow(context as? Activity, targetFps)
-        applySurfaceFrameRate(holder.surface, targetFps)
     }
 
-    override fun surfaceCreated(holder: SurfaceHolder) {
-        super.surfaceCreated(holder)
+    override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
+        super.onSurfaceTextureAvailable(surface, width, height)
         applyRefreshRateToWindow(context as? Activity, desiredFps)
-        applySurfaceFrameRate(holder.surface, desiredFps)
-    }
-
-    override fun surfaceChanged(holder: SurfaceHolder, format: Int, w: Int, h: Int) {
-        super.surfaceChanged(holder, format, w, h)
-        applySurfaceFrameRate(holder.surface, desiredFps)
     }
 
     companion object {

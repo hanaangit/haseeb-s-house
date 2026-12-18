@@ -52,6 +52,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.FlashlightOff
 import androidx.compose.material.icons.filled.FlashlightOn
 import androidx.compose.material.icons.filled.GraphicEq
@@ -101,6 +102,7 @@ import com.example.game.model.HudUiState
 import com.example.game.model.ItemType
 import com.example.game.model.PlayerMode
 import com.example.game.model.TargetFps
+import com.example.game.model.Vec3
 import com.example.game.render.HouseGLSurfaceView
 import com.example.game.world.HouseEngine
 import com.example.ui.theme.AgedParchment
@@ -146,10 +148,27 @@ fun GameHudScreen(
     onTargetFpsChange: (TargetFps) -> Unit,
     onSensitivityChange: (Float) -> Unit,
     onSfxVolumeChange: (Float) -> Unit,
-    onMusicVolumeChange: (Float) -> Unit
+    onMusicVolumeChange: (Float) -> Unit,
+    onSecretModClick: () -> Unit = {},
+    onOpenModMenu: () -> Unit = {},
+    onCloseModMenu: () -> Unit = {},
+    onToggleModNoClip: () -> Unit = {},
+    onToggleModFly: () -> Unit = {},
+    onToggleModGhostMode: () -> Unit = {},
+    onToggleModFreezeHaseeb: () -> Unit = {},
+    onToggleModSpeedBoost: () -> Unit = {},
+    onToggleModFullbright: () -> Unit = {},
+    onToggleDebugCoords: () -> Unit = {},
+    onFlyVerticalInput: (Float) -> Unit = {},
+    onModSpawnItem: (ItemType, Boolean) -> Unit = { _, _ -> },
+    onModTeleportTo: (Vec3, Float) -> Unit = { _, _ -> },
+    onModStunHaseeb: () -> Unit = {},
+    onModUnlockAllEscapes: () -> Unit = {},
+    onModOpenAllDoors: () -> Unit = {}
 ) {
     BackHandler {
         when {
+            uiState.showModMenu -> onCloseModMenu()
             uiState.showSettingsDialog -> onCloseSettings()
             uiState.showEscapeChecklist -> onToggleChecklist()
             uiState.screenState == GameScreenState.PLAYING -> onPause()
@@ -179,10 +198,11 @@ fun GameHudScreen(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
+            glView.onPause()
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize().background(ManorVoid)) {
+    Box(modifier = Modifier.fillMaxSize()) {
         // 1. Live 3D OpenGL ES Viewport
         AndroidView(
             factory = { glView },
@@ -324,8 +344,35 @@ fun GameHudScreen(
             TopHudBar(
                 uiState = uiState,
                 onToggleChecklist = onToggleChecklist,
+                onOpenModMenu = onOpenModMenu,
                 onPause = onPause
             )
+        }
+
+        // 6b. Live Debug Coordinates Pill (when enabled via Mod Menu)
+        AnimatedVisibility(
+            visible = uiState.showDebugCoords && uiState.screenState == GameScreenState.PLAYING && !uiState.isWakingUp,
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(140)),
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(start = 16.dp, top = 62.dp)
+        ) {
+            DebugCoordinatesHudPill(uiState = uiState)
+        }
+
+        // 6c. Fly Mode Up / Down Vertical Controls
+        AnimatedVisibility(
+            visible = uiState.modFly && uiState.screenState == GameScreenState.PLAYING && !uiState.isWakingUp,
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(140)),
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(start = 16.dp)
+        ) {
+            FlyVerticalControls(onVerticalInput = onFlyVerticalInput)
         }
 
         // 7. Escape Checklist Parchment Popover
@@ -578,7 +625,32 @@ fun GameHudScreen(
             onTargetFpsChange = onTargetFpsChange,
             onSensitivityChange = onSensitivityChange,
             onSfxVolumeChange = onSfxVolumeChange,
-            onMusicVolumeChange = onMusicVolumeChange
+            onMusicVolumeChange = onMusicVolumeChange,
+            showSecretModButton = true,
+            onSecretModClick = onSecretModClick
+        )
+    }
+
+    AnimatedVisibility(
+        visible = uiState.showModMenu,
+        enter = ManorMotion.scrimEnter,
+        exit = ManorMotion.scrimExit
+    ) {
+        ModMenuDialog(
+            uiState = uiState,
+            onDismiss = onCloseModMenu,
+            onToggleNoClip = onToggleModNoClip,
+            onToggleFly = onToggleModFly,
+            onToggleGhostMode = onToggleModGhostMode,
+            onToggleFreezeHaseeb = onToggleModFreezeHaseeb,
+            onToggleSpeedBoost = onToggleModSpeedBoost,
+            onToggleFullbright = onToggleModFullbright,
+            onToggleDebugCoords = onToggleDebugCoords,
+            onSpawnItem = onModSpawnItem,
+            onTeleportTo = onModTeleportTo,
+            onStunHaseeb = onModStunHaseeb,
+            onUnlockAllEscapes = onModUnlockAllEscapes,
+            onOpenAllDoors = onModOpenAllDoors
         )
     }
 }
@@ -751,6 +823,7 @@ private fun CrosshairOverlay(
 private fun TopHudBar(
     uiState: HudUiState,
     onToggleChecklist: () -> Unit,
+    onOpenModMenu: () -> Unit,
     onPause: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -887,6 +960,30 @@ private fun TopHudBar(
                         style = MaterialTheme.typography.labelSmall,
                         color = BoneParchment
                     )
+                }
+            }
+
+            if (uiState.modMenuUnlocked) {
+                val modInteraction = remember { MutableInteractionSource() }
+                val modScale = rememberTactileScale(modInteraction, pressedScale = 0.90f)
+                Surface(
+                    shape = CircleShape,
+                    color = ManorCharcoal.copy(alpha = 0.90f),
+                    border = BorderStroke(1.2.dp, AmberGlow.copy(alpha = 0.72f)),
+                    modifier = Modifier
+                        .size(48.dp)
+                        .graphicsLayer {
+                            scaleX = modScale
+                            scaleY = modScale
+                        }
+                ) {
+                    IconButton(
+                        onClick = onOpenModMenu,
+                        interactionSource = modInteraction,
+                        modifier = Modifier.testTag("hud_mod_menu_button")
+                    ) {
+                        Icon(Icons.Default.Build, contentDescription = "Open mod menu", tint = AmberGlow)
+                    }
                 }
             }
 

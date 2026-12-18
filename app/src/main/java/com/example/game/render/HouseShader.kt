@@ -39,6 +39,11 @@ class HouseShader {
             GLES20.glAttachShader(prog, vs)
             GLES20.glAttachShader(prog, fs)
             GLES20.glLinkProgram(prog)
+            val linkStatus = IntArray(1)
+            GLES20.glGetProgramiv(prog, GLES20.GL_LINK_STATUS, linkStatus, 0)
+            if (linkStatus[0] == 0) {
+                android.util.Log.e("HouseShader", "Program link failed: ${GLES20.glGetProgramInfoLog(prog)}")
+            }
         }
         GLES20.glDeleteShader(vs)
         GLES20.glDeleteShader(fs)
@@ -75,6 +80,11 @@ class HouseShader {
         val shader = GLES20.glCreateShader(type)
         GLES20.glShaderSource(shader, src)
         GLES20.glCompileShader(shader)
+        val compileStatus = IntArray(1)
+        GLES20.glGetShaderiv(shader, GLES20.GL_COMPILE_STATUS, compileStatus, 0)
+        if (compileStatus[0] == 0) {
+            android.util.Log.e("HouseShader", "Shader compile ($type) failed: ${GLES20.glGetShaderInfoLog(shader)}")
+        }
         return shader
     }
 
@@ -84,7 +94,7 @@ class HouseShader {
         private const val VERTEX_SHADER = """
             uniform mat4 uMvp;
             uniform mat4 uModel;
-            uniform float uDarkMode;
+            uniform mediump float uDarkMode;
             uniform int uActiveLightCount;
             uniform vec4 uLightPosRad[6];
             uniform vec4 uLightColor[6];

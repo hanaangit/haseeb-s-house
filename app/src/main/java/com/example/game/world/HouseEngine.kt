@@ -204,6 +204,27 @@ class HouseEngine(
     var moveInputX = 0f
     @Volatile
     var moveInputY = 0f
+    @Volatile
+    var flyVerticalInput = 0f
+
+    @Volatile
+    var modNoClip = false
+        private set
+    @Volatile
+    var modFly = false
+        private set
+    @Volatile
+    var modGhostMode = false
+        private set
+    @Volatile
+    var modFreezeHaseeb = false
+        private set
+    @Volatile
+    var modSpeedBoost = false
+        private set
+    @Volatile
+    var modFullbright = false
+        private set
 
     private var stepDistanceAcc = 0f
     private var playerVelX = 0f
@@ -279,6 +300,13 @@ class HouseEngine(
             playerVelX = 0f
             playerVelZ = 0f
             raycastTimer = 0f
+            flyVerticalInput = 0f
+            modNoClip = false
+            modFly = false
+            modGhostMode = false
+            modFreezeHaseeb = false
+            modSpeedBoost = false
+            modFullbright = false
             beginWakeUpAnimation()
             audioEngine.updateSpatialListener(
                 pos = getEyePosition(),
@@ -369,6 +397,190 @@ class HouseEngine(
         if (isCollapsing || isBalconyCutscene || !darkMode) return
         isFlashlightOn = !isFlashlightOn
         audioEngine.playFlashlightClick()
+    }
+
+    fun setModNoClip(enabled: Boolean) {
+        synchronized(lock) {
+            modNoClip = enabled
+            if (!enabled && !modFly) {
+                playerPos = Vec3(playerPos.x, solveBestFloorBelow(playerPos.x, playerPos.z, playerPos.y), playerPos.z)
+            }
+        }
+    }
+
+    fun setModFly(enabled: Boolean) {
+        synchronized(lock) {
+            modFly = enabled
+            flyVerticalInput = 0f
+            if (enabled) {
+                if (playerMode == PlayerMode.HIDING) {
+                    activeHideSpot = null
+                    playerMode = PlayerMode.STANDING
+                    eyeHeight = 1.65f
+                }
+                trappedTimer = 0f
+            } else {
+                val landedY = solveBestFloorBelow(playerPos.x, playerPos.z, playerPos.y)
+                playerPos = Vec3(playerPos.x, landedY, playerPos.z)
+            }
+        }
+    }
+
+    fun setModGhostMode(enabled: Boolean) {
+        synchronized(lock) {
+            modGhostMode = enabled
+            if (enabled) {
+                trappedTimer = 0f
+            }
+        }
+    }
+
+    fun setModFreezeHaseeb(enabled: Boolean) {
+        synchronized(lock) {
+            modFreezeHaseeb = enabled
+        }
+    }
+
+    fun setModSpeedBoost(enabled: Boolean) {
+        synchronized(lock) {
+            modSpeedBoost = enabled
+        }
+    }
+
+    fun setModFullbright(enabled: Boolean) {
+        synchronized(lock) {
+            modFullbright = enabled
+        }
+    }
+
+    fun modSpawnItem(type: ItemType, equipInHand: Boolean) {
+        synchronized(lock) {
+            if (isCollapsing || isBalconyCutscene) return
+            if (equipInHand) {
+                val prev = heldItem
+                if (prev != null) {
+                    val prevCharges = heldItemCharges
+                    val fwd = lookHorizontalVector()
+                    val dropX = playerPos.x + fwd.x * 0.65f
+                    val dropZ = playerPos.z + fwd.z * 0.65f
+                    val dropY = solveProjectileSupportY(dropX, dropZ, playerPos.y + 0.6f)
+                    val rest = prev.naturalSurfaceRestPose(dropY, yawDeg = yawDeg, inTightContainer = false)
+                    world.items.add(
+                        WorldItem(
+                            id = "mod_drop_${prev.name}_${System.nanoTime()}",
+                            type = prev,
+                            position = Vec3(dropX, rest.offsetY, dropZ),
+                            isCollected = false,
+                            chargesRemaining = prevCharges,
+                            restYawDeg = rest.yawDeg,
+                            restPitchDeg = rest.pitchDeg,
+                            restRollDeg = rest.rollDeg
+                        )
+                    )
+                }
+                heldItem = type
+                heldItemCharges = type.maxCharges
+                taserCooldownSec = 0f
+                audioEngine.playPickupItem()
+            } else {
+                val fwd = lookHorizontalVector()
+                val spawnX = playerPos.x + fwd.x * 1.15f
+                val spawnZ = playerPos.z + fwd.z * 1.15f
+                val supportY = solveProjectileSupportY(spawnX, spawnZ, playerPos.y + 0.9f)
+                val rest = type.naturalSurfaceRestPose(
+                    surfaceY = supportY,
+                    yawDeg = ((yawDeg + 180f) % 360f),
+                    inTightContainer = false
+                )
+                world.items.add(
+                    WorldItem(
+                        id = "mod_spawn_${type.name}_${System.nanoTime()}",
+                        type = type,
+                        position = Vec3(spawnX, rest.offsetY, spawnZ),
+                        isCollected = false,
+                        chargesRemaining = type.maxCharges,
+                        restYawDeg = rest.yawDeg,
+                        restPitchDeg = rest.pitchDeg,
+                        restRollDeg = rest.rollDeg
+                    )
+                )
+                audioEngine.playUiClick()
+            }
+            updateRaycastTarget()
+        }
+    }
+
+    fun modTeleportTo(pos: Vec3, targetYawDeg: Float = yawDeg) {
+        synchronized(lock) {
+            if (playerMode == PlayerMode.HIDING) {
+                activeHideSpot = null
+                playerMode = PlayerMode.STANDING
+                eyeHeight = 1.65f
+            }
+            isWakingUp = false
+            wakeEyelidOpen = 1f
+            isCollapsing = false
+            collapseTimer = 0f
+            trappedTimer = 0f
+            playerVelX = 0f
+            playerVelZ = 0f
+            playerPos = pos
+            yawDeg = ((targetYawDeg % 360f) + 360f) % 360f
+            pitchDeg = -4f
+            cameraRollDeg = 0f
+            audioEngine.playUiClick()
+            updateRaycastTarget()
+        }
+    }
+
+    fun modStunHaseeb(durationSec: Float = 12f) {
+        synchronized(lock) {
+            haseebController.applyStun(durationSec, "Mod Menu")
+            audioEngine.playUiClick()
+        }
+    }
+
+    fun modUnlockAllEscapes() {
+        synchronized(lock) {
+            frontLocks = FrontExitLocks(
+                padlockUnlocked = true,
+                plankRemoved = true,
+                powerRestored = true,
+                alarmWireCut = true
+            )
+            backyardLocks = BackyardGateLocks(
+                wrenchUnbolted = true,
+                gateKeyUnlocked = true
+            )
+            for (door in world.doors) {
+                if (door.lockType != DoorLockType.NONE) {
+                    door.isUnlocked = true
+                }
+            }
+            audioEngine.playUnlock()
+            updateRaycastTarget()
+        }
+    }
+
+    fun modOpenAllDoors() {
+        synchronized(lock) {
+            for (door in world.doors) {
+                door.isUnlocked = true
+                door.isOpen = true
+                door.currentYawDeg = door.openYawDeg
+            }
+            for (cabinet in world.cabinets) {
+                cabinet.isUnlocked = true
+                cabinet.isOpen = true
+                cabinet.currentYawDeg = cabinet.openYawDeg
+            }
+            for (drawer in world.drawers) {
+                drawer.isOpen = true
+                drawer.currentSlide = drawer.maxSlide
+            }
+            audioEngine.playDoorCreak(true)
+            updateRaycastTarget()
+        }
     }
 
     fun throwHeldItem(): Boolean {
@@ -927,66 +1139,111 @@ class HouseEngine(
             }
 
             if (playerMode != PlayerMode.HIDING && !isWakingUp) {
-                if (trappedTimer > 0f) {
-                    playerVelX = 0f
-                    playerVelZ = 0f
-                    trappedTimer = (trappedTimer - dt).coerceAtLeast(0f)
-                    if (trappedTimer <= 0f) {
-                        audioEngine.playUnlock()
-                    }
-                } else {
-                    // Balanced horror pace (~0.72x slower): deliberate walking & tense adrenaline sprint
-                    val speed = when {
-                        playerMode == PlayerMode.CROUCHING -> 1.35f
-                        isChasedByHaseeb -> 3.25f
-                        else -> 2.35f
-                    }
-                    val rad = Math.toRadians(yawDeg.toDouble())
-                    val fx = (-sin(rad)).toFloat()
-                    val fz = (-cos(rad)).toFloat()
-                    val rx = cos(rad).toFloat()
-                    val rz = (-sin(rad)).toFloat()
+                if (modFly) {
+                    trappedTimer = 0f
+                    val speedMult = if (modSpeedBoost) 2.0f else 1.0f
+                    val flySpeed = 4.9f * speedMult
+                    val lookDir = getLookDirection()
+                    val yawRad = Math.toRadians(yawDeg.toDouble())
+                    val rx = cos(yawRad).toFloat()
+                    val rz = (-sin(yawRad)).toFloat()
 
-                    val wishX = rx * moveInputX + fx * moveInputY
-                    val wishZ = rz * moveInputX + fz * moveInputY
-                    val wishLen = sqrt(wishX * wishX + wishZ * wishZ)
-                    if (wishLen > 0.04f) {
-                        val normScale = minOf(1f, wishLen) / wishLen
-                        val dx = wishX * normScale * speed * dt
-                        val dz = wishZ * normScale * speed * dt
+                    val wishX = rx * moveInputX + lookDir.x * moveInputY
+                    val wishY = lookDir.y * moveInputY + flyVerticalInput
+                    val wishZ = rz * moveInputX + lookDir.z * moveInputY
+                    val horizLen = sqrt(wishX * wishX + wishZ * wishZ)
+                    val horizScale = if (horizLen > 1f) 1f / horizLen else 1f
+                    val dx = wishX * horizScale * flySpeed * dt
+                    val dy = wishY.coerceIn(-1.25f, 1.25f) * flySpeed * dt
+                    val dz = wishZ * horizScale * flySpeed * dt
 
-                        val oldX = playerPos.x
-                        val oldZ = playerPos.z
-                        moveWithCollision(dx, dz)
-
-                        val actualDx = playerPos.x - oldX
-                        val actualDz = playerPos.z - oldZ
-                        playerVelX = actualDx / dt
-                        playerVelZ = actualDz / dt
-                        val moved = sqrt(actualDx * actualDx + actualDz * actualDz)
-                        if (moved > 0.001f) {
-                            walkBobPhase += moved * (if (isChasedByHaseeb) 4.6f else 3.8f)
-                            stepDistanceAcc += moved
-                            val stepThreshold = if (playerMode == PlayerMode.CROUCHING) 1.38f else 1.12f
-                            if (stepDistanceAcc >= stepThreshold) {
-                                stepDistanceAcc = 0f
-                                val crouching = playerMode == PlayerMode.CROUCHING
-                                audioEngine.playFootstep(
-                                    crouching = crouching,
-                                    sprinting = isChasedByHaseeb,
-                                    surface = HouseLayoutBuilder.getFootstepSurface(playerPos)
-                                )
-                                if (!crouching) {
-                                    emitNoise(playerPos, radius = 4.2f, intensity = 0.26f, label = "Movement")
-                                }
-                            }
-                        }
+                    if (modNoClip) {
+                        val nextY = (playerPos.y + dy).coerceIn(-6.5f, 12.0f)
+                        playerPos = Vec3(playerPos.x + dx, nextY, playerPos.z + dz)
                     } else {
+                        val radius = 0.34f
+                        val bodyBottom = playerPos.y + 0.15f
+                        val bodyTop = playerPos.y + if (playerMode == PlayerMode.CROUCHING) 1.05f else 1.85f
+                        var nextX = playerPos.x + dx
+                        var nextZ = playerPos.z
+                        if (collidesAt(nextX, nextZ, radius, bodyBottom, bodyTop)) {
+                            nextX = playerPos.x
+                        }
+                        nextZ = playerPos.z + dz
+                        if (collidesAt(nextX, nextZ, radius, bodyBottom, bodyTop)) {
+                            nextZ = playerPos.z
+                        }
+                        val nextY = (playerPos.y + dy).coerceIn(-3.5f, 9.5f)
+                        playerPos = Vec3(nextX, nextY, nextZ)
+                    }
+                    playerVelX = dx / dt
+                    playerVelZ = dz / dt
+                } else {
+                    if (trappedTimer > 0f && !modGhostMode && !modNoClip) {
                         playerVelX = 0f
                         playerVelZ = 0f
+                        trappedTimer = (trappedTimer - dt).coerceAtLeast(0f)
+                        if (trappedTimer <= 0f) {
+                            audioEngine.playUnlock()
+                        }
+                    } else {
+                        trappedTimer = 0f
+                        // Balanced horror pace (~0.72x slower): deliberate walking & tense adrenaline sprint
+                        val speedMult = if (modSpeedBoost) 1.9f else 1.0f
+                        val speed = when {
+                            playerMode == PlayerMode.CROUCHING -> 1.35f
+                            isChasedByHaseeb -> 3.25f
+                            else -> 2.35f
+                        } * speedMult
+                        val rad = Math.toRadians(yawDeg.toDouble())
+                        val fx = (-sin(rad)).toFloat()
+                        val fz = (-cos(rad)).toFloat()
+                        val rx = cos(rad).toFloat()
+                        val rz = (-sin(rad)).toFloat()
+
+                        val wishX = rx * moveInputX + fx * moveInputY
+                        val wishZ = rz * moveInputX + fz * moveInputY
+                        val wishLen = sqrt(wishX * wishX + wishZ * wishZ)
+                        if (wishLen > 0.04f) {
+                            val normScale = minOf(1f, wishLen) / wishLen
+                            val dx = wishX * normScale * speed * dt
+                            val dz = wishZ * normScale * speed * dt
+
+                            val oldX = playerPos.x
+                            val oldZ = playerPos.z
+                            moveWithCollision(dx, dz)
+
+                            val actualDx = playerPos.x - oldX
+                            val actualDz = playerPos.z - oldZ
+                            playerVelX = actualDx / dt
+                            playerVelZ = actualDz / dt
+                            val moved = sqrt(actualDx * actualDx + actualDz * actualDz)
+                            if (moved > 0.001f) {
+                                walkBobPhase += moved * (if (isChasedByHaseeb) 4.6f else 3.8f)
+                                stepDistanceAcc += moved
+                                val stepThreshold = if (playerMode == PlayerMode.CROUCHING) 1.38f else 1.12f
+                                if (stepDistanceAcc >= stepThreshold) {
+                                    stepDistanceAcc = 0f
+                                    val crouching = playerMode == PlayerMode.CROUCHING
+                                    audioEngine.playFootstep(
+                                        crouching = crouching,
+                                        sprinting = isChasedByHaseeb,
+                                        surface = HouseLayoutBuilder.getFootstepSurface(playerPos)
+                                    )
+                                    if (!crouching && !modGhostMode) {
+                                        emitNoise(playerPos, radius = 4.2f, intensity = 0.26f, label = "Movement")
+                                    }
+                                }
+                            }
+                        } else {
+                            playerVelX = 0f
+                            playerVelZ = 0f
+                        }
+                    }
+                    if (!modNoClip && !modGhostMode) {
+                        checkPropBumps(dt)
                     }
                 }
-                checkPropBumps(dt)
             } else {
                 playerVelX = 0f
                 playerVelZ = 0f
@@ -998,7 +1255,8 @@ class HouseEngine(
             if (!(isWakingUp && wakeTimer < 2.85f)) {
                 // On Normal/Hard patrol, Haseeb sets bear traps at high-traffic choke points
                 val maxTraps = if (difficulty == DifficultyLevel.HARD) 4 else 3
-                if (haseebSnapshot.isActive &&
+                if (!modFreezeHaseeb &&
+                    haseebSnapshot.isActive &&
                     haseebSnapshot.aiState == HaseebAiState.PATROL &&
                     difficulty != DifficultyLevel.EASY &&
                     world.bearTraps.size < maxTraps
@@ -1045,38 +1303,41 @@ class HouseEngine(
                     }
                 }
 
-                haseebController.onTick(
-                    dt = dt,
-                    playerPos = playerPos,
-                    isPlayerHidden = playerMode == PlayerMode.HIDING,
-                    isPlayerCrouching = playerMode == PlayerMode.CROUCHING
-                ) {
-                    // Haseeb caught player (pulled from hiding spot OR open catch)!
-                    if (playerMode == PlayerMode.HIDING && activeHideSpot != null) {
-                        val spot = activeHideSpot!!
-                        wasPulledFromHiding = true
-                        pullStartPos = Vec3(spot.hideCameraPos.x, spot.exitPos.y, spot.hideCameraPos.z)
-                        pullEndPos = spot.exitPos
-                        playerPos = pullStartPos
-                        eyeHeight = 0.42f
-                        activeHideSpot = null
-                        playerMode = PlayerMode.STANDING
-                    } else {
-                        wasPulledFromHiding = false
-                        val hPos = haseebController.snapshot.position
-                        val sep = playerPos - hPos
-                        val dist = sep.horizontalDistTo(Vec3(0f, 0f, 0f))
-                        if (dist < 0.98f && dist > 0.02f) {
-                            val push = (1.05f - dist)
-                            moveWithCollision((sep.x / dist) * push, (sep.z / dist) * push)
+                if (!modFreezeHaseeb) {
+                    haseebController.onTick(
+                        dt = dt,
+                        playerPos = playerPos,
+                        isPlayerHidden = playerMode == PlayerMode.HIDING || modGhostMode,
+                        isPlayerCrouching = playerMode == PlayerMode.CROUCHING
+                    ) {
+                        if (modGhostMode) return@onTick
+                        // Haseeb caught player (pulled from hiding spot OR open catch)!
+                        if (playerMode == PlayerMode.HIDING && activeHideSpot != null) {
+                            val spot = activeHideSpot!!
+                            wasPulledFromHiding = true
+                            pullStartPos = Vec3(spot.hideCameraPos.x, spot.exitPos.y, spot.hideCameraPos.z)
+                            pullEndPos = spot.exitPos
+                            playerPos = pullStartPos
+                            eyeHeight = 0.42f
+                            activeHideSpot = null
+                            playerMode = PlayerMode.STANDING
+                        } else {
+                            wasPulledFromHiding = false
+                            val hPos = haseebController.snapshot.position
+                            val sep = playerPos - hPos
+                            val dist = sep.horizontalDistTo(Vec3(0f, 0f, 0f))
+                            if (dist < 0.98f && dist > 0.02f) {
+                                val push = (1.05f - dist)
+                                moveWithCollision((sep.x / dist) * push, (sep.z / dist) * push)
+                            }
                         }
+                        trappedTimer = 0f
+                        isWakingUp = false
+                        wakeEyelidOpen = 1f
+                        isCollapsing = true
+                        collapseTimer = 0f
+                        knockoutFlashAlpha = 0.25f
                     }
-                    trappedTimer = 0f
-                    isWakingUp = false
-                    wakeEyelidOpen = 1f
-                    isCollapsing = true
-                    collapseTimer = 0f
-                    knockoutFlashAlpha = 0.25f
                 }
             }
 
@@ -1190,6 +1451,13 @@ class HouseEngine(
     }
 
     private fun moveWithCollision(dx: Float, dz: Float) {
+        if (modNoClip) {
+            val nextX = playerPos.x + dx
+            val nextZ = playerPos.z + dz
+            val nextY = solveFloorY(nextX, nextZ, playerPos.y)
+            playerPos = Vec3(nextX, nextY, nextZ)
+            return
+        }
         val radius = 0.34f
         val bodyBottom = playerPos.y + 0.15f
         val bodyTop = playerPos.y + if (playerMode == PlayerMode.CROUCHING) 1.05f else 1.85f
@@ -1269,6 +1537,30 @@ class HouseEngine(
         return bestY
     }
 
+    private fun solveBestFloorBelow(x: Float, z: Float, currentY: Float): Float {
+        var bestY = -100f
+        for (ramp in world.stairRamps) {
+            if (ramp.containsXZ(x, z)) {
+                val ry = ramp.heightAtZ(z)
+                if (ry <= currentY + 0.6f && ry > bestY) {
+                    bestY = ry
+                }
+            }
+        }
+        for (floor in world.floorSupports) {
+            if (floor.containsXZ(x, z) && floor.surfaceY <= currentY + 0.6f && floor.surfaceY > bestY) {
+                bestY = floor.surfaceY
+            }
+        }
+        if (BackyardTerrain.isInsideBackyardWalkArea(x, z) && !BackyardTerrain.isInsideShed(x, z)) {
+            val ty = BackyardTerrain.heightAt(x, z)
+            if (ty <= currentY + 0.6f && ty > bestY) {
+                bestY = ty
+            }
+        }
+        return if (bestY > -90f) bestY else solveFloorY(x, z, currentY)
+    }
+
     private fun tickBearTraps(dt: Float) {
         val hSnap = haseebController.snapshot
         for (trap in world.bearTraps) {
@@ -1277,7 +1569,10 @@ class HouseEngine(
             }
             if (!trap.isTriggered) {
                 // Check player step-in
-                if (playerMode != PlayerMode.HIDING &&
+                if (!modGhostMode &&
+                    !modFly &&
+                    !modNoClip &&
+                    playerMode != PlayerMode.HIDING &&
                     trappedTimer <= 0f &&
                     abs(trap.pos.y - playerPos.y) < 0.65f &&
                     playerPos.horizontalDistTo(trap.pos) < 0.46f
@@ -2279,6 +2574,13 @@ class HouseEngine(
             knockoutFlashAlpha = 0f
             isEscaped = false
             stepDistanceAcc = 0f
+            flyVerticalInput = 0f
+            modNoClip = false
+            modFly = false
+            modGhostMode = false
+            modFreezeHaseeb = false
+            modSpeedBoost = false
+            modFullbright = false
 
             audioEngine.updateSpatialListener(
                 pos = getEyePosition(),

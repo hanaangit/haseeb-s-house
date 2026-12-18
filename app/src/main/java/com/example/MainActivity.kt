@@ -2,6 +2,7 @@ package com.example
 
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
+import android.graphics.drawable.ColorDrawable
 import android.media.AudioManager
 import android.os.Bundle
 import android.view.InputDevice
@@ -12,21 +13,25 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -40,6 +45,7 @@ import com.example.ui.LoadingManorScreen
 import com.example.ui.TitleScreen
 import com.example.ui.theme.HaseebHouseTheme
 import com.example.ui.theme.ManorVoid
+import kotlinx.coroutines.delay
 import kotlin.math.abs
 
 class MainActivity : ComponentActivity() {
@@ -49,6 +55,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.setBackgroundDrawable(ColorDrawable(0xFF0A0809.toInt()))
         volumeControlStream = AudioManager.STREAM_MUSIC
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         enableEdgeToEdge(
@@ -73,100 +80,124 @@ class MainActivity : ComponentActivity() {
                     else -> 2
                 }
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(ManorVoid)
-                ) {
-                    AnimatedContent(
-                        targetState = stageBucket,
-                        transitionSpec = {
-                            val forward = targetState > initialState
-                            if (forward) {
-                                (fadeIn(tween(260, easing = FastOutSlowInEasing)) +
-                                    scaleIn(initialScale = 0.96f, animationSpec = tween(260, easing = FastOutSlowInEasing))) togetherWith
-                                    (fadeOut(tween(200, easing = FastOutSlowInEasing)) +
-                                        scaleOut(targetScale = 1.035f, animationSpec = tween(200, easing = FastOutSlowInEasing)))
-                            } else {
-                                (fadeIn(tween(240, easing = FastOutSlowInEasing)) +
-                                    scaleIn(initialScale = 1.03f, animationSpec = tween(240, easing = FastOutSlowInEasing))) togetherWith
-                                    (fadeOut(tween(190, easing = FastOutSlowInEasing)) +
-                                        scaleOut(targetScale = 0.96f, animationSpec = tween(190, easing = FastOutSlowInEasing)))
-                            }
-                        },
-                        label = "root_stage_transition"
-                    ) { bucket ->
-                        when (bucket) {
-                            0 -> {
-                                TitleScreen(
-                                    uiState = uiState,
-                                    isStartupLoading = uiState.screenState == GameScreenState.STARTUP_LOADING,
-                                    onMenuGlFirstFrameRendered = viewModel::onMenuGlFirstFrameRendered,
-                                    onStartGame = viewModel::onEnterHouseClicked,
-                                    onContinueRun = viewModel::continueSavedRun,
-                                    onWatchIntroAgain = viewModel::onWatchIntroAgainClicked,
-                                    onDifficultySelected = viewModel::setDifficulty,
-                                    onDarkModeChanged = viewModel::setDarkMode,
-                                    onTargetFpsChange = viewModel::setTargetFps,
-                                    onOpenSettings = { viewModel.setSettingsOpen(true) },
-                                    onCloseSettings = { viewModel.setSettingsOpen(false) },
-                                    onOpenHowToPlay = { viewModel.setHowToPlayOpen(true) },
-                                    onCloseHowToPlay = { viewModel.setHowToPlayOpen(false) },
-                                    onSensitivityChange = viewModel::updateSensitivity,
-                                    onSfxVolumeChange = viewModel::updateSfxVolume,
-                                    onMusicVolumeChange = viewModel::updateMusicVolume
-                                )
-                            }
-                            1 -> {
-                                IntroVideoScreen(
-                                    onFinishedOrSkipped = viewModel::onIntroCompletedOrSkipped
-                                )
-                            }
-                            else -> {
-                                Box(modifier = Modifier.fillMaxSize()) {
-                                    val showGameplaySurface = uiState.screenState != GameScreenState.LOADING || uiState.mountGameplayViewport
-                                    if (showGameplaySurface) {
-                                        GameHudScreen(
-                                            uiState = uiState,
-                                            engine = viewModel.engine,
-                                            onRenderFrame = viewModel::onRenderFrame,
-                                            onFirstFrameRendered = viewModel::onGameplayGlFirstFrameRendered,
-                                            onMoveInput = viewModel::setMoveInput,
-                                            onLookDelta = viewModel::addLookDelta,
-                                            onInteract = viewModel::onInteractClicked,
-                                            onToggleCrouch = viewModel::onCrouchClicked,
-                                            onToggleFlashlight = viewModel::onFlashlightClicked,
-                                            onThrowItem = viewModel::onThrowClicked,
-                                            onUseTool = viewModel::onUseToolClicked,
-                                            onToggleChecklist = viewModel::toggleChecklist,
-                                            onPause = viewModel::pauseGame,
-                                            onResume = viewModel::resumeGame,
-                                            onRestart = viewModel::startNewGame,
-                                            onExitToTitle = viewModel::returnToTitle,
-                                            onOpenSettings = { viewModel.setSettingsOpen(true) },
-                                            onCloseSettings = { viewModel.setSettingsOpen(false) },
-                                            onTargetFpsChange = viewModel::setTargetFps,
-                                            onSensitivityChange = viewModel::updateSensitivity,
-                                            onSfxVolumeChange = viewModel::updateSfxVolume,
-                                            onMusicVolumeChange = viewModel::updateMusicVolume
-                                        )
-                                    }
+                // Smooth 300ms manor curtain prevents heavy dual-GL allocation during Title <-> Intro <-> Game switches
+                var displayedBucket by remember { mutableIntStateOf(stageBucket) }
+                val curtainAlpha = remember { Animatable(0f) }
 
-                                    AnimatedVisibility(
-                                        visible = uiState.screenState == GameScreenState.LOADING,
-                                        enter = fadeIn(tween(180, easing = FastOutSlowInEasing)) +
-                                            scaleIn(initialScale = 1.03f, animationSpec = tween(200, easing = FastOutSlowInEasing)),
-                                        exit = fadeOut(tween(260, easing = FastOutSlowInEasing)) +
-                                            scaleOut(targetScale = 1.05f, animationSpec = tween(260, easing = FastOutSlowInEasing))
-                                    ) {
-                                        LoadingManorScreen(
-                                            phaseLabel = uiState.loadingPhaseLabel,
-                                            isStartup = false
-                                        )
-                                    }
+                LaunchedEffect(stageBucket) {
+                    if (stageBucket != displayedBucket) {
+                        curtainAlpha.animateTo(1f, tween(115, easing = FastOutSlowInEasing))
+                        displayedBucket = stageBucket
+                        delay(16)
+                    }
+                    if (curtainAlpha.value > 0.005f) {
+                        curtainAlpha.animateTo(0f, tween(185, easing = FastOutSlowInEasing))
+                    }
+                }
+
+                Box(modifier = Modifier.fillMaxSize()) {
+                    when (displayedBucket) {
+                        0 -> {
+                            TitleScreen(
+                                uiState = uiState,
+                                isStartupLoading = uiState.screenState == GameScreenState.STARTUP_LOADING,
+                                onMenuGlFirstFrameRendered = viewModel::onMenuGlFirstFrameRendered,
+                                onStartGame = viewModel::onEnterHouseClicked,
+                                onContinueRun = viewModel::continueSavedRun,
+                                onWatchIntroAgain = viewModel::onWatchIntroAgainClicked,
+                                onDifficultySelected = viewModel::setDifficulty,
+                                onDarkModeChanged = viewModel::setDarkMode,
+                                onTargetFpsChange = viewModel::setTargetFps,
+                                onOpenSettings = { viewModel.setSettingsOpen(true) },
+                                onCloseSettings = { viewModel.setSettingsOpen(false) },
+                                onOpenHowToPlay = { viewModel.setHowToPlayOpen(true) },
+                                onCloseHowToPlay = { viewModel.setHowToPlayOpen(false) },
+                                onSensitivityChange = viewModel::updateSensitivity,
+                                onSfxVolumeChange = viewModel::updateSfxVolume,
+                                onMusicVolumeChange = viewModel::updateMusicVolume
+                            )
+                        }
+                        1 -> {
+                            IntroVideoScreen(
+                                onFinishedOrSkipped = viewModel::onIntroCompletedOrSkipped
+                            )
+                        }
+                        else -> {
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                val showGameplaySurface = uiState.screenState != GameScreenState.LOADING || uiState.mountGameplayViewport
+                                if (showGameplaySurface) {
+                                    GameHudScreen(
+                                        uiState = uiState,
+                                        engine = viewModel.engine,
+                                        onRenderFrame = viewModel::onRenderFrame,
+                                        onFirstFrameRendered = viewModel::onGameplayGlFirstFrameRendered,
+                                        onMoveInput = viewModel::setMoveInput,
+                                        onLookDelta = viewModel::addLookDelta,
+                                        onInteract = viewModel::onInteractClicked,
+                                        onToggleCrouch = viewModel::onCrouchClicked,
+                                        onToggleFlashlight = viewModel::onFlashlightClicked,
+                                        onThrowItem = viewModel::onThrowClicked,
+                                        onUseTool = viewModel::onUseToolClicked,
+                                        onToggleChecklist = viewModel::toggleChecklist,
+                                        onPause = viewModel::pauseGame,
+                                        onResume = viewModel::resumeGame,
+                                        onRestart = viewModel::startNewGame,
+                                        onExitToTitle = viewModel::returnToTitle,
+                                        onOpenSettings = { viewModel.setSettingsOpen(true) },
+                                        onCloseSettings = { viewModel.setSettingsOpen(false) },
+                                        onTargetFpsChange = viewModel::setTargetFps,
+                                        onSensitivityChange = viewModel::updateSensitivity,
+                                        onSfxVolumeChange = viewModel::updateSfxVolume,
+                                        onMusicVolumeChange = viewModel::updateMusicVolume,
+                                        onSecretModClick = viewModel::openModMenuFromSecret,
+                                        onOpenModMenu = { viewModel.setModMenuOpen(true) },
+                                        onCloseModMenu = { viewModel.setModMenuOpen(false) },
+                                        onToggleModNoClip = viewModel::toggleModNoClip,
+                                        onToggleModFly = viewModel::toggleModFly,
+                                        onToggleModGhostMode = viewModel::toggleModGhostMode,
+                                        onToggleModFreezeHaseeb = viewModel::toggleModFreezeHaseeb,
+                                        onToggleModSpeedBoost = viewModel::toggleModSpeedBoost,
+                                        onToggleModFullbright = viewModel::toggleModFullbright,
+                                        onToggleDebugCoords = viewModel::toggleDebugCoords,
+                                        onFlyVerticalInput = viewModel::setFlyVerticalInput,
+                                        onModSpawnItem = viewModel::modSpawnItem,
+                                        onModTeleportTo = viewModel::modTeleportTo,
+                                        onModStunHaseeb = viewModel::modStunHaseeb,
+                                        onModUnlockAllEscapes = viewModel::modUnlockAllEscapes,
+                                        onModOpenAllDoors = viewModel::modOpenAllDoors
+                                    )
+                                }
+
+                                AnimatedVisibility(
+                                    visible = uiState.screenState == GameScreenState.LOADING,
+                                    enter = fadeIn(tween(180, easing = FastOutSlowInEasing)) +
+                                        scaleIn(initialScale = 1.03f, animationSpec = tween(200, easing = FastOutSlowInEasing)),
+                                    exit = fadeOut(tween(260, easing = FastOutSlowInEasing)) +
+                                        scaleOut(targetScale = 1.05f, animationSpec = tween(260, easing = FastOutSlowInEasing))
+                                ) {
+                                    LoadingManorScreen(
+                                        phaseLabel = uiState.loadingPhaseLabel,
+                                        isStartup = false
+                                    )
                                 }
                             }
                         }
+                    }
+
+                    val veil = curtainAlpha.value
+                    if (veil > 0.005f) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.radialGradient(
+                                        colors = listOf(
+                                            Color(0xFF1D1310).copy(alpha = veil),
+                                            ManorVoid.copy(alpha = veil)
+                                        )
+                                    )
+                                )
+                        )
                     }
                 }
             }

@@ -181,6 +181,9 @@ fun IntroVideoScreen(
     LaunchedEffect(exoPlayer) {
         while (!hasFinished) {
             elapsedVideoMs = exoPlayer.currentPosition.coerceAtLeast(0L)
+            if (!videoFirstFrameReady && elapsedVideoMs > 100L) {
+                videoFirstFrameReady = true
+            }
             delay(100L)
         }
     }

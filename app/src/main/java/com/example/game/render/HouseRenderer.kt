@@ -625,7 +625,7 @@ class HouseRenderer(
             targetYawDeg = engine.yawDeg
             targetPitchDeg = engine.pitchDeg
             instantCam = engine.isWakingUp || engine.isCollapsing || engine.isBalconyCutscene
-            isDarkMode = engine.darkMode
+            isDarkMode = engine.darkMode && !engine.modFullbright
             flashOn = isDarkMode && engine.isFlashlightOn && engine.playerMode != PlayerMode.HIDING && !engine.isBalconyCutscene
             heldItem = engine.heldItem
             rollDeg = engine.cameraRollDeg

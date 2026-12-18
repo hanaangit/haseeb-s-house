@@ -10,7 +10,9 @@ import com.example.game.hooks.HaseebAiState
 import com.example.game.model.DifficultyLevel
 import com.example.game.model.GameScreenState
 import com.example.game.model.HudUiState
+import com.example.game.model.ItemType
 import com.example.game.model.TargetFps
+import com.example.game.model.Vec3
 import com.example.game.world.HouseEngine
 import com.example.game.world.HouseLayoutBuilder
 import kotlinx.coroutines.Dispatchers
@@ -272,6 +274,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 showSettingsDialog = false,
                 showHowToPlayDialog = false,
                 showEscapeChecklist = false,
+                showModMenu = false,
                 balconyCutsceneCaption = null
             )
         }
@@ -341,6 +344,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 showSettingsDialog = false,
                 showHowToPlayDialog = false,
                 showEscapeChecklist = false,
+                showModMenu = false,
                 balconyCutsceneCaption = null
             )
         }
@@ -414,6 +418,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         audioEngine.playUiClick()
         engine.moveInputX = 0f
         engine.moveInputY = 0f
+        engine.flyVerticalInput = 0f
         persistCurrentRun()
         audioEngine.pauseAllMusic()
         _uiState.update { it.copy(screenState = GameScreenState.PAUSED) }
@@ -423,6 +428,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         audioEngine.playUiClick()
         engine.moveInputX = 0f
         engine.moveInputY = 0f
+        engine.flyVerticalInput = 0f
         persistCurrentRun()
         audioEngine.setHuntMusicActive(false)
         audioEngine.setGameplayRandomNoisesActive(false)
@@ -431,7 +437,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 screenState = GameScreenState.TITLE,
                 mountGameplayViewport = false,
-                isGlFirstFrameReady = false
+                isGlFirstFrameReady = false,
+                showModMenu = false
             )
         }
     }
@@ -439,6 +446,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     fun onAppBackgrounded() {
         engine.moveInputX = 0f
         engine.moveInputY = 0f
+        engine.flyVerticalInput = 0f
         persistCurrentRun()
         audioEngine.pauseAllMusic(immediate = true)
     }
@@ -609,6 +617,108 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(musicVolume = clamped) }
     }
 
+    fun openModMenuFromSecret() {
+        audioEngine.playUnlock()
+        val wasPaused = _uiState.value.screenState == GameScreenState.PAUSED
+        if (wasPaused) {
+            audioEngine.resumeGameplayAudio(inGame = true, isHunting = engine.isChasedByHaseeb)
+        }
+        _uiState.update {
+            it.copy(
+                screenState = if (wasPaused) GameScreenState.PLAYING else it.screenState,
+                modMenuUnlocked = true,
+                showSettingsDialog = false,
+                showModMenu = true,
+                showDebugCoords = true
+            )
+        }
+        syncHudNow()
+    }
+
+    fun setModMenuOpen(open: Boolean) {
+        audioEngine.playUiClick()
+        if (open && _uiState.value.screenState == GameScreenState.PAUSED) {
+            audioEngine.resumeGameplayAudio(inGame = true, isHunting = engine.isChasedByHaseeb)
+        }
+        _uiState.update {
+            it.copy(
+                screenState = if (open && it.screenState == GameScreenState.PAUSED) GameScreenState.PLAYING else it.screenState,
+                showModMenu = open
+            )
+        }
+        syncHudNow()
+    }
+
+    fun toggleModNoClip() {
+        audioEngine.playUiClick()
+        engine.setModNoClip(!engine.modNoClip)
+        syncHudNow()
+    }
+
+    fun toggleModFly() {
+        audioEngine.playUiClick()
+        engine.setModFly(!engine.modFly)
+        syncHudNow()
+    }
+
+    fun toggleModGhostMode() {
+        audioEngine.playUiClick()
+        engine.setModGhostMode(!engine.modGhostMode)
+        syncHudNow()
+    }
+
+    fun toggleModFreezeHaseeb() {
+        audioEngine.playUiClick()
+        engine.setModFreezeHaseeb(!engine.modFreezeHaseeb)
+        syncHudNow()
+    }
+
+    fun toggleModSpeedBoost() {
+        audioEngine.playUiClick()
+        engine.setModSpeedBoost(!engine.modSpeedBoost)
+        syncHudNow()
+    }
+
+    fun toggleModFullbright() {
+        audioEngine.playUiClick()
+        engine.setModFullbright(!engine.modFullbright)
+        syncHudNow()
+    }
+
+    fun toggleDebugCoords() {
+        audioEngine.playUiClick()
+        _uiState.update { it.copy(showDebugCoords = !it.showDebugCoords) }
+    }
+
+    fun setFlyVerticalInput(value: Float) {
+        engine.flyVerticalInput = value.coerceIn(-1f, 1f)
+    }
+
+    fun modSpawnItem(type: ItemType, equipInHand: Boolean) {
+        engine.modSpawnItem(type, equipInHand)
+        syncHudNow()
+    }
+
+    fun modTeleportTo(pos: Vec3, yawDeg: Float) {
+        engine.modTeleportTo(pos, yawDeg)
+        syncHudNow()
+    }
+
+    fun modStunHaseeb() {
+        engine.modStunHaseeb(12f)
+        syncHudNow()
+    }
+
+    fun modUnlockAllEscapes() {
+        engine.modUnlockAllEscapes()
+        syncHudNow()
+    }
+
+    fun modOpenAllDoors() {
+        engine.modOpenAllDoors()
+        syncHudNow()
+    }
+
     private fun syncHudNow() {
         val (room, floor) = HouseLayoutBuilder.getRoomAndFloorName(engine.playerPos)
         val target = engine.currentTarget
@@ -656,7 +766,22 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 isWakingUp = engine.isWakingUp,
                 wakeEyelidOpen = engine.wakeEyelidOpen,
                 balconyCutsceneCaption = engine.balconyCutsceneCaption,
-                escapeRouteLabel = engine.escapeRouteLabel
+                escapeRouteLabel = engine.escapeRouteLabel,
+                modNoClip = engine.modNoClip,
+                modFly = engine.modFly,
+                modGhostMode = engine.modGhostMode,
+                modFreezeHaseeb = engine.modFreezeHaseeb,
+                modSpeedBoost = engine.modSpeedBoost,
+                modFullbright = engine.modFullbright,
+                playerPosX = engine.playerPos.x,
+                playerPosY = engine.playerPos.y,
+                playerPosZ = engine.playerPos.z,
+                playerYawDeg = engine.yawDeg,
+                playerPitchDeg = engine.pitchDeg,
+                haseebPosX = hSnap.position.x,
+                haseebPosY = hSnap.position.y,
+                haseebPosZ = hSnap.position.z,
+                haseebAiStateLabel = if (hSnap.isActive) hSnap.aiState.name else "INACTIVE"
             )
             if (next == cur) cur else next
         }

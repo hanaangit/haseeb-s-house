@@ -2172,5 +2172,72 @@ class HouseEngineTest {
 
         audio.release()
     }
+
+    @Test
+    fun modMenuControlsNoClipFlySpawnAndCoordinatesWorkCleanly() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val vm = GameViewModel(app)
+        vm.finishStartupLoadingImmediately()
+        vm.engine.newGame(difficulty = DifficultyLevel.HARD, darkMode = true, seed = 77L)
+        repeat(100) {
+            vm.engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
+        }
+
+        // 1. Secret button unlocks Mod Menu & enables live HUD coordinates
+        vm.openModMenuFromSecret()
+        assertTrue(vm.uiState.value.modMenuUnlocked)
+        assertTrue(vm.uiState.value.showModMenu)
+        assertTrue(vm.uiState.value.showDebugCoords)
+        assertEquals(vm.engine.playerPos.x, vm.uiState.value.playerPosX, 0.01f)
+        assertEquals(vm.engine.playerPos.y, vm.uiState.value.playerPosY, 0.01f)
+        assertEquals(vm.engine.playerPos.z, vm.uiState.value.playerPosZ, 0.01f)
+
+        // 2. Teleport + No Clip walks straight through solid exterior wall at Z = 9.5
+        vm.modTeleportTo(Vec3(0.0f, 0.0f, 8.2f), 180f)
+        vm.toggleModNoClip()
+        assertTrue(vm.engine.modNoClip)
+        vm.engine.moveInputY = 1f
+        repeat(30) {
+            vm.engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
+        }
+        vm.engine.moveInputY = 0f
+        assertTrue("NoClip must pass straight through closed Front Door / walls (z=${vm.engine.playerPos.z})", vm.engine.playerPos.z > 9.8f)
+
+        // 3. Fly mode ascends cleanly with vertical input and lands safely when disabled
+        vm.modTeleportTo(Vec3(0.0f, 0.0f, 4.5f), 0f)
+        vm.toggleModFly()
+        assertTrue(vm.engine.modFly)
+        val startY = vm.engine.playerPos.y
+        vm.setFlyVerticalInput(1f)
+        repeat(20) {
+            vm.engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
+        }
+        vm.setFlyVerticalInput(0f)
+        assertTrue("Fly vertical input should raise player cleanly (y=${vm.engine.playerPos.y})", vm.engine.playerPos.y > startY + 2.0f)
+
+        vm.toggleModFly()
+        assertFalse(vm.engine.modFly)
+        assertEquals(3.0f, vm.engine.playerPos.y, 0.1f)
+
+        // Disabling Fly below the 2nd-floor slab lands cleanly on Ground Floor (0.0f)
+        vm.modTeleportTo(Vec3(0.0f, 1.8f, 4.5f), 0f)
+        vm.toggleModFly()
+        vm.toggleModFly()
+        assertEquals(0.0f, vm.engine.playerPos.y, 0.1f)
+
+        // 4. Spawn any item (both in hand & dropped in front) + Unlock All Exits
+        val itemsBefore = vm.engine.world.items.size
+        vm.modSpawnItem(ItemType.CROWBAR, equipInHand = true)
+        assertEquals(ItemType.CROWBAR, vm.engine.heldItem)
+        vm.modSpawnItem(ItemType.GATE_KEY, equipInHand = false)
+        assertEquals(itemsBefore + 1, vm.engine.world.items.size)
+        assertTrue(vm.engine.world.items.last().type == ItemType.GATE_KEY)
+
+        vm.modUnlockAllEscapes()
+        assertTrue(vm.engine.frontLocks.allUnlocked)
+        assertTrue(vm.engine.backyardLocks.allUnlocked)
+
+        vm.audioEngine.release()
+    }
 }
 

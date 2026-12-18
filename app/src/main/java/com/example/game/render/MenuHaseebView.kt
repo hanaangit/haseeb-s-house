@@ -23,7 +23,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 class MenuHaseebGLSurfaceView(
     context: Context,
     onFirstFrameRendered: () -> Unit = {}
-) : GLSurfaceView(context) {
+) : GLTextureView(context) {
 
     private val renderer: MenuHaseebRenderer
 
