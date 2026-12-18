@@ -76,13 +76,6 @@ sealed interface InteractTarget {
         override val prompt: String,
         override val actionable: Boolean
     ) : InteractTarget
-
-    data class EscapeLockTarget(
-        val lockId: String,
-        override val prompt: String,
-        override val actionable: Boolean,
-        val onInteract: () -> Unit
-    ) : InteractTarget
 }
 
 class HouseEngine(
@@ -150,7 +143,7 @@ class HouseEngine(
         private set
     var drawersSearchedCount = 0
         private set
-    var toastMessage: String? = null
+    val toastMessage: String? = null
 
     var isWakingUp = false
         private set
@@ -846,8 +839,6 @@ class HouseEngine(
                 }
 
                 is InteractTarget.NoisePropTarget -> knockOverProp(target.prop)
-
-                is InteractTarget.EscapeLockTarget -> target.onInteract()
             }
             updateRaycastTarget()
             return true
@@ -2336,141 +2327,13 @@ class HouseEngine(
             }
         }
 
-        // 1. Front Exit Dedicated Escape Locks
-        if (!frontLocks.allUnlocked) {
-            // Front Padlock (x=0.52f, y=0.92f, z=9.28f)
-            if (!frontLocks.padlockUnlocked) {
-                val padBox = Aabb(0.36f, 0.74f, 9.15f, 0.68f, 1.10f, 9.42f)
-                val hit = padBox.rayIntersect(origin, dir, bestDist)
-                if (hit != null && hit < bestDist && !isTargetOccluded(origin, dir, hit, Vec3(0.52f, 0.92f, 9.28f))) {
-                    bestDist = hit
-                    bestTarget = InteractTarget.EscapeLockTarget(
-                        lockId = "front_padlock",
-                        prompt = "Padlock (padlock key)",
-                        actionable = true
-                    ) {
-                        if (heldItem == ItemType.PADLOCK_KEY) {
-                            heldItem = null
-                            heldItemCharges = 0
-                            frontLocks = frontLocks.copy(padlockUnlocked = true)
-                            audioEngine.playUnlock()
-                            emitNoise(Vec3(0.52f, 0.92f, 9.28f), radius = 7.0f, intensity = 0.55f, label = "Padlock")
-                            toastMessage = "Padlock unlocked"
-                        } else {
-                            audioEngine.playLockedRattle()
-                            toastMessage = "Padlock locked (requires padlock key)"
-                        }
-                    }
-                }
-            }
-
-            // Front Wooden Plank (x=-0.88f, y=1.15f, z=9.32f, spanning -1.76m)
-            if (!frontLocks.plankRemoved) {
-                val plankBox = Aabb(-1.82f, 0.98f, 9.20f, 0.06f, 1.32f, 9.46f)
-                val hit = plankBox.rayIntersect(origin, dir, bestDist)
-                if (hit != null && hit < bestDist && !isTargetOccluded(origin, dir, hit, Vec3(-0.88f, 1.15f, 9.32f))) {
-                    bestDist = hit
-                    bestTarget = InteractTarget.EscapeLockTarget(
-                        lockId = "front_plank",
-                        prompt = "Wooden Plank (crowbar)",
-                        actionable = true
-                    ) {
-                        if (heldItem == ItemType.CROWBAR) {
-                            heldItem = null
-                            heldItemCharges = 0
-                            frontLocks = frontLocks.copy(plankRemoved = true)
-                            audioEngine.playUnlock()
-                            emitNoise(Vec3(-0.88f, 1.15f, 9.32f), radius = 11.0f, intensity = 0.9f, label = "Plank")
-                            toastMessage = "Wooden plank pried off"
-                        } else {
-                            audioEngine.playLockedRattle()
-                            toastMessage = "Plank bolted tight (requires crowbar)"
-                        }
-                    }
-                }
-            }
-
-            // Front Door Electronic Keypad (x=0.58f, y=1.45f, z=9.38f)
-            if (!frontLocks.powerRestored || !frontLocks.alarmWireCut) {
-                val keypadBox = Aabb(0.44f, 1.26f, 9.25f, 0.72f, 1.64f, 9.48f)
-                val hit = keypadBox.rayIntersect(origin, dir, bestDist)
-                if (hit != null && hit < bestDist && !isTargetOccluded(origin, dir, hit, world.keypadAnchor)) {
-                    bestDist = hit
-                    bestTarget = InteractTarget.EscapeLockTarget(
-                        lockId = "front_keypad",
-                        prompt = "Keypad Lock (power fuse & pliers)",
-                        actionable = false
-                    ) {
-                        audioEngine.playLockedRattle()
-                        toastMessage = "Keypad unpowered: Insert fuse in basement & cut security wire"
-                    }
-                }
-            }
-        }
-
-        // 2. Backyard Gate Dedicated Escape Locks (gateAnchor at 0.0f, 0.0f, -18.42f)
-        if (!backyardLocks.allUnlocked) {
-            val ga = world.backyardGateAnchor
-            // Gate Padlock (ga.x + 0.68f, ga.y + 0.96f, ga.z + 0.12f)
-            if (!backyardLocks.gateKeyUnlocked) {
-                val gatePadBox = Aabb(ga.x + 0.52f, ga.y + 0.80f, ga.z - 0.08f, ga.x + 0.84f, ga.y + 1.12f, ga.z + 0.32f)
-                val hit = gatePadBox.rayIntersect(origin, dir, bestDist)
-                if (hit != null && hit < bestDist && !isTargetOccluded(origin, dir, hit, Vec3(ga.x + 0.68f, ga.y + 0.96f, ga.z + 0.12f))) {
-                    bestDist = hit
-                    bestTarget = InteractTarget.EscapeLockTarget(
-                        lockId = "gate_padlock",
-                        prompt = "Gate Padlock (gate key)",
-                        actionable = true
-                    ) {
-                        if (heldItem == ItemType.GATE_KEY) {
-                            heldItem = null
-                            heldItemCharges = 0
-                            backyardLocks = backyardLocks.copy(gateKeyUnlocked = true)
-                            audioEngine.playUnlock()
-                            emitNoise(Vec3(ga.x + 0.68f, ga.y + 0.96f, ga.z + 0.12f), radius = 6.5f, intensity = 0.50f, label = "Gate Padlock")
-                            toastMessage = "Gate padlock unlocked"
-                        } else {
-                            audioEngine.playLockedRattle()
-                            toastMessage = "Gate padlock locked (requires gate key)"
-                        }
-                    }
-                }
-            }
-
-            // Gate Steel Latch (ga.x - 0.58f, ga.y + 1.16f, ga.z + 0.08f)
-            if (!backyardLocks.wrenchUnbolted) {
-                val gateLatchBox = Aabb(ga.x - 1.20f, ga.y + 1.02f, ga.z - 0.08f, ga.x + 0.05f, ga.y + 1.30f, ga.z + 0.24f)
-                val hit = gateLatchBox.rayIntersect(origin, dir, bestDist)
-                if (hit != null && hit < bestDist && !isTargetOccluded(origin, dir, hit, Vec3(ga.x - 0.58f, ga.y + 1.16f, ga.z + 0.08f))) {
-                    bestDist = hit
-                    bestTarget = InteractTarget.EscapeLockTarget(
-                        lockId = "gate_latch",
-                        prompt = "Steel Latch (wrench)",
-                        actionable = true
-                    ) {
-                        if (heldItem == ItemType.WRENCH) {
-                            heldItem = null
-                            heldItemCharges = 0
-                            backyardLocks = backyardLocks.copy(wrenchUnbolted = true)
-                            audioEngine.playUnlock()
-                            emitNoise(Vec3(ga.x - 0.58f, ga.y + 1.16f, ga.z + 0.08f), radius = 9.5f, intensity = 0.80f, label = "Gate Bolt")
-                            toastMessage = "Steel latch unbolted"
-                        } else {
-                            audioEngine.playLockedRattle()
-                            toastMessage = "Heavy bolts rusted tight (requires wrench)"
-                        }
-                    }
-                }
-            }
-        }
-
         world.breakerBoxBox.rayIntersect(origin, dir, bestDist)?.let { hit ->
             if (hit < bestDist && !isTargetOccluded(origin, dir, hit, world.breakerAnchor)) {
                 bestDist = hit
                 val (prompt, act) = when {
-                    frontLocks.powerRestored -> "Breaker Powered (active)" to false
-                    heldItem == ItemType.FUSE -> "Insert Fuse (fuse)" to true
-                    else -> "Breaker Box (fuse)" to true
+                    frontLocks.powerRestored -> "Breaker Powered (Active)" to false
+                    heldItem == ItemType.FUSE -> "Insert Power Fuse" to true
+                    else -> "Breaker Box (Needs Fuse)" to true
                 }
                 bestTarget = InteractTarget.BreakerTarget(prompt, act)
             }
@@ -2480,9 +2343,9 @@ class HouseEngine(
             if (hit < bestDist && !isTargetOccluded(origin, dir, hit, world.alarmWireAnchor)) {
                 bestDist = hit
                 val (prompt, act) = when {
-                    frontLocks.alarmWireCut -> "Security Wire (snipped)" to false
-                    heldItem == ItemType.CUTTING_PLIERS -> "Cut Wire (cutting pliers)" to true
-                    else -> "Security Wire (cutting pliers)" to true
+                    frontLocks.alarmWireCut -> "Security Wire Snipped" to false
+                    heldItem == ItemType.CUTTING_PLIERS -> "Cut Security Wire (Pliers)" to true
+                    else -> "Security Wire (Needs Pliers)" to true
                 }
                 bestTarget = InteractTarget.AlarmWireTarget(prompt, act)
             }
@@ -2534,20 +2397,20 @@ class HouseEngine(
             DoorLockType.NONE -> (if (door.isOpen) "Close ${door.label}" else "Open ${door.label}") to true
             DoorLockType.SAFE_DOOR -> when {
                 door.isUnlocked -> (if (door.isOpen) "Close Iron Safe" else "Open Iron Safe") to true
-                heldItem == ItemType.SAFE_KEY -> "Unlock Iron Safe (safe key)" to true
-                else -> "Iron Safe (safe key)" to true
+                heldItem == ItemType.SAFE_KEY -> "Unlock Iron Safe (Safe Key)" to true
+                else -> "Iron Safe (Needs Safe Key)" to true
             }
             DoorLockType.FRONT_EXIT -> when {
                 frontLocks.allUnlocked -> (if (door.isOpen) "Close Front Exit" else "Open Front Exit!") to true
-                heldItem == ItemType.PADLOCK_KEY && !frontLocks.padlockUnlocked -> "Padlock (padlock key)" to true
-                heldItem == ItemType.CROWBAR && !frontLocks.plankRemoved -> "Wooden Plank (crowbar)" to true
-                else -> "Front Exit (sealed: ${frontLocks.unlockedCount}/4)" to true
+                heldItem == ItemType.PADLOCK_KEY && !frontLocks.padlockUnlocked -> "Unlock Padlock (Padlock Key)" to true
+                heldItem == ItemType.CROWBAR && !frontLocks.plankRemoved -> "Pry Off Wooden Plank (Crowbar)" to true
+                else -> "Front Exit Sealed (${frontLocks.unlockedCount}/4)" to true
             }
             DoorLockType.BACKYARD_GATE -> when {
                 backyardLocks.allUnlocked -> (if (door.isOpen) "Close Backyard Gate" else "Open Backyard Gate!") to true
-                heldItem == ItemType.WRENCH && !backyardLocks.wrenchUnbolted -> "Steel Latch (wrench)" to true
-                heldItem == ItemType.GATE_KEY && !backyardLocks.gateKeyUnlocked -> "Gate Padlock (gate key)" to true
-                else -> "Backyard Gate (locked: ${backyardLocks.unlockedCount}/2)" to true
+                heldItem == ItemType.WRENCH && !backyardLocks.wrenchUnbolted -> "Unbolt Steel Latch (Wrench)" to true
+                heldItem == ItemType.GATE_KEY && !backyardLocks.gateKeyUnlocked -> "Unlock Gate Padlock (Gate Key)" to true
+                else -> "Backyard Gate Locked (${backyardLocks.unlockedCount}/2)" to true
             }
         }
     }

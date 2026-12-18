@@ -853,6 +853,7 @@ object HouseLayoutBuilder {
         addCeilingPendantLamp(3.80f, -0.22f, -4.80f)
         addWallSconce(-2.50f, -0.82f, 1.88f, "NORTH")
         addWallSconce(2.882f, -0.58f, -4.10f, "WEST")
+        addWallSconce(2.882f, -0.58f, -4.10f, "WEST")
 
         val breakerBoxBox = Aabb(-3.08f, -2.12f, 1.56f, -1.92f, -1.06f, 1.94f)
 
@@ -1469,147 +1470,92 @@ object HouseLayoutBuilder {
         addCeilingPendantLamp(-8.30f, 2.48f, -15.40f)
 
         // Sculpted Granny Wishing Well (X: 5.5, Z: -14.5) — Circular Cut-Stone Masonry Ring, Deep Shaft, 45° Knee Braces & Gable Roof
-        val wellGroundY = BackyardTerrain.heightAt(5.5f, -14.5f)
-        mesh.addTaperedCylinder(5.5f, wellGroundY, -14.5f, 0.94f, 0.90f, 0.82f, 16, 0.65f, 0.68f, 0.72f, TextureAtlasBuilder.TILE_BASEMENT_STONE)
-        mesh.addTaperedCylinder(5.5f, wellGroundY + 0.80f, -14.5f, 0.96f, 0.94f, 0.08f, 16, 0.72f, 0.75f, 0.78f, TextureAtlasBuilder.TILE_BASEMENT_STONE)
-        // Deep interior shaft & shimmering moonlit water pool inside well
-        mesh.addCylinder(5.5f, wellGroundY + 0.20f, -14.5f, 0.68f, 0.04f, 16, 0.60f, 0.85f, 1.0f, TextureAtlasBuilder.MAT_WATER)
+        mesh.addTaperedCylinder(5.5f, 0.0f, -14.5f, 0.96f, 0.92f, 0.16f, 16, 0.70f, 0.72f, 0.76f, TextureAtlasBuilder.TILE_BASEMENT_STONE)
+        // Deep dark shadow water disc inside well mouth
+        mesh.addCylinder(5.5f, 0.16f, -14.5f, 0.65f, 0.04f, 16, 0.05f, 0.08f, 0.12f, TextureAtlasBuilder.TILE_WHITE_SOLID)
+        val wellSegs = 14
+        for (seg in 0 until wellSegs) {
+            val aDegLower = (360f * seg / wellSegs)
+            val aRadLower = Math.toRadians(aDegLower.toDouble()).toFloat()
+            val ringR = 0.775f
+            val sx0 = 5.5f + kotlin.math.cos(aRadLower) * ringR
+            val sz0 = -14.5f + kotlin.math.sin(aRadLower) * ringR
+            // Lower stone masonry course (y = 0.15..0.52) tangentially oriented
+            mesh.addOrientedBox(
+                sx0, 0.335f, sz0,
+                hx = 0.175f, hy = 0.185f, hz = 0.132f,
+                yawDeg = 90f - aDegLower,
+                r = 0.80f, g = 0.81f, b = 0.85f,
+                materialId = TextureAtlasBuilder.TILE_BASEMENT_STONE
+            )
 
-        // Well physical barrier collider
-        colliders.add(Aabb(4.55f, wellGroundY, -15.45f, 6.45f, wellGroundY + 0.92f, -13.55f))
+            // Upper staggered stone masonry course (y = 0.52..0.89)
+            val aDegUpper = aDegLower + (180f / wellSegs)
+            val aRadUpper = Math.toRadians(aDegUpper.toDouble()).toFloat()
+            val sx1 = 5.5f + kotlin.math.cos(aRadUpper) * ringR
+            val sz1 = -14.5f + kotlin.math.sin(aRadUpper) * ringR
+            mesh.addOrientedBox(
+                sx1, 0.705f, sz1,
+                hx = 0.175f, hy = 0.185f, hz = 0.132f,
+                yawDeg = 90f - aDegUpper,
+                r = 0.86f, g = 0.87f, b = 0.90f,
+                materialId = TextureAtlasBuilder.TILE_BASEMENT_STONE
+            )
 
-        // Timber uprights, ridge beam & gable roof framing
-        addBox(4.65f, wellGroundY, -14.58f, 4.85f, wellGroundY + 2.30f, -14.42f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
-        addBox(6.15f, wellGroundY, -14.58f, 6.35f, wellGroundY + 2.30f, -14.42f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
-        addBox(4.50f, wellGroundY + 2.22f, -14.60f, 6.50f, wellGroundY + 2.36f, -14.40f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
-        mesh.addPitchedGableRoof(
-            cx = 5.5f, eaveY = wellGroundY + 2.15f, cz = -14.5f,
-            halfW = 1.08f, halfD = 0.85f, ridgeHeight = 0.48f,
-            roofMatId = TextureAtlasBuilder.MAT_ROOF_SHINGLE, gableMatId = TextureAtlasBuilder.TILE_MAHOGANY
-        )
-
-        // Well entity definition (interactable crank handle at right upright + bucket spot)
-        val well = WellEntity(
-            interactBox = Aabb(6.05f, wellGroundY + 1.25f, -14.85f, 6.80f, wellGroundY + 2.15f, -14.15f),
-            bucketItemSpot = Vec3(5.50f, 1.00f, -14.50f),
-            isCranked = false,
-            crankProgress = 0f
-        )
-
-        // Outdoor Rain Barrel next to Tool Shed with full reflective moonlit water pool
-        val barrelGroundY = BackyardTerrain.heightAt(-6.45f, -13.75f)
-        mesh.addCylinder(-6.45f, barrelGroundY, -13.75f, 0.38f, 0.82f, 14, 0.48f, 0.34f, 0.22f, TextureAtlasBuilder.MAT_OAK_FURNITURE)
-        mesh.addCylinder(-6.45f, barrelGroundY + 0.18f, -13.75f, 0.39f, 0.04f, 14, 0.22f, 0.24f, 0.28f, TextureAtlasBuilder.TILE_METAL) // Iron hoop
-        mesh.addCylinder(-6.45f, barrelGroundY + 0.64f, -13.75f, 0.39f, 0.04f, 14, 0.22f, 0.24f, 0.28f, TextureAtlasBuilder.TILE_METAL) // Iron hoop
-        mesh.addCylinder(-6.45f, barrelGroundY + 0.77f, -13.75f, 0.33f, 0.03f, 14, 0.60f, 0.85f, 1.0f, TextureAtlasBuilder.MAT_WATER)  // Rain water
-        colliders.add(Aabb(-6.85f, barrelGroundY, -14.15f, -6.05f, barrelGroundY + 0.84f, -13.35f))
-
-        // Natural Moonlit Garden Pond (X: 7.2..10.6, Z: -16.2..-18.1) with rock perimeter, reeds & water lilies
-        val pondCenterY = BackyardTerrain.heightAt(8.9f, -17.15f) - 0.04f
-        // Reflective moonlit water surface disc
-        mesh.addCylinder(8.9f, pondCenterY, -17.15f, 1.62f, 0.035f, 18, 0.75f, 0.90f, 1.05f, TextureAtlasBuilder.MAT_WATER)
-
-        // Smooth rounded river rock boulders framing the pond perimeter
-        val pondRockCount = 18
-        for (i in 0 until pondRockCount) {
-            val aRad = (i * 2.0 * Math.PI / pondRockCount).toFloat()
-            val rx = 8.9f + kotlin.math.cos(aRad) * (1.68f + (i % 3) * 0.12f)
-            val rz = -17.15f + kotlin.math.sin(aRad) * (1.45f + (i % 2) * 0.10f)
-            val ry = BackyardTerrain.heightAt(rx, rz)
-            val rockSize = 0.14f + (i % 4) * 0.045f
-            mesh.addRoundedDome(
-                rx, ry - 0.02f, rz,
-                rockSize * 1.35f, rockSize * 0.65f, rockSize,
-                rings = 2, segments = 8,
-                r = 0.58f + (i % 3) * 0.05f, g = 0.60f + (i % 3) * 0.04f, b = 0.64f,
+            // Stone coping rim blocks (y = 0.885..0.985)
+            mesh.addOrientedBox(
+                sx0, 0.935f, sz0,
+                hx = 0.195f, hy = 0.050f, hz = 0.162f,
+                yawDeg = 90f - aDegLower,
+                r = 0.93f, g = 0.93f, b = 0.96f,
                 materialId = TextureAtlasBuilder.TILE_BASEMENT_STONE
             )
         }
-
-        // Floating green water lily pads + white blossoms
-        val lilyCoords = listOf(
-            Pair(8.4f, -17.0f), Pair(9.4f, -17.4f), Pair(8.8f, -16.6f), Pair(9.2f, -16.8f)
+        // Chamfered upright oak posts + true 45-degree diagonal knee braces + iron windlass bearings + crossbeam + shingled gable roof
+        mesh.addChamferedBox(4.68f, 0.97f, -14.57f, 4.82f, 2.28f, -14.43f, bevel = 0.014f, r = TINT_DARK_WOOD.first, g = TINT_DARK_WOOD.second, b = TINT_DARK_WOOD.third, materialId = TextureAtlasBuilder.TILE_MAHOGANY)
+        mesh.addChamferedBox(6.18f, 0.97f, -14.57f, 6.32f, 2.28f, -14.43f, bevel = 0.014f, r = TINT_DARK_WOOD.first, g = TINT_DARK_WOOD.second, b = TINT_DARK_WOOD.third, materialId = TextureAtlasBuilder.TILE_MAHOGANY)
+        mesh.addOrientedBox(4.95f, 2.04f, -14.50f, hx = 0.042f, hy = 0.27f, hz = 0.042f, rollDeg = -45f, r = TINT_OAK_WOOD.first, g = TINT_OAK_WOOD.second, b = TINT_OAK_WOOD.third, materialId = TextureAtlasBuilder.MAT_OAK_FURNITURE)
+        mesh.addOrientedBox(6.05f, 2.04f, -14.50f, hx = 0.042f, hy = 0.27f, hz = 0.042f, rollDeg = 45f, r = TINT_OAK_WOOD.first, g = TINT_OAK_WOOD.second, b = TINT_OAK_WOOD.third, materialId = TextureAtlasBuilder.MAT_OAK_FURNITURE)
+        addBox(4.81f, 1.92f, -14.55f, 4.86f, 2.04f, -14.45f, TextureAtlasBuilder.TILE_METAL, TINT_CHROME, collide = false)
+        addBox(6.14f, 1.92f, -14.55f, 6.19f, 2.04f, -14.45f, TextureAtlasBuilder.TILE_METAL, TINT_CHROME, collide = false)
+        addBox(4.62f, 2.22f, -14.59f, 6.38f, 2.32f, -14.41f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
+        mesh.addPitchedGableRoof(
+            cx = 5.5f, eaveY = 2.28f, cz = -14.5f,
+            halfW = 1.06f, halfD = 0.78f, ridgeHeight = 0.58f,
+            roofMatId = TextureAtlasBuilder.MAT_ROOF_SHINGLE, gableMatId = TextureAtlasBuilder.TILE_MAHOGANY
         )
-        for ((lx, lz) in lilyCoords) {
-            mesh.addCylinder(lx, pondCenterY + 0.038f, lz, 0.16f, 0.008f, 8, 0.28f, 0.58f, 0.32f, TextureAtlasBuilder.TILE_FOLIAGE)
-            mesh.addRoundedDome(lx + 0.02f, pondCenterY + 0.045f, lz - 0.01f, 0.045f, 0.035f, 0.045f, 2, 6, 0.96f, 0.94f, 0.88f, TextureAtlasBuilder.TILE_WHITE_SOLID)
-        }
-
-        // Clusters of river reeds & cattails along pond margins
-        for (i in 0 until 14) {
-            val angle = i * 0.48f + 0.2f
-            val rx = 8.9f + kotlin.math.cos(angle) * 1.82f
-            val rz = -17.15f + kotlin.math.sin(angle) * 1.55f
-            val ry = BackyardTerrain.heightAt(rx, rz)
-            val stalkH = 0.42f + (i % 3) * 0.14f
-            mesh.addCylinder(rx, ry, rz, 0.012f, stalkH, 6, 0.34f, 0.50f, 0.28f, TextureAtlasBuilder.TILE_FOLIAGE)
-            mesh.addCylinder(rx, ry + stalkH - 0.10f, rz, 0.024f, 0.09f, 6, 0.38f, 0.24f, 0.16f, TextureAtlasBuilder.MAT_BARK_PINE) // Brown cattail head
-        }
+        // Ring collider capped at stone coping height (0.99f) so downward raycasts into the raised bucket never get occluded
+        colliders.add(Aabb(4.60f, 0.0f, -15.40f, 6.40f, 0.99f, -13.60f))
+        colliders.add(Aabb(4.66f, 0.99f, -14.60f, 4.85f, 2.32f, -14.40f))
+        colliders.add(Aabb(6.15f, 0.99f, -14.60f, 6.34f, 2.32f, -14.40f))
+        val well = WellEntity(
+            interactBox = Aabb(4.56f, 0.0f, -15.44f, 6.44f, 2.35f, -13.56f),
+            bucketItemSpot = Vec3(5.5f, 1.024f, -14.50f)
+        )
 
         fun addBackyardTree(tx: Float, tz: Float, height: Float) {
             val baseY = BackyardTerrain.heightAt(tx, tz) - 0.025f
-
-            // 1. Spreading organic buttress root flairs anchoring into the earth
-            val rootAngles = listOf(0f, 72f, 144f, 216f, 288f)
-            for (deg in rootAngles) {
-                val rad = Math.toRadians(deg.toDouble()).toFloat()
-                val rdx = kotlin.math.cos(rad) * 0.44f
-                val rdz = kotlin.math.sin(rad) * 0.44f
-                val endY = BackyardTerrain.heightAt(tx + rdx, tz + rdz) - 0.01f
-                mesh.addTaperedCylinder(
-                    tx + rdx * 0.45f, endY, tz + rdz * 0.45f,
-                    0.12f, 0.045f, 0.18f,
-                    6,
-                    TINT_DARK_WOOD.first * 0.9f, TINT_DARK_WOOD.second * 0.9f, TINT_DARK_WOOD.third * 0.9f,
-                    TextureAtlasBuilder.MAT_BARK_PINE
-                )
-            }
-
-            // 2. Gnarled tapered pine trunk with bark relief
-            mesh.addTaperedCylinder(tx, baseY, tz, 0.32f, 0.14f, height + 0.05f, 12, TINT_DARK_WOOD.first, TINT_DARK_WOOD.second, TINT_DARK_WOOD.third, TextureAtlasBuilder.MAT_BARK_PINE)
-
-            // 3. Lower dry bare dead branches sticking out spookily
-            mesh.addOrientedBox(tx + 0.38f, baseY + height * 0.38f, tz, 0.18f, 0.024f, 0.024f, rollDeg = 16f, r = 0.36f, g = 0.28f, b = 0.22f, materialId = TextureAtlasBuilder.MAT_BARK_PINE)
-            mesh.addOrientedBox(tx - 0.34f, baseY + height * 0.44f, tz + 0.12f, 0.16f, 0.022f, 0.022f, rollDeg = -22f, r = 0.36f, g = 0.28f, b = 0.22f, materialId = TextureAtlasBuilder.MAT_BARK_PINE)
-            mesh.addOrientedBox(tx, baseY + height * 0.48f, tz - 0.36f, 0.022f, 0.022f, 0.17f, pitchDeg = 18f, r = 0.36f, g = 0.28f, b = 0.22f, materialId = TextureAtlasBuilder.MAT_BARK_PINE)
-
-            // 4. 4-tier layered dense drooping pine boughs
-            mesh.addTaperedCylinder(tx, baseY + height - 0.70f, tz, 1.48f, 0.55f, 0.95f, 12, 0.48f, 0.58f, 0.44f, TextureAtlasBuilder.TILE_FOLIAGE)
-            mesh.addTaperedCylinder(tx, baseY + height - 0.15f, tz, 1.25f, 0.38f, 0.90f, 12, 0.54f, 0.64f, 0.50f, TextureAtlasBuilder.TILE_FOLIAGE)
-            mesh.addTaperedCylinder(tx, baseY + height + 0.45f, tz, 0.92f, 0.22f, 0.85f, 12, 0.60f, 0.70f, 0.54f, TextureAtlasBuilder.TILE_FOLIAGE)
-            mesh.addTaperedCylinder(tx, baseY + height + 1.05f, tz, 0.58f, 0.04f, 0.80f, 10, 0.66f, 0.76f, 0.58f, TextureAtlasBuilder.TILE_FOLIAGE)
-
-            colliders.add(Aabb(tx - 0.34f, 0.0f, tz - 0.34f, tx + 0.34f, baseY + height, tz + 0.34f))
+            mesh.addTaperedCylinder(tx, baseY, tz, 0.28f, 0.16f, height + 0.03f, 10, TINT_DARK_WOOD.first, TINT_DARK_WOOD.second, TINT_DARK_WOOD.third, TextureAtlasBuilder.MAT_BARK_PINE)
+            mesh.addTaperedCylinder(tx, baseY + height - 0.55f, tz, 1.38f, 0.42f, 1.25f, 10, 0.58f, 0.68f, 0.54f, TextureAtlasBuilder.TILE_FOLIAGE)
+            mesh.addTaperedCylinder(tx, baseY + height + 0.35f, tz, 0.96f, 0.12f, 1.15f, 10, 0.64f, 0.74f, 0.58f, TextureAtlasBuilder.TILE_FOLIAGE)
+            colliders.add(Aabb(tx - 0.32f, 0.0f, tz - 0.32f, tx + 0.32f, baseY + height, tz + 0.32f))
         }
-
-        // Varied trees planted in strategic haunting positions around the backyard
-        addBackyardTree(-3.6f, -16.4f, 2.7f)
-        addBackyardTree(9.2f, -12.4f, 3.1f)
-        addBackyardTree(-9.6f, -11.1f, 2.5f)
-        addBackyardTree(10.2f, -15.4f, 2.8f) // Beside pond
-        addBackyardTree(-4.9f, -17.2f, 2.6f) // Near rear fence
-
+        addBackyardTree(-3.6f, -16.4f, 2.6f)
+        addBackyardTree(9.2f, -12.4f, 2.9f)
+        addBackyardTree(-9.6f, -11.1f, 2.4f)
         val benchY = BackyardTerrain.heightAt(2.0f, -16.95f)
         mesh.addChamferedBox(1.10f, benchY, -17.30f, 2.90f, benchY + 0.45f, -16.60f, bevel = 0.02f, r = TINT_OAK_WOOD.first, g = TINT_OAK_WOOD.second, b = TINT_OAK_WOOD.third, materialId = TextureAtlasBuilder.MAT_OAK_FURNITURE)
         mesh.addChamferedBox(1.12f, benchY + 0.445f, -17.305f, 2.88f, benchY + 0.96f, -17.15f, bevel = 0.02f, r = TINT_OAK_WOOD.first, g = TINT_OAK_WOOD.second, b = TINT_OAK_WOOD.third, materialId = TextureAtlasBuilder.MAT_OAK_FURNITURE)
         colliders.add(Aabb(1.10f, benchY, -17.30f, 2.90f, benchY + 0.96f, -16.60f))
 
         // =========================================================================
-        // 6C. SCARY NIGHT VIEW: HAUNTED MOONLIT PINE FOREST, LAKE, FOG & OUTER IRON FENCE
+        // 6C. SCARY NIGHT VIEW: HAUNTED MOONLIT PINE FOREST, FOG & OUTER IRON FENCE
         // =========================================================================
         // Outer dark forest floor extending beyond Front Porch (+Z), Backyard (-Z), and Manor sides
         addBox(-30.0f, -0.35f, 9.6f, 30.0f, -0.14f, 32.0f, TextureAtlasBuilder.TILE_FOLIAGE, TINT_NIGHT_TURF, collide = false)
         addBox(-30.0f, -0.35f, -33.0f, 30.0f, -0.14f, -18.6f, TextureAtlasBuilder.TILE_FOLIAGE, TINT_NIGHT_TURF, collide = false)
         addBox(-30.0f, -0.35f, -18.6f, -11.6f, -0.14f, 9.6f, TextureAtlasBuilder.TILE_FOLIAGE, TINT_NIGHT_TURF, collide = false)
         addBox(11.6f, -0.35f, -18.6f, 30.0f, -0.14f, 9.6f, TextureAtlasBuilder.TILE_FOLIAGE, TINT_NIGHT_TURF, collide = false)
-
-        // Distant Moonlit Lake / Black River reflecting the pale moon beyond cemetery gate (Z: -24.5 .. -32.5)
-        addBox(-26.0f, -0.22f, -32.5f, 26.0f, -0.12f, -24.5f, TextureAtlasBuilder.MAT_WATER, Triple(0.85f, 0.95f, 1.10f), collide = false)
-
-        // Weathered wooden dock pilings & shoreline reeds bordering the distant lake
-        for (dx in listOf(-4.5f, -1.8f, 1.8f, 4.5f)) {
-            mesh.addCylinder(dx, -0.25f, -24.4f, 0.075f, 0.72f, 8, 0.42f, 0.32f, 0.22f, TextureAtlasBuilder.MAT_OAK_FURNITURE)
-        }
 
         // Distant spiked wrought-iron perimeter fence with stone piers visible from Upper Balcony (+Z ~ 21)
         for (fx in listOf(-14.0f, -9.5f, -5.0f, -1.6f, 1.6f, 5.0f, 9.5f, 14.0f)) {

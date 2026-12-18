@@ -48,7 +48,8 @@ class HouseRenderer(
         val minZ: Float,
         val maxX: Float,
         val maxY: Float,
-        val maxZ: Float
+        val maxZ: Float,
+        val permanent: Boolean = false
     )
 
     private data class DrawerBatchVbo(
@@ -1927,35 +1928,12 @@ class HouseRenderer(
         }
         statusBulbVbo = createVbo(bulb.toFloatArray()) to bulb.vertexCount
 
-        // Highly detailed Master-lock style heavy brass/laminated Padlock with arched shackle & keyhole
+        // Rounded Padlock body + shackle
         val lockMesh = LowPolyMeshBuilder().apply {
-            val brassR = 0.94f; val brassG = 0.76f; val brassB = 0.26f
-            val steelR = 0.82f; val steelG = 0.85f; val steelB = 0.88f
-            val darkR = 0.22f; val darkG = 0.22f; val darkB = 0.26f
-
-            // Solid chamfered brass lock body with rounded corners
-            addChamferedBox(-0.062f, -0.095f, -0.024f, 0.062f, 0.068f, 0.024f, bevel = 0.010f, r = brassR, g = brassG, b = brassB, tileIndex = TextureAtlasBuilder.TILE_METAL)
-
-            // Laminated plate contour bands across body
-            for (py in listOf(-0.065f, -0.025f, 0.015f, 0.055f)) {
-                addOrientedBox(0f, py, 0.0245f, 0.060f, 0.003f, 0.0015f, r = brassR * 0.78f, g = brassG * 0.78f, b = brassB * 0.78f, tileIndex = TextureAtlasBuilder.TILE_METAL)
-                addOrientedBox(0f, py, -0.0245f, 0.060f, 0.003f, 0.0015f, r = brassR * 0.78f, g = brassG * 0.78f, b = brassB * 0.78f, tileIndex = TextureAtlasBuilder.TILE_METAL)
-            }
-
-            // Circular bottom keyhole cylinder plug + teardrop ward slot
-            addCylinder(0f, -0.096f, 0f, 0.018f, 0.004f, 12, darkR, darkG, darkB, TextureAtlasBuilder.TILE_METAL)
-            addBox(-0.003f, -0.098f, -0.010f, 0.003f, -0.094f, 0.004f, 0.05f, 0.05f, 0.06f, TextureAtlasBuilder.TILE_METAL)
-
-            // Hardened steel shackle entry collars
-            addCylinder(-0.040f, 0.068f, 0f, 0.018f, 0.012f, 10, steelR * 0.85f, steelG * 0.85f, steelB * 0.85f, TextureAtlasBuilder.TILE_METAL)
-            addCylinder(0.040f, 0.068f, 0f, 0.018f, 0.012f, 10, steelR * 0.85f, steelG * 0.85f, steelB * 0.85f, TextureAtlasBuilder.TILE_METAL)
-
-            // Smooth 5-segment arched hardened steel shackle
-            addCylinder(-0.040f, 0.078f, 0f, 0.012f, 0.055f, 8, steelR, steelG, steelB, TextureAtlasBuilder.TILE_METAL)
-            addCylinder(0.040f, 0.078f, 0f, 0.012f, 0.055f, 8, steelR, steelG, steelB, TextureAtlasBuilder.TILE_METAL)
-            addOrientedBox(-0.028f, 0.142f, 0f, 0.018f, 0.011f, 0.011f, rollDeg = 35f, r = steelR, g = steelG, b = steelB, tileIndex = TextureAtlasBuilder.TILE_METAL)
-            addOrientedBox(0.028f, 0.142f, 0f, 0.018f, 0.011f, 0.011f, rollDeg = -35f, r = steelR, g = steelG, b = steelB, tileIndex = TextureAtlasBuilder.TILE_METAL)
-            addOrientedBox(0f, 0.155f, 0f, 0.024f, 0.011f, 0.011f, r = steelR * 1.05f, g = steelG * 1.05f, b = steelB * 1.05f, tileIndex = TextureAtlasBuilder.TILE_METAL)
+            addCylinder(0f, -0.09f, 0f, 0.085f, 0.16f, 10, 0.95f, 0.76f, 0.22f, TextureAtlasBuilder.TILE_METAL)
+            addCylinder(-0.045f, 0.07f, 0f, 0.015f, 0.075f, 6, 0.80f, 0.82f, 0.86f, TextureAtlasBuilder.TILE_METAL)
+            addCylinder(0.045f, 0.07f, 0f, 0.015f, 0.075f, 6, 0.80f, 0.82f, 0.86f, TextureAtlasBuilder.TILE_METAL)
+            addBox(-0.055f, 0.135f, -0.016f, 0.055f, 0.165f, 0.016f, 0.80f, 0.82f, 0.86f, TextureAtlasBuilder.TILE_METAL)
         }
         padlockVbo = createVbo(lockMesh.toFloatArray()) to lockMesh.vertexCount
 

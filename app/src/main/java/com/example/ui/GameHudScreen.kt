@@ -88,11 +88,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -808,39 +805,13 @@ private fun CrosshairOverlay(
                         targetState = prompt.orEmpty(),
                         transitionSpec = { fadeIn(tween(110)) togetherWith fadeOut(tween(80)) },
                         label = "crosshair_prompt_text"
-                    ) { rawText ->
-                        val openParen = rawText.indexOf('(')
-                        val closeParen = rawText.indexOf(')', startIndex = openParen + 1)
-                        if (openParen >= 0 && closeParen > openParen) {
-                            val prefix = rawText.substring(0, openParen)
-                            val bracketed = rawText.substring(openParen, closeParen + 1)
-                            val suffix = rawText.substring(closeParen + 1)
-                            val styledText = buildAnnotatedString {
-                                withStyle(SpanStyle(color = promptColor)) {
-                                    append(prefix)
-                                }
-                                withStyle(SpanStyle(color = AshGray.copy(alpha = 0.90f))) {
-                                    append(bracketed)
-                                }
-                                if (suffix.isNotEmpty()) {
-                                    withStyle(SpanStyle(color = promptColor)) {
-                                        append(suffix)
-                                    }
-                                }
-                            }
-                            Text(
-                                text = styledText,
-                                style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.5.sp),
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-                            )
-                        } else {
-                            Text(
-                                text = rawText,
-                                style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.5.sp),
-                                color = promptColor,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-                            )
-                        }
+                    ) { text ->
+                        Text(
+                            text = text,
+                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.5.sp),
+                            color = promptColor,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                        )
                     }
                 }
             }
