@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -510,6 +511,7 @@ fun TitleScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .heightIn(min = 48.dp)
                                 .clip(darkRowShape)
                                 .background(ManorVoid.copy(alpha = 0.56f))
                                 .border(1.dp, darkRowBorder, darkRowShape)
@@ -528,11 +530,32 @@ fun TitleScreen(
                                     modifier = Modifier.size(17.dp)
                                 )
                                 Column {
-                                    Text(
-                                        text = "Dark Mode (Torch)",
-                                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 12.5.sp),
-                                        color = BoneParchment
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Text(
+                                            text = "Dark Mode (Torch)",
+                                            style = MaterialTheme.typography.titleMedium.copy(fontSize = 12.5.sp),
+                                            color = BoneParchment
+                                        )
+                                        Surface(
+                                            shape = RoundedCornerShape(5.dp),
+                                            color = AmberGlow.copy(alpha = 0.16f),
+                                            border = BorderStroke(0.75.dp, AmberGlow.copy(alpha = 0.65f)),
+                                            modifier = Modifier.testTag("dark_mode_recommended_badge")
+                                        ) {
+                                            Text(
+                                                text = "RECOMMENDED",
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontSize = 8.5.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                ),
+                                                color = AmberGlow,
+                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.5.dp)
+                                            )
+                                        }
+                                    }
                                     Text(
                                         text = if (uiState.darkMode) "Flashlight beam active" else "Dim manor sconces",
                                         style = MaterialTheme.typography.bodyMedium.copy(fontSize = 10.5.sp),

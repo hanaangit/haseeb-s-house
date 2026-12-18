@@ -2239,5 +2239,22 @@ class HouseEngineTest {
 
         vm.audioEngine.release()
     }
-}
 
+    @Test
+    fun darkModeDefaultsOnAndShaderSupportsPermanentStairLights() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val prefs = app.getSharedPreferences("haseeb_house_prefs", Context.MODE_PRIVATE)
+        prefs.edit().remove("dark_mode").commit()
+
+        val defaultState = HudUiState()
+        assertTrue("HudUiState darkMode should default to true", defaultState.darkMode)
+        assertTrue("HudUiState isFlashlightOn should default to true", defaultState.isFlashlightOn)
+
+        val vm = GameViewModel(app)
+        assertTrue("GameViewModel darkMode should default to true", vm.uiState.value.darkMode)
+        assertTrue("GameViewModel isFlashlightOn should default to true", vm.uiState.value.isFlashlightOn)
+        assertEquals(8, com.example.game.render.HouseShader.MAX_ACTIVE_LIGHTS)
+
+        vm.audioEngine.release()
+    }
+}

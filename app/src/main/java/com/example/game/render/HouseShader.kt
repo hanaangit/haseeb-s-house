@@ -89,17 +89,17 @@ class HouseShader {
     }
 
     companion object {
-        const val MAX_ACTIVE_LIGHTS = 6
+        const val MAX_ACTIVE_LIGHTS = 8
 
         private const val VERTEX_SHADER = """
             uniform mat4 uMvp;
             uniform mat4 uModel;
             uniform mediump float uDarkMode;
             uniform int uActiveLightCount;
-            uniform vec4 uLightPosRad[6];
-            uniform vec4 uLightColor[6];
-            uniform vec4 uLightBoundsMin[6];
-            uniform vec4 uLightBoundsMax[6];
+            uniform vec4 uLightPosRad[8];
+            uniform vec4 uLightColor[8];
+            uniform vec4 uLightBoundsMin[8];
+            uniform vec4 uLightBoundsMax[8];
 
             attribute vec3 aPos;
             attribute vec3 aNormal;
@@ -172,7 +172,7 @@ class HouseShader {
                         lgt += (vec3(0.11, 0.15, 0.24) + vec3(0.30, 0.39, 0.58) * moonDiff) * isOutdoor;
                     }
 
-                    for (int i = 0; i < 6; i++) {
+                    for (int i = 0; i < 8; i++) {
                         if (i >= uActiveLightCount) break;
                         lgt += calcVertexPointLight(
                             uLightPosRad[i],

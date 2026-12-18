@@ -852,6 +852,8 @@ object HouseLayoutBuilder {
         addCeilingPendantLamp(-1.50f, -0.22f, -2.50f)
         addCeilingPendantLamp(3.80f, -0.22f, -4.80f)
         addWallSconce(-2.50f, -0.82f, 1.88f, "NORTH")
+        addWallSconce(2.882f, -0.58f, -4.10f, "WEST")
+        addWallSconce(2.882f, -0.58f, -4.10f, "WEST")
 
         val breakerBoxBox = Aabb(-3.08f, -2.12f, 1.56f, -1.92f, -1.06f, 1.94f)
 

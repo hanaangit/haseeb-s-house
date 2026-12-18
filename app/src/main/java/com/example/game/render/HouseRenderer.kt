@@ -48,7 +48,8 @@ class HouseRenderer(
         val minZ: Float,
         val maxX: Float,
         val maxY: Float,
-        val maxZ: Float
+        val maxZ: Float,
+        val permanent: Boolean = false
     )
 
     private data class DrawerBatchVbo(
@@ -76,7 +77,8 @@ class HouseRenderer(
         val minZ: Float,
         val maxX: Float,
         val maxY: Float,
-        val maxZ: Float
+        val maxZ: Float,
+        val permanent: Boolean = false
     )
 
     private class DoorSnap {
@@ -230,7 +232,7 @@ class HouseRenderer(
     private val mvpMatrix = FloatArray(16)
     private val frustumPlanes = FloatArray(24)
 
-    // Pre-allocated permanent 6-light uniform buffers + room bounds
+    // Pre-allocated 8-light uniform buffers + room bounds
     private val lightPosRadBuf = FloatArray(HouseShader.MAX_ACTIVE_LIGHTS * 4)
     private val lightColorBuf = FloatArray(HouseShader.MAX_ACTIVE_LIGHTS * 4)
     private val lightBoundsMinBuf = FloatArray(HouseShader.MAX_ACTIVE_LIGHTS * 4)
@@ -274,7 +276,7 @@ class HouseRenderer(
         // Ground Floor — each light originates from a real fixture and stays bounded to its room
         ManorLightDef(0.0f, 2.34f, 5.70f, 7.8f, 1.06f, 0.84f, 0.54f, 0.20f, false, 3.1f, 0.025f, -3.20f, -0.11f, -9.00f, 3.20f, 2.89f, 9.50f),          // 1. Foyer chandelier
         ManorLightDef(0.0f, 2.34f, -4.80f, 7.6f, 1.00f, 0.80f, 0.50f, 0.18f, false, 4.1f, 0.03f, -3.20f, -0.11f, -9.00f, 3.20f, 2.89f, 9.50f),          // 2. North hallway pendant
-        ManorLightDef(-1.30f, 2.43f, 0.70f, 6.4f, 1.02f, 0.80f, 0.48f, 0.16f, false, 2.5f, 0.025f, -3.20f, -0.11f, -2.00f, -1.05f, 3.85f, 3.60f),       // 3. Foyer stairwell wall sconce
+        ManorLightDef(-1.30f, 2.43f, 0.70f, 7.8f, 1.06f, 0.84f, 0.52f, 0.16f, false, 0.0f, 0.0f, -3.20f, -0.15f, -2.20f, -1.02f, 5.40f, 4.20f, permanent = true),       // 3. Foyer stairwell wall sconce (permanent)
         ManorLightDef(-7.20f, 2.34f, 5.10f, 7.4f, 1.06f, 0.84f, 0.52f, 0.20f, false, 2.2f, 0.025f, -11.50f, -0.11f, 1.20f, -3.20f, 2.89f, 9.50f),       // 4. Living room pendant
         ManorLightDef(-9.95f, 0.46f, 5.10f, 5.2f, 1.14f, 0.58f, 0.22f, 0.14f, false, 7.2f, 0.08f, -11.50f, -0.11f, 1.20f, -3.20f, 2.89f, 9.50f),        // 5. Fireplace hearth embers
         ManorLightDef(6.60f, 2.34f, 5.20f, 7.4f, 1.06f, 0.86f, 0.56f, 0.20f, false, 3.4f, 0.025f, 3.20f, -0.11f, 1.20f, 11.50f, 2.89f, 9.50f),          // 6. Kitchen chandelier
@@ -294,6 +296,7 @@ class HouseRenderer(
         ManorLightDef(-1.50f, -0.68f, -2.50f, 7.6f, 0.96f, 0.80f, 0.56f, 0.18f, false, 5.8f, 0.045f, -6.00f, -3.11f, -9.00f, 6.00f, -0.11f, 2.00f),     // 18. Cellar west pendant
         ManorLightDef(3.80f, -0.68f, -4.80f, 7.6f, 0.96f, 0.78f, 0.54f, 0.18f, false, 4.9f, 0.045f, -6.00f, -3.11f, -9.00f, 6.00f, -0.11f, 2.00f),      // 19. Cellar east pendant
         ManorLightDef(-2.50f, -0.79f, 1.74f, 5.4f, 1.02f, 0.82f, 0.52f, 0.16f, false, 3.5f, 0.03f, -6.00f, -3.11f, -9.00f, 6.00f, -0.11f, 2.00f),       // 20. Cellar breaker sconce
+        ManorLightDef(2.74f, -0.55f, -4.10f, 7.8f, 1.06f, 0.84f, 0.52f, 0.16f, false, 0.0f, 0.0f, 1.12f, -3.15f, -6.40f, 2.98f, 2.20f, -0.60f, permanent = true), // 21. Basement stairwell sconce (permanent)
         // Outdoor Porches, Balcony & Backyard Fixtures
         ManorLightDef(0.0f, 2.38f, 9.95f, 8.8f, 1.22f, 0.84f, 0.42f, 0.34f, true, 4.4f, 0.04f, -9.00f, -0.50f, 9.50f, 9.00f, 3.10f, 18.00f),            // 21. Front porch lantern
         ManorLightDef(0.0f, 5.65f, 9.95f, 7.8f, 1.18f, 0.84f, 0.44f, 0.30f, true, 3.8f, 0.035f, -6.00f, 2.89f, 9.50f, 6.00f, 6.50f, 16.00f),            // 22. Upper balcony hanging lantern
@@ -444,8 +447,20 @@ class HouseRenderer(
         val focusZ = eye.z + lookZ * 2.2f
 
         var selectedCount = 0
+        // Pass 1: Stairwell lights stay permanently active in Light Mode regardless of floor or camera angle
+        for (k in manorLights.indices) {
+            if (manorLights[k].permanent && selectedCount < HouseShader.MAX_ACTIVE_LIGHTS) {
+                selectedLightIndices[selectedCount] = k
+                selectedLightScores[selectedCount] = -1f
+                selectedCount++
+            }
+        }
+        val permanentCount = selectedCount
+
+        // Pass 2: Fill remaining room/outdoor slots by visibility & distance
         for (k in manorLights.indices) {
             val l = manorLights[k]
+            if (l.permanent) continue
             val isBasementLight = l.maxY < 0.0f
             val is2ndFloorLight = l.minY > 2.5f && !l.isOutdoor
             val isGroundFloorLight = !isBasementLight && !is2ndFloorLight && !l.isOutdoor
@@ -475,7 +490,7 @@ class HouseRenderer(
 
             if (selectedCount < HouseShader.MAX_ACTIVE_LIGHTS) {
                 var pos = selectedCount
-                while (pos > 0 && selectedLightScores[pos - 1] > score) {
+                while (pos > permanentCount && selectedLightScores[pos - 1] > score) {
                     selectedLightScores[pos] = selectedLightScores[pos - 1]
                     selectedLightIndices[pos] = selectedLightIndices[pos - 1]
                     pos--
@@ -485,7 +500,7 @@ class HouseRenderer(
                 selectedCount++
             } else if (score < selectedLightScores[HouseShader.MAX_ACTIVE_LIGHTS - 1]) {
                 var pos = HouseShader.MAX_ACTIVE_LIGHTS - 1
-                while (pos > 0 && selectedLightScores[pos - 1] > score) {
+                while (pos > permanentCount && selectedLightScores[pos - 1] > score) {
                     selectedLightScores[pos] = selectedLightScores[pos - 1]
                     selectedLightIndices[pos] = selectedLightIndices[pos - 1]
                     pos--

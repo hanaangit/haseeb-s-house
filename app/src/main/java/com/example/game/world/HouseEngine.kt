@@ -108,10 +108,10 @@ class HouseEngine(
 
     var difficulty: DifficultyLevel = DifficultyLevel.NORMAL
         private set
-    var darkMode: Boolean = false
+    var darkMode: Boolean = true
         private set
 
-    var isFlashlightOn = false
+    var isFlashlightOn = true
     var heldItem: ItemType? = null
         private set
     var heldItemCharges = 0
@@ -243,7 +243,7 @@ class HouseEngine(
 
     fun newGame(
         difficulty: DifficultyLevel = DifficultyLevel.NORMAL,
-        darkMode: Boolean = false,
+        darkMode: Boolean = true,
         seed: Long = System.currentTimeMillis()
     ) {
         synchronized(lock) {

@@ -38,8 +38,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             difficulty = runCatching {
                 DifficultyLevel.valueOf(prefs.getString("difficulty", DifficultyLevel.NORMAL.name) ?: DifficultyLevel.NORMAL.name)
             }.getOrDefault(DifficultyLevel.NORMAL),
-            darkMode = prefs.getBoolean("dark_mode", false),
-            isFlashlightOn = prefs.getBoolean("dark_mode", false),
+            darkMode = prefs.getBoolean("dark_mode", true),
+            isFlashlightOn = prefs.getBoolean("dark_mode", true),
             targetFps = runCatching {
                 TargetFps.valueOf(prefs.getString("target_fps", TargetFps.FPS_60.name) ?: TargetFps.FPS_60.name)
             }.getOrDefault(TargetFps.FPS_60),

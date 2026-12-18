@@ -165,11 +165,11 @@ fun AnimatedVisibilityScope.ModMenuDialog(
                 ) {}
         ) {
             Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 16.dp)
+                    .padding(horizontal = 18.dp, vertical = 14.dp)
             ) {
                 // Header
                 Row(
@@ -179,7 +179,10 @@ fun AnimatedVisibilityScope.ModMenuDialog(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 8.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Default.Build,
@@ -292,29 +295,42 @@ fun AnimatedVisibilityScope.ModMenuDialog(
                             )
                         }
                         Spacer(Modifier.width(10.dp))
-                        ForgedActionButton(
-                            onClick = {
-                                val summary = "Player(${fmtCoord(uiState.playerPosX)}, ${fmtCoord(uiState.playerPosY)}, ${fmtCoord(uiState.playerPosZ)}) " +
-                                    "Yaw=${uiState.playerYawDeg.roundToInt()} Pitch=${uiState.playerPitchDeg.roundToInt()} " +
-                                    "[${uiState.currentRoomName} / ${uiState.currentFloorName}] | " +
-                                    "Haseeb(${fmtCoord(uiState.haseebPosX)}, ${fmtCoord(uiState.haseebPosY)}, ${fmtCoord(uiState.haseebPosZ)}) [${uiState.haseebAiStateLabel}]"
-                                clipboard.setText(AnnotatedString(summary))
-                                statusBanner = "Copied coordinates to clipboard"
-                            },
-                            containerColor = ManorSurface,
-                            borderColor = RivetBronze,
-                            minHeight = 48.dp,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            modifier = Modifier.testTag("mod_copy_coords_button")
+                        val copyShape = RoundedCornerShape(10.dp)
+                        Surface(
+                            shape = copyShape,
+                            color = ManorSurface,
+                            contentColor = BoneParchment,
+                            border = BorderStroke(1.2.dp, RivetBronze),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .clip(copyShape)
+                                .tactileSpringClickable {
+                                    val summary = "Player(${fmtCoord(uiState.playerPosX)}, ${fmtCoord(uiState.playerPosY)}, ${fmtCoord(uiState.playerPosZ)}) " +
+                                        "Yaw=${uiState.playerYawDeg.roundToInt()} Pitch=${uiState.playerPitchDeg.roundToInt()} " +
+                                        "[${uiState.currentRoomName} / ${uiState.currentFloorName}] | " +
+                                        "Haseeb(${fmtCoord(uiState.haseebPosX)}, ${fmtCoord(uiState.haseebPosY)}, ${fmtCoord(uiState.haseebPosZ)}) [${uiState.haseebAiStateLabel}]"
+                                    clipboard.setText(AnnotatedString(summary))
+                                    statusBanner = "Copied coordinates to clipboard"
+                                }
+                                .testTag("mod_copy_coords_button")
                         ) {
-                            Icon(
-                                imageVector = Icons.Default.ContentCopy,
-                                contentDescription = "Copy coordinates",
-                                tint = AmberGlow,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text("COPY", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.padding(horizontal = 12.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.ContentCopy,
+                                    contentDescription = "Copy coordinates",
+                                    tint = AmberGlow,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "COPY",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
                 }
