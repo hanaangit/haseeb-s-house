@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -39,8 +38,6 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.game.model.GameScreenState
 import com.example.game.render.HouseGLSurfaceView
-import com.example.ui.CrashReportHelper
-import com.example.ui.CrashReportOverlay
 import com.example.ui.GameHudScreen
 import com.example.ui.GameViewModel
 import com.example.ui.IntroVideoScreen
@@ -57,7 +54,6 @@ class MainActivity : ComponentActivity() {
     private val pressedMoveKeys = mutableSetOf<Int>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        CrashReportHelper.install(applicationContext)
         super.onCreate(savedInstanceState)
         window.setBackgroundDrawable(ColorDrawable(0xFF0A0809.toInt()))
         volumeControlStream = AudioManager.STREAM_MUSIC
@@ -92,7 +88,7 @@ class MainActivity : ComponentActivity() {
                     if (stageBucket != displayedBucket) {
                         curtainAlpha.animateTo(1f, tween(115, easing = FastOutSlowInEasing))
                         displayedBucket = stageBucket
-                        delay(64)
+                        delay(16)
                     }
                     if (curtainAlpha.value > 0.005f) {
                         curtainAlpha.animateTo(0f, tween(185, easing = FastOutSlowInEasing))
@@ -201,17 +197,6 @@ class MainActivity : ComponentActivity() {
                                         )
                                     )
                                 )
-                        )
-                    }
-
-                    var pendingCrash by remember { mutableStateOf(CrashReportHelper.loadPendingReport(this@MainActivity)) }
-                    pendingCrash?.let { reportText ->
-                        CrashReportOverlay(
-                            report = reportText,
-                            onDismiss = {
-                                CrashReportHelper.clearPendingReport(this@MainActivity)
-                                pendingCrash = null
-                            }
                         )
                     }
                 }

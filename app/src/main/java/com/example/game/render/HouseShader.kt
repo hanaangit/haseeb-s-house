@@ -10,7 +10,6 @@ class HouseShader {
     val aUvLoc: Int
     val aColorLoc: Int
     val aAlphaLoc: Int
-    val aBakedLightLoc: Int
 
     val uMvpLoc: Int
     val uModelLoc: Int
@@ -29,8 +28,6 @@ class HouseShader {
     val uPickupGlowLoc: Int
     val uOutlineExtrudeLoc: Int
     val uIsWaterLoc: Int
-    val uHighWaterLoc: Int
-    val uUseBakedLightLoc: Int
     val uLightPosRadLoc: Int
     val uLightColorLoc: Int
     val uLightBoundsMinLoc: Int
@@ -40,101 +37,80 @@ class HouseShader {
     init {
         val vs = compileShader(GLES20.GL_VERTEX_SHADER, VERTEX_SHADER)
         val fs = compileShader(GLES20.GL_FRAGMENT_SHADER, FRAGMENT_SHADER)
-        programId = if (vs != 0 && fs != 0) {
-            val prog = GLES20.glCreateProgram()
-            if (prog != 0) {
-                GLES20.glAttachShader(prog, vs)
-                GLES20.glAttachShader(prog, fs)
-                GLES20.glLinkProgram(prog)
-                val linkStatus = IntArray(1)
-                GLES20.glGetProgramiv(prog, GLES20.GL_LINK_STATUS, linkStatus, 0)
-                if (linkStatus[0] == 0) {
-                    android.util.Log.e("HouseShader", "Program link failed: ${GLES20.glGetProgramInfoLog(prog)}")
-                    GLES20.glDeleteProgram(prog)
-                    0
-                } else {
-                    prog
-                }
-            } else {
-                0
+        programId = GLES20.glCreateProgram().also { prog ->
+            GLES20.glAttachShader(prog, vs)
+            GLES20.glAttachShader(prog, fs)
+            GLES20.glLinkProgram(prog)
+            val linkStatus = IntArray(1)
+            GLES20.glGetProgramiv(prog, GLES20.GL_LINK_STATUS, linkStatus, 0)
+            if (linkStatus[0] == 0) {
+                android.util.Log.e("HouseShader", "Program link failed: ${GLES20.glGetProgramInfoLog(prog)}")
             }
-        } else {
-            0
         }
-        if (vs != 0) GLES20.glDeleteShader(vs)
-        if (fs != 0) GLES20.glDeleteShader(fs)
+        GLES20.glDeleteShader(vs)
+        GLES20.glDeleteShader(fs)
 
-        aPosLoc = if (programId != 0) GLES20.glGetAttribLocation(programId, "aPos") else -1
-        aNormalLoc = if (programId != 0) GLES20.glGetAttribLocation(programId, "aNormal") else -1
-        aUvLoc = if (programId != 0) GLES20.glGetAttribLocation(programId, "aUv") else -1
-        aColorLoc = if (programId != 0) GLES20.glGetAttribLocation(programId, "aColor") else -1
-        aAlphaLoc = if (programId != 0) GLES20.glGetAttribLocation(programId, "aAlpha") else -1
-        aBakedLightLoc = if (programId != 0) GLES20.glGetAttribLocation(programId, "aBakedLight") else -1
+        aPosLoc = GLES20.glGetAttribLocation(programId, "aPos")
+        aNormalLoc = GLES20.glGetAttribLocation(programId, "aNormal")
+        aUvLoc = GLES20.glGetAttribLocation(programId, "aUv")
+        aColorLoc = GLES20.glGetAttribLocation(programId, "aColor")
+        aAlphaLoc = GLES20.glGetAttribLocation(programId, "aAlpha")
 
-        uMvpLoc = if (programId != 0) GLES20.glGetUniformLocation(programId, "uMvp") else -1
-        uModelLoc = if (programId != 0) GLES20.glGetUniformLocation(programId, "uModel") else -1
-        uCameraPosLoc = if (programId != 0) GLES20.glGetUniformLocation(programId, "uCameraPos") else -1
-        uFlashDirLoc = if (programId != 0) GLES20.glGetUniformLocation(programId, "uFlashDir") else -1
-        uFlashOnLoc = if (programId != 0) GLES20.glGetUniformLocation(programId, "uFlashOn") else -1
-        uDarkModeLoc = if (programId != 0) GLES20.glGetUniformLocation(programId, "uDarkMode") else -1
-        uTimeLoc = if (programId != 0) GLES20.glGetUniformLocation(programId, "uTime") else -1
-        uTintLoc = if (programId != 0) GLES20.glGetUniformLocation(programId, "uTint") else -1
-        uTextureLoc = if (programId != 0) GLES20.glGetUniformLocation(programId, "uTexture") else -1
-        uTexMudLoc = if (programId != 0) GLES20.glGetUniformLocation(programId, "uTexMud") else -1
-        uTexGravelLoc = if (programId != 0) GLES20.glGetUniformLocation(programId, "uTexGravel") else -1
-        uIsTerrainLoc = if (programId != 0) GLES20.glGetUniformLocation(programId, "uIsTerrain") else -1
-        uIsSkyLoc = if (programId != 0) GLES20.glGetUniformLocation(programId, "uIsSky") else -1
-        uEmissiveLoc = if (programId != 0) GLES20.glGetUniformLocation(programId, "uEmissive") else -1
-        uPickupGlowLoc = if (programId != 0) GLES20.glGetUniformLocation(programId, "uPickupGlow") else -1
-        uOutlineExtrudeLoc = if (programId != 0) GLES20.glGetUniformLocation(programId, "uOutlineExtrude") else -1
-        uIsWaterLoc = if (programId != 0) GLES20.glGetUniformLocation(programId, "uIsWater") else -1
-        uHighWaterLoc = if (programId != 0) GLES20.glGetUniformLocation(programId, "uHighWater") else -1
-        uUseBakedLightLoc = if (programId != 0) GLES20.glGetUniformLocation(programId, "uUseBakedLight") else -1
-        uLightPosRadLoc = if (programId != 0) GLES20.glGetUniformLocation(programId, "uLightPosRad") else -1
-        uLightColorLoc = if (programId != 0) GLES20.glGetUniformLocation(programId, "uLightColor") else -1
-        uLightBoundsMinLoc = if (programId != 0) GLES20.glGetUniformLocation(programId, "uLightBoundsMin") else -1
-        uLightBoundsMaxLoc = if (programId != 0) GLES20.glGetUniformLocation(programId, "uLightBoundsMax") else -1
-        uActiveLightCountLoc = if (programId != 0) GLES20.glGetUniformLocation(programId, "uActiveLightCount") else -1
+        uMvpLoc = GLES20.glGetUniformLocation(programId, "uMvp")
+        uModelLoc = GLES20.glGetUniformLocation(programId, "uModel")
+        uCameraPosLoc = GLES20.glGetUniformLocation(programId, "uCameraPos")
+        uFlashDirLoc = GLES20.glGetUniformLocation(programId, "uFlashDir")
+        uFlashOnLoc = GLES20.glGetUniformLocation(programId, "uFlashOn")
+        uDarkModeLoc = GLES20.glGetUniformLocation(programId, "uDarkMode")
+        uTimeLoc = GLES20.glGetUniformLocation(programId, "uTime")
+        uTintLoc = GLES20.glGetUniformLocation(programId, "uTint")
+        uTextureLoc = GLES20.glGetUniformLocation(programId, "uTexture")
+        uTexMudLoc = GLES20.glGetUniformLocation(programId, "uTexMud")
+        uTexGravelLoc = GLES20.glGetUniformLocation(programId, "uTexGravel")
+        uIsTerrainLoc = GLES20.glGetUniformLocation(programId, "uIsTerrain")
+        uIsSkyLoc = GLES20.glGetUniformLocation(programId, "uIsSky")
+        uEmissiveLoc = GLES20.glGetUniformLocation(programId, "uEmissive")
+        uPickupGlowLoc = GLES20.glGetUniformLocation(programId, "uPickupGlow")
+        uOutlineExtrudeLoc = GLES20.glGetUniformLocation(programId, "uOutlineExtrude")
+        uIsWaterLoc = GLES20.glGetUniformLocation(programId, "uIsWater")
+        uLightPosRadLoc = GLES20.glGetUniformLocation(programId, "uLightPosRad")
+        uLightColorLoc = GLES20.glGetUniformLocation(programId, "uLightColor")
+        uLightBoundsMinLoc = GLES20.glGetUniformLocation(programId, "uLightBoundsMin")
+        uLightBoundsMaxLoc = GLES20.glGetUniformLocation(programId, "uLightBoundsMax")
+        uActiveLightCountLoc = GLES20.glGetUniformLocation(programId, "uActiveLightCount")
     }
 
     private fun compileShader(type: Int, src: String): Int {
         val shader = GLES20.glCreateShader(type)
-        if (shader == 0) return 0
         GLES20.glShaderSource(shader, src)
         GLES20.glCompileShader(shader)
         val compileStatus = IntArray(1)
         GLES20.glGetShaderiv(shader, GLES20.GL_COMPILE_STATUS, compileStatus, 0)
         if (compileStatus[0] == 0) {
             android.util.Log.e("HouseShader", "Shader compile ($type) failed: ${GLES20.glGetShaderInfoLog(shader)}")
-            GLES20.glDeleteShader(shader)
-            return 0
         }
         return shader
     }
 
     companion object {
-        // Reduced from 8 -> 4: all 26 static manor lights are baked directly into static world vertices!
-        // Dynamic lights only serve moving entities/doors/items/Haseeb with smooth cross-fade weights.
-        const val MAX_ACTIVE_LIGHTS = 4
+        const val MAX_ACTIVE_LIGHTS = 8
 
         private const val VERTEX_SHADER = """
             uniform mat4 uMvp;
             uniform mat4 uModel;
             uniform mediump float uDarkMode;
-            uniform mediump float uUseBakedLight;
             uniform float uOutlineExtrude;
             uniform int uActiveLightCount;
-            uniform vec4 uLightPosRad[4];
-            uniform vec4 uLightColor[4];
-            uniform vec4 uLightBoundsMin[4];
-            uniform vec4 uLightBoundsMax[4];
+            uniform vec4 uLightPosRad[8];
+            uniform vec4 uLightColor[8];
+            uniform vec4 uLightBoundsMin[8];
+            uniform vec4 uLightBoundsMax[8];
 
             attribute vec3 aPos;
             attribute vec3 aNormal;
             attribute vec2 aUv;
             attribute vec3 aColor;
             attribute float aAlpha;
-            attribute vec3 aBakedLight;
 
             varying vec3 vWorldPos;
             varying vec3 vNormal;
@@ -157,10 +133,10 @@ class HouseShader {
                 float distSq = dot(toLight, toLight);
                 if (distSq >= posRadSq.w) return vec3(0.0);
 
-                vec3 eLo = clamp((pos - bMinInvRad.xyz + 0.14) * 3.8, 0.0, 1.0);
-                vec3 eHi = clamp((bMax - pos + 0.14) * 3.8, 0.0, 1.0);
+                vec3 eLo = clamp((pos - bMinInvRad.xyz + 0.11) * 4.54545, 0.0, 1.0);
+                vec3 eHi = clamp((bMax - pos + 0.11) * 4.54545, 0.0, 1.0);
                 float roomMask = eLo.x * eLo.y * eLo.z * eHi.x * eHi.y * eHi.z;
-                if (roomMask <= 0.002) return vec3(0.0);
+                if (roomMask <= 0.001) return vec3(0.0);
 
                 float invD = inversesqrt(max(distSq, 0.0001));
                 float d = distSq * invD;
@@ -168,11 +144,11 @@ class HouseShader {
 
                 float nDotL = dot(n, l);
                 float directDiff = max(nDotL, 0.0);
-                float wrapBounce = clamp(nDotL * 0.35 + 0.35, 0.0, 0.45) * 0.30;
-                float diff = directDiff * 0.88 + wrapBounce;
+                float wrapBounce = clamp(nDotL * 0.35 + 0.35, 0.0, 0.45) * 0.28;
+                float diff = directDiff * 0.90 + wrapBounce;
 
                 float att = 1.0 - (d * bMinInvRad.w);
-                att = att * att * (0.40 + 0.60 * att);
+                att = att * att * (0.38 + 0.62 * att);
 
                 return colSpec.rgb * (diff * att * roomMask);
             }
@@ -187,7 +163,7 @@ class HouseShader {
                 }
                 vec4 worldPos = uModel * vec4(localPos, 1.0);
                 vec3 pos = worldPos.xyz;
-                vec3 n = normalize(uModel[0].xyz * aNormal.x + uModel[1].xyz * aNormal.y + uModel[2].xyz * aNormal.z);
+                vec3 n = normalize(mat3(uModel) * aNormal);
                 vWorldPos = pos;
                 vNormal = n;
                 vUv = aUv;
@@ -195,36 +171,31 @@ class HouseShader {
                 vAlpha = aAlpha;
 
                 if (uDarkMode < 0.5) {
-                    if (uUseBakedLight > 0.5) {
-                        // Zero-cost baked static manor lightmap: all 26 room/stair/yard lights always on, zero pop-in!
-                        vLight = aBakedLight;
-                    } else {
-                        float upMix = n.y * 0.5 + 0.5;
-                        vec3 lgt = mix(vec3(0.24, 0.25, 0.28), vec3(0.41, 0.40, 0.44), upMix);
+                    float upMix = n.y * 0.5 + 0.5;
+                    vec3 lgt = mix(vec3(0.20, 0.21, 0.24), vec3(0.35, 0.34, 0.38), upMix);
 
-                        float outSideX = clamp((abs(pos.x) - 11.42) * 5.0, 0.0, 1.0);
-                        float outFrontZ = clamp((pos.z - 9.44) * 5.0, 0.0, 1.0);
-                        float outBackZ = clamp((-8.94 - pos.z) * 5.0, 0.0, 1.0);
-                        float outRoofY = clamp((pos.y - 6.08) * 5.55, 0.0, 1.0);
-                        float isOutdoor = max(max(outSideX, outFrontZ), max(outBackZ, outRoofY));
-                        if (isOutdoor > 0.001) {
-                            float moonDiff = max(dot(n, V_MOON_DIR), 0.0);
-                            lgt += (vec3(0.11, 0.15, 0.24) + vec3(0.30, 0.39, 0.58) * moonDiff) * isOutdoor;
-                        }
-
-                        for (int i = 0; i < 4; i++) {
-                            if (i >= uActiveLightCount) break;
-                            lgt += calcVertexPointLight(
-                                uLightPosRad[i],
-                                uLightColor[i],
-                                uLightBoundsMin[i],
-                                uLightBoundsMax[i].xyz,
-                                n,
-                                pos
-                            );
-                        }
-                        vLight = lgt;
+                    float outSideX = clamp((abs(pos.x) - 11.42) * 5.0, 0.0, 1.0);
+                    float outFrontZ = clamp((pos.z - 9.44) * 5.0, 0.0, 1.0);
+                    float outBackZ = clamp((-8.94 - pos.z) * 5.0, 0.0, 1.0);
+                    float outRoofY = clamp((pos.y - 6.08) * 5.55, 0.0, 1.0);
+                    float isOutdoor = max(max(outSideX, outFrontZ), max(outBackZ, outRoofY));
+                    if (isOutdoor > 0.001) {
+                        float moonDiff = max(dot(n, V_MOON_DIR), 0.0);
+                        lgt += (vec3(0.11, 0.15, 0.24) + vec3(0.30, 0.39, 0.58) * moonDiff) * isOutdoor;
                     }
+
+                    for (int i = 0; i < 8; i++) {
+                        if (i >= uActiveLightCount) break;
+                        lgt += calcVertexPointLight(
+                            uLightPosRad[i],
+                            uLightColor[i],
+                            uLightBoundsMin[i],
+                            uLightBoundsMax[i].xyz,
+                            n,
+                            pos
+                        );
+                    }
+                    vLight = lgt;
                 } else {
                     vLight = vec3(0.008, 0.009, 0.014);
                 }
@@ -247,14 +218,13 @@ class HouseShader {
             uniform vec3 uFlashDir;
             uniform float uFlashOn;
             uniform float uDarkMode;
-            uniform float uTime;
+            uniform POS_HP float uTime;
             uniform vec3 uTint;
             uniform float uIsTerrain;
             uniform float uIsSky;
             uniform float uEmissive;
             uniform float uPickupGlow;
             uniform float uIsWater;
-            uniform float uHighWater;
 
             varying POS_HP vec3 vWorldPos;
             varying vec3 vNormal;
@@ -284,26 +254,30 @@ class HouseShader {
 
             vec3 renderRealisticNightSky(vec3 dir) {
                 float elev = clamp(dir.y, -0.15, 1.0);
+                // Natural clear-night atmospheric Rayleigh gradient: dark indigo horizon -> deep obsidian zenith
                 vec3 horizonCol = vec3(0.070, 0.098, 0.165);
                 vec3 midSkyCol = vec3(0.028, 0.044, 0.088);
                 vec3 zenithCol = vec3(0.008, 0.014, 0.032);
                 vec3 col = mix(horizonCol, midSkyCol, smoothstep(-0.02, 0.24, elev));
                 col = mix(col, zenithCol, smoothstep(0.20, 0.80, elev));
 
+                // Subtle cube-projected sky coordinates avoid dome seams or zenith UV pinching
                 vec3 ad = abs(dir);
                 vec2 skyUv = (ad.y > ad.x && ad.y > ad.z)
                     ? dir.xz / max(ad.y, 0.15)
                     : ((ad.x > ad.z) ? dir.zy / max(ad.x, 0.15) : dir.xy / max(ad.z, 0.15));
 
+                // High-altitude thin drifting moonlit clouds
                 float horizonVis = smoothstep(0.02, 0.26, elev);
                 if (elev > 0.02) {
-                    if (uHighWater > 0.5) {
-                        vec2 cloudProj = dir.xz / (elev + 0.22);
-                        vec2 drift = vec2(uTime * 0.012, uTime * 0.005);
-                        float c1 = vnoise(cloudProj * 1.45 + drift);
-                        col = mix(col, vec3(0.11, 0.15, 0.24), smoothstep(0.56, 0.88, c1) * horizonVis * 0.36);
-                    }
+                    vec2 cloudProj = dir.xz / (elev + 0.22);
+                    vec2 drift = vec2(uTime * 0.012, uTime * 0.005);
+                    float c1 = vnoise(cloudProj * 1.45 + drift);
+                    float c2 = vnoise(cloudProj * 3.10 - drift * 0.7);
+                    float wisp = smoothstep(0.56, 0.88, c1 * 0.68 + c2 * 0.32) * horizonVis;
+                    col = mix(col, vec3(0.11, 0.15, 0.24), wisp * 0.42);
 
+                    // Crisp pinpoint starfield gated above horizon
                     vec2 starGrid = skyUv * 84.0;
                     vec2 starCell = floor(starGrid);
                     vec2 starSub = fract(starGrid) - 0.5;
@@ -312,19 +286,24 @@ class HouseShader {
                         vec2 starJitter = vec2(hash21(starCell + 13.7), hash21(starCell + 29.3)) - 0.5;
                         float distToStar = length(starSub - starJitter * 0.55);
                         float starSpot = smoothstep(0.14, 0.015, distToStar);
-                        float twinkle = 0.78 + 0.22 * sin(uTime * 2.0 + rnd * 40.0);
-                        vec3 starCol = mix(vec3(0.84, 0.90, 1.0), vec3(1.0, 0.94, 0.84), hash21(starCell + 71.1));
-                        col += starCol * starSpot * twinkle * horizonVis * 0.85;
+                        float twinkle = 0.72 + 0.28 * sin(uTime * (1.8 + rnd * 3.0) + rnd * 40.0);
+                        float starTint = hash21(starCell + 71.1);
+                        vec3 starCol = mix(vec3(0.84, 0.90, 1.0), vec3(1.0, 0.94, 0.84), starTint);
+                        col += starCol * starSpot * twinkle * horizonVis * (1.0 - wisp * 0.75) * 0.85;
                     }
                 }
 
+                // Crisp natural pale full moon + soft atmospheric halo
                 float mDot = max(dot(dir, MOON_DIR), 0.0);
                 float moonDisc = smoothstep(0.99855, 0.99895, mDot);
+                float maria = vnoise(dir.xy * 42.0) * 0.12;
+                vec3 moonSurface = vec3(0.96, 0.95, 0.89) * (1.0 - maria);
                 float innerHalo = pow(mDot, 70.0) * 0.36;
                 float outerGlow = pow(mDot, 10.0) * 0.11;
                 col += vec3(0.32, 0.42, 0.62) * outerGlow + vec3(0.68, 0.76, 0.92) * innerHalo;
-                col = mix(col, vec3(0.94, 0.93, 0.87), moonDisc);
+                col = mix(col, moonSurface, moonDisc);
 
+                // Ground mist band smoothly meeting distant forest horizon
                 col = mix(vec3(0.036, 0.050, 0.088), col, smoothstep(-0.08, 0.10, elev));
                 if (uDarkMode > 0.5) {
                     col *= 0.30;
@@ -364,7 +343,9 @@ class HouseShader {
                     if (flashMask <= 0.02) discard;
                     float fogDensityOut = mix(0.010, 0.030, uDarkMode);
                     float fogFactorOut = clamp(exp(-camDist * fogDensityOut), 0.0, 1.0);
-                    gl_FragColor = vec4(vec3(1.0, 0.87, 0.46), flashMask * fogFactorOut * 0.92);
+                    float outAlpha = flashMask * fogFactorOut * 0.92;
+                    vec3 outlineCol = vec3(1.0, 0.87, 0.46);
+                    gl_FragColor = vec4(outlineCol, outAlpha);
                     return;
                 }
 
@@ -372,7 +353,8 @@ class HouseShader {
                 if (uIsWater > 0.5) {
                     vec2 wp = vWorldPos.xz;
                     float r1 = sin(wp.x * 3.8 + uTime * 1.35 + wp.y * 2.1) * 0.028;
-                    sampleUv = wp * 0.52 + vec2(r1 + uTime * 0.022, -uTime * 0.015);
+                    float r2 = cos(wp.y * 4.5 - uTime * 1.05 - wp.x * 2.6) * 0.024;
+                    sampleUv = wp * 0.52 + vec2(r1 + uTime * 0.022, r2 - uTime * 0.015);
                 }
 
                 vec4 texSample4 = texture2D(uTexture, sampleUv);
@@ -411,23 +393,20 @@ class HouseShader {
                 vec3 litColor = baseColor * lighting + baseColor * uEmissive;
 
                 if (uIsWater > 0.5) {
+                    // Rippled water normal + Fresnel sky reflection + moon specular shimmer
+                    vec2 wp = vWorldPos.xz;
+                    float wx = cos(wp.x * 5.2 + uTime * 1.65 + wp.y * 1.8) * 0.095;
+                    float wz = sin(wp.y * 6.0 - uTime * 1.40 + wp.x * 2.4) * 0.095;
+                    vec3 wn = normalize(vec3(wx, 1.0, wz));
+                    float fresnel = pow(1.0 - clamp(dot(wn, viewDir), 0.0, 1.0), 3.0);
+                    vec3 skyReflect = mix(vec3(0.05, 0.11, 0.19), vec3(0.18, 0.28, 0.44), fresnel);
+                    vec3 moonHalf = normalize(MOON_DIR + viewDir);
+                    float moonSpec = pow(max(dot(wn, moonHalf), 0.0), 48.0);
+                    float waveBand = sin(wp.x * 4.4 + wp.y * 3.2 - uTime * 1.8) * 0.5 + 0.5;
+                    float causticGlint = texSample4.b * waveBand * 0.22;
                     float waterLightMask = (uDarkMode < 0.5) ? 1.0 : (0.04 + flashSpot * 0.85);
-                    if (uHighWater > 0.5) {
-                        vec2 wp = vWorldPos.xz;
-                        float wx = cos(wp.x * 5.2 + uTime * 1.65 + wp.y * 1.8) * 0.095;
-                        float wz = sin(wp.y * 6.0 - uTime * 1.40 + wp.x * 2.4) * 0.095;
-                        vec3 wn = normalize(vec3(wx, 1.0, wz));
-                        float fresnel = pow(1.0 - clamp(dot(wn, viewDir), 0.0, 1.0), 3.0);
-                        vec3 skyReflect = mix(vec3(0.05, 0.11, 0.19), vec3(0.18, 0.28, 0.44), fresnel);
-                        vec3 moonHalf = normalize(MOON_DIR + viewDir);
-                        float moonSpec = pow(max(dot(wn, moonHalf), 0.0), 48.0);
-                        float causticGlint = texSample4.b * (sin(wp.x * 4.4 + wp.y * 3.2 - uTime * 1.8) * 0.5 + 0.5) * 0.22;
-                        vec3 specCol = vec3(0.76, 0.88, 1.0) * (moonSpec * 0.72 + causticGlint);
-                        litColor = mix(litColor, skyReflect * waterLightMask, 0.28 + fresnel * 0.42) + specCol * waterLightMask;
-                    } else {
-                        vec3 skyReflect = vec3(0.11, 0.18, 0.30);
-                        litColor = mix(litColor, skyReflect * waterLightMask, 0.34);
-                    }
+                    vec3 specCol = vec3(0.76, 0.88, 1.0) * (moonSpec * 0.72 + causticGlint);
+                    litColor = mix(litColor, skyReflect * waterLightMask, 0.28 + fresnel * 0.42) + specCol * waterLightMask;
                 }
 
                 float fogDensity = mix(0.010, 0.030, uDarkMode);

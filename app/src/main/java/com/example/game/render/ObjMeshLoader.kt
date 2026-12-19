@@ -14,7 +14,6 @@ import kotlin.math.sqrt
  */
 object ObjMeshLoader {
     private const val TAG = "ObjMeshLoader"
-    private val WHITESPACE_REGEX = Regex("\\s+")
 
     fun loadAsset(
         context: Context?,
@@ -60,7 +59,7 @@ object ObjMeshLoader {
             val rawLine = reader.readLine() ?: break
             val line = rawLine.trim()
             if (line.isEmpty() || line.startsWith('#')) continue
-            val parts = line.split(WHITESPACE_REGEX)
+            val parts = line.split(Regex("\\s+"))
             when (parts[0]) {
                 "v" -> if (parts.size >= 4) {
                     val x = parts[1].toFloatOrNull() ?: 0f

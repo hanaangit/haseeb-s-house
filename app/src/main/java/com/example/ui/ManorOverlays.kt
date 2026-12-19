@@ -113,38 +113,84 @@ fun LoadingManorScreen(
 ) {
     val infinite = rememberInfiniteTransition(label = "manor_loader")
     val keySwing by infinite.animateFloat(
-        initialValue = -14f,
-        targetValue = 14f,
-        animationSpec = infiniteRepeatable(tween(950, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        initialValue = -16f,
+        targetValue = 16f,
+        animationSpec = infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "key_swing"
     )
-    val haloScale = 1.0f
-    val crestRotation = 0f
+    val haloScale by infinite.animateFloat(
+        initialValue = 0.94f,
+        targetValue = 1.12f,
+        animationSpec = infiniteRepeatable(tween(1300, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "halo_scale"
+    )
+    val crestRotation by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(tween(18000, easing = LinearEasing), RepeatMode.Restart),
+        label = "crest_rotation"
+    )
     val cornerSpinnerRotation by infinite.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(1100, easing = LinearEasing), RepeatMode.Restart),
+        animationSpec = infiniteRepeatable(tween(1050, easing = LinearEasing), RepeatMode.Restart),
         label = "corner_spinner_rotation"
+    )
+    val particlePhase by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(5200, easing = LinearEasing), RepeatMode.Restart),
+        label = "particles"
     )
 
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.radialGradient(
-                    colors = listOf(
-                        Color(0xFF2B1813),
-                        Color(0xFF160E0C),
-                        ManorVoid
-                    )
-                )
-            )
+            .background(ManorVoid)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null
             ) {}
     ) {
+        // Rusted iron radial forge backdrop with drifting candlelit embers & manor ring
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            drawRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color(0xFF2B1813),
+                        Color(0xFF160E0C),
+                        ManorVoid
+                    ),
+                    radius = size.maxDimension * 0.68f
+                )
+            )
+            drawCircle(
+                color = RivetBronze.copy(alpha = 0.12f),
+                radius = size.minDimension * 0.36f,
+                style = Stroke(width = 1.3.dp.toPx())
+            )
+            drawCircle(
+                color = WaxSealCrimson.copy(alpha = 0.14f),
+                radius = size.minDimension * 0.44f,
+                style = Stroke(width = 1.dp.toPx())
+            )
+            val emberCount = 26
+            for (i in 0 until emberCount) {
+                val baseX = ((i * 73) % 100) / 100f
+                val drift = sin((particlePhase * 2f * PI + i).toDouble()).toFloat() * 0.024f
+                val yFrac = 1f - ((particlePhase + i * 0.13f) % 1f)
+                val xPx = (baseX + drift) * size.width
+                val yPx = yFrac * size.height
+                val alpha = (sin(yFrac * PI).toFloat() * 0.50f).coerceIn(0.04f, 0.50f)
+                val radius = 1.6f + (i % 4) * 1.2f
+                drawCircle(
+                    color = if (i % 3 == 0) BloodRust.copy(alpha = alpha) else AmberGlow.copy(alpha = alpha),
+                    radius = radius,
+                    center = Offset(xPx, yPx)
+                )
+            }
+        }
 
         if (isStartup) {
             Column(

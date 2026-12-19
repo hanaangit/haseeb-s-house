@@ -3,9 +3,7 @@ package com.example.game.render
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Rect
 import android.opengl.GLES20
 import android.opengl.GLUtils
 import com.example.R
@@ -66,93 +64,69 @@ object TextureAtlasBuilder {
      * Uploads dedicated high-resolution GL textures (bundled CC0 photo maps + paintings)
      * for HouseRenderer static geometry, doors, props, items, and wall-mounted artwork.
      */
-    fun uploadMaterialTextures(
-        context: Context,
-        profile: QualityProfile = QualityProfile.BALANCED
-    ): Map<Int, Int> {
+    fun uploadMaterialTextures(context: Context): Map<Int, Int> {
         val map = HashMap<Int, Int>(36)
-        val cap = minOf(profile.maxTextureSize, queryMaxTextureSize())
-        val targetConfig = if (profile.useRgb565) Bitmap.Config.RGB_565 else Bitmap.Config.ARGB_8888
 
-        fun gen(matId: Int, size: Int, repeat: Boolean, preserveAlpha: Boolean = false, builder: (IntArray, Int) -> Unit) {
-            val effSize = minOf(size, cap).coerceAtLeast(32)
-            map[matId] = try {
-                val px = IntArray(effSize * effSize)
-                builder(px, effSize)
-                val rawBmp = Bitmap.createBitmap(px, effSize, effSize, Bitmap.Config.ARGB_8888)
-                val bmp = if (!preserveAlpha && targetConfig == Bitmap.Config.RGB_565) {
-                    runCatching { rawBmp.copy(Bitmap.Config.RGB_565, false) }.getOrNull()?.also { rawBmp.recycle() } ?: rawBmp
-                } else {
-                    rawBmp
-                }
-                uploadBitmapToGl(bmp, repeat = repeat).also { bmp.recycle() }
-            } catch (_: Throwable) {
-                0
-            }
+        fun gen(matId: Int, size: Int, repeat: Boolean, builder: (IntArray, Int) -> Unit) {
+            val px = IntArray(size * size)
+            builder(px, size)
+            val bmp = Bitmap.createBitmap(px, size, size, Bitmap.Config.ARGB_8888)
+            map[matId] = uploadBitmapToGl(bmp, repeat = repeat)
+            bmp.recycle()
         }
 
-        // Real bundled CC0 photographic materials (RGB_565 opaque, auto-downsampled on 2-3 GB RAM phones)
-        map[TILE_OAK_FLOOR] = uploadDrawableTexture(context, R.drawable.tex_oak_floor, repeat = true, profile = profile)
-        map[TILE_WALLPAPER] = uploadDrawableTexture(context, R.drawable.tex_wallpaper, repeat = true, profile = profile)
-        map[TILE_KITCHEN] = uploadDrawableTexture(context, R.drawable.tex_kitchen_tile, repeat = true, profile = profile)
-        map[TILE_BATHROOM] = uploadDrawableTexture(context, R.drawable.tex_cream_marble, repeat = true, profile = profile)
-        map[TILE_BASEMENT_STONE] = uploadDrawableTexture(context, R.drawable.tex_basement_stone, repeat = true, profile = profile)
-        map[TILE_MAHOGANY] = uploadDrawableTexture(context, R.drawable.tex_mahogany_wood, repeat = true, profile = profile)
-        map[TILE_RUG_RED] = uploadDrawableTexture(context, R.drawable.tex_persian_rug, repeat = false, profile = profile)
-        map[TILE_FABRIC_SOFA] = uploadDrawableTexture(context, R.drawable.tex_velvet_fabric, repeat = true, profile = profile)
-        map[TILE_FIREPLACE_BRICK] = uploadDrawableTexture(context, R.drawable.tex_fireplace_brick, repeat = true, profile = profile)
-        map[TILE_CEILING] = uploadDrawableTexture(context, R.drawable.tex_plaster_ceiling, repeat = true, profile = profile)
-        map[TILE_METAL] = uploadDrawableTexture(context, R.drawable.tex_brushed_metal, repeat = true, profile = profile)
+        // Real bundled CC0 photographic materials (512x512 seamless tiles & doors)
+        map[TILE_OAK_FLOOR] = uploadDrawableTexture(context, R.drawable.tex_oak_floor, repeat = true)
+        map[TILE_WALLPAPER] = uploadDrawableTexture(context, R.drawable.tex_wallpaper, repeat = true)
+        map[TILE_KITCHEN] = uploadDrawableTexture(context, R.drawable.tex_kitchen_tile, repeat = true)
+        map[TILE_BATHROOM] = uploadDrawableTexture(context, R.drawable.tex_cream_marble, repeat = true)
+        map[TILE_BASEMENT_STONE] = uploadDrawableTexture(context, R.drawable.tex_basement_stone, repeat = true)
+        map[TILE_MAHOGANY] = uploadDrawableTexture(context, R.drawable.tex_mahogany_wood, repeat = true)
+        map[TILE_RUG_RED] = uploadDrawableTexture(context, R.drawable.tex_persian_rug, repeat = false)
+        map[TILE_FABRIC_SOFA] = uploadDrawableTexture(context, R.drawable.tex_velvet_fabric, repeat = true)
+        map[TILE_FIREPLACE_BRICK] = uploadDrawableTexture(context, R.drawable.tex_fireplace_brick, repeat = true)
+        map[TILE_CEILING] = uploadDrawableTexture(context, R.drawable.tex_plaster_ceiling, repeat = true)
+        map[TILE_METAL] = uploadDrawableTexture(context, R.drawable.tex_brushed_metal, repeat = true)
         gen(TILE_PAINTING, 256, repeat = false) { px, s -> renderFallbackPortrait(px, s) }
-        map[TILE_WHITE_SOLID] = uploadDrawableTexture(context, R.drawable.tex_porcelain, repeat = true, profile = profile)
-        gen(TILE_LAMP_GLOW, 128, repeat = false) { px, s -> renderLampGlow(px, s) }
-        map[TILE_GRANITE] = uploadDrawableTexture(context, R.drawable.tex_dark_granite, repeat = true, profile = profile)
-        map[TILE_FOLIAGE] = uploadDrawableTexture(context, R.drawable.tex_foliage_turf, repeat = true, profile = profile)
+        map[TILE_WHITE_SOLID] = uploadDrawableTexture(context, R.drawable.tex_porcelain, repeat = true)
+        gen(TILE_LAMP_GLOW, 256, repeat = false) { px, s -> renderLampGlow(px, s) }
+        map[TILE_GRANITE] = uploadDrawableTexture(context, R.drawable.tex_dark_granite, repeat = true)
+        map[TILE_FOLIAGE] = uploadDrawableTexture(context, R.drawable.tex_foliage_turf, repeat = true)
 
-        map[MAT_WASHROOM_SLATE] = uploadDrawableTexture(context, R.drawable.tex_washroom_slate, repeat = true, profile = profile)
-        map[MAT_OAK_FURNITURE] = uploadDrawableTexture(context, R.drawable.tex_oak_furniture, repeat = true, profile = profile)
-        map[MAT_DOOR_WOOD] = uploadDrawableTexture(context, R.drawable.tex_door_wood, repeat = true, profile = profile)
-        map[MAT_DOOR_GATE] = uploadDrawableTexture(context, R.drawable.tex_iron_gate, repeat = true, profile = profile)
-        map[MAT_BED_LINEN] = uploadDrawableTexture(context, R.drawable.tex_bed_linen, repeat = true, profile = profile)
-        map[MAT_ROOF_SHINGLE] = uploadDrawableTexture(context, R.drawable.tex_roof_shingle, repeat = true, profile = profile)
-        map[MAT_BARK_PINE] = uploadDrawableTexture(context, R.drawable.tex_pine_bark, repeat = true, profile = profile)
-        gen(MAT_NIGHT_SKY, 256, repeat = true) { px, s -> renderHauntedNightSky(px, s) }
-        gen(MAT_MOON_DISC, 128, repeat = false, preserveAlpha = true) { px, s -> renderPaleMoonDisc(px, s) }
-        gen(MAT_EXT_WINDOW_GLOW, 128, repeat = false) { px, s -> renderLitManorWindow(px, s) }
+        map[MAT_WASHROOM_SLATE] = uploadDrawableTexture(context, R.drawable.tex_washroom_slate, repeat = true)
+        map[MAT_OAK_FURNITURE] = uploadDrawableTexture(context, R.drawable.tex_oak_furniture, repeat = true)
+        map[MAT_DOOR_WOOD] = uploadDrawableTexture(context, R.drawable.tex_door_wood, repeat = true)
+        map[MAT_DOOR_GATE] = uploadDrawableTexture(context, R.drawable.tex_iron_gate, repeat = true)
+        map[MAT_BED_LINEN] = uploadDrawableTexture(context, R.drawable.tex_bed_linen, repeat = true)
+        map[MAT_ROOF_SHINGLE] = uploadDrawableTexture(context, R.drawable.tex_roof_shingle, repeat = true)
+        map[MAT_BARK_PINE] = uploadDrawableTexture(context, R.drawable.tex_pine_bark, repeat = true)
+        gen(MAT_NIGHT_SKY, 512, repeat = true) { px, s -> renderHauntedNightSky(px, s) }
+        gen(MAT_MOON_DISC, 256, repeat = false) { px, s -> renderPaleMoonDisc(px, s) }
+        gen(MAT_EXT_WINDOW_GLOW, 256, repeat = false) { px, s -> renderLitManorWindow(px, s) }
 
-        map[MAT_PAINTING_ADAM] = uploadDrawableTexture(context, R.drawable.painting_creation_adam, repeat = false, profile = profile)
-        map[MAT_PAINTING_MONA] = uploadDrawableTexture(context, R.drawable.painting_mona_lisa, repeat = false, profile = profile)
-        map[MAT_PAINTING_PEARL] = uploadDrawableTexture(context, R.drawable.painting_pearl_earring, repeat = false, profile = profile)
-        map[MAT_PAINTING_SCREAM] = uploadDrawableTexture(context, R.drawable.painting_the_scream, repeat = false, profile = profile)
-        map[MAT_PAINTING_STARRY] = uploadDrawableTexture(context, R.drawable.painting_starry_night, repeat = false, profile = profile)
-        map[MAT_PAINTING_NIGHT_WATCH] = uploadDrawableTexture(context, R.drawable.painting_night_watch, repeat = false, profile = profile)
-        map[MAT_GRAVEL_PATH] = uploadDrawableTexture(context, R.drawable.tex_gravel_path, repeat = true, profile = profile)
-        map[MAT_MUD_SOIL] = uploadDrawableTexture(context, R.drawable.tex_mud_soil, repeat = true, profile = profile)
+        map[MAT_PAINTING_ADAM] = uploadDrawableTexture(context, R.drawable.painting_creation_adam, repeat = false)
+        map[MAT_PAINTING_MONA] = uploadDrawableTexture(context, R.drawable.painting_mona_lisa, repeat = false)
+        map[MAT_PAINTING_PEARL] = uploadDrawableTexture(context, R.drawable.painting_pearl_earring, repeat = false)
+        map[MAT_PAINTING_SCREAM] = uploadDrawableTexture(context, R.drawable.painting_the_scream, repeat = false)
+        map[MAT_PAINTING_STARRY] = uploadDrawableTexture(context, R.drawable.painting_starry_night, repeat = false)
+        map[MAT_PAINTING_NIGHT_WATCH] = uploadDrawableTexture(context, R.drawable.painting_night_watch, repeat = false)
+        map[MAT_GRAVEL_PATH] = uploadDrawableTexture(context, R.drawable.tex_gravel_path, repeat = true)
+        map[MAT_MUD_SOIL] = uploadDrawableTexture(context, R.drawable.tex_mud_soil, repeat = true)
         gen(MAT_WATER, 256, repeat = true) { px, s -> renderMoonlitWaterTexture(px, s) }
 
         return map
     }
 
     /**
-     * Builds a compact 4x4 texture atlas scaled to the active device QualityProfile
-     * (512x512 on LOW, 768x768 on BALANCED, 1024x1024 on HIGH) in RGB_565.
+     * Builds a crisp 1024x1024 4x4 texture atlas (256x256 per tile) from the bundled CC0
+     * photographic textures for items, props, and MenuHaseebView.
      */
-    fun uploadHouseAtlasTexture(
-        context: Context,
-        profile: QualityProfile = QualityProfile.BALANCED
-    ): Int {
-        val maxGl = queryMaxTextureSize()
-        val tile = minOf(profile.atlasTileSize, 128, maxGl / 4).coerceAtLeast(64)
+    fun uploadHouseAtlasTexture(context: Context): Int {
+        val tile = 256
         val atlasSize = tile * 4
-        val atlasConfig = if (profile.useRgb565) Bitmap.Config.RGB_565 else Bitmap.Config.ARGB_8888
-        val atlasBmp = try {
-            Bitmap.createBitmap(atlasSize, atlasSize, atlasConfig)
-        } catch (_: Throwable) {
-            return 0
-        }
-        val canvas = Canvas(atlasBmp)
-        val dstRect = Rect()
+        val atlasPixels = IntArray(atlasSize * atlasSize)
         val buf = IntArray(tile * tile)
+        val opts = BitmapFactory.Options().apply { inScaled = false }
 
         val drawableTiles: Map<Int, Int> = mapOf(
             TILE_OAK_FLOOR to R.drawable.tex_oak_floor,
@@ -172,133 +146,59 @@ object TextureAtlasBuilder {
         )
 
         for (idx in 0 until 16) {
-            val ox = (idx % 4) * tile
-            val oy = (idx / 4) * tile
-            dstRect.set(ox, oy, ox + tile, oy + tile)
-
             val resId = drawableTiles[idx]
             if (resId != null) {
-                val raw = decodeSampledResource(context, resId, tile, atlasConfig)
-                if (raw != null) {
-                    canvas.drawBitmap(raw, null, dstRect, null)
-                    raw.recycle()
+                val raw = BitmapFactory.decodeResource(context.resources, resId, opts)
+                val scaled = if (raw.width == tile && raw.height == tile) raw else {
+                    Bitmap.createScaledBitmap(raw, tile, tile, true).also { raw.recycle() }
                 }
+                scaled.getPixels(buf, 0, tile, 0, 0, tile, tile)
+                scaled.recycle()
+            } else if (idx == TILE_LAMP_GLOW) {
+                renderLampGlow(buf, tile)
             } else {
-                try {
-                    if (idx == TILE_LAMP_GLOW) {
-                        renderLampGlow(buf, tile)
-                    } else {
-                        renderFallbackPortrait(buf, tile)
-                    }
-                    val procBmp = Bitmap.createBitmap(buf, tile, tile, Bitmap.Config.ARGB_8888)
-                    canvas.drawBitmap(procBmp, null, dstRect, null)
-                    procBmp.recycle()
-                } catch (_: Throwable) {
-                    // Leave tile blank rather than aborting atlas upload
-                }
+                renderFallbackPortrait(buf, tile)
+            }
+
+            val col = idx % 4
+            val row = idx / 4
+            val ox = col * tile
+            val oy = row * tile
+            for (y in 0 until tile) {
+                System.arraycopy(buf, y * tile, atlasPixels, (oy + y) * atlasSize + ox, tile)
             }
         }
 
-        val texId = uploadBitmapToGl(atlasBmp, repeat = false)
-        atlasBmp.recycle()
+        val bmp = Bitmap.createBitmap(atlasPixels, atlasSize, atlasSize, Bitmap.Config.ARGB_8888)
+        val texId = uploadBitmapToGl(bmp, repeat = false)
+        bmp.recycle()
         return texId
     }
 
-    fun uploadHaseebTexture(
-        context: Context,
-        profile: QualityProfile = QualityProfile.BALANCED
-    ): Int = uploadDrawableTexture(context, R.drawable.tex_haseeb_atlas, repeat = false, profile = profile)
+    fun uploadHaseebTexture(context: Context): Int =
+        uploadDrawableTexture(context, R.drawable.tex_haseeb_atlas, repeat = false)
 
-    internal fun queryMaxTextureSize(): Int {
-        return try {
-            val arr = IntArray(1)
-            GLES20.glGetIntegerv(GLES20.GL_MAX_TEXTURE_SIZE, arr, 0)
-            if (arr[0] in 256..16384) arr[0] else 1024
-        } catch (_: Throwable) {
-            1024
-        }
-    }
-
-    internal fun computeSampleSize(srcW: Int, srcH: Int, maxDim: Int): Int {
-        if (srcW <= 0 || srcH <= 0 || maxDim <= 0) return 1
-        var sample = 1
-        while (srcW / sample > maxDim || srcH / sample > maxDim) {
-            sample = sample shl 1
-        }
-        return sample
-    }
-
-    private fun decodeSampledResource(
-        context: Context,
-        resId: Int,
-        maxDim: Int,
-        preferredConfig: Bitmap.Config
-    ): Bitmap? {
-        val bounds = BitmapFactory.Options().apply {
-            inJustDecodeBounds = true
-            inScaled = false
-        }
-        runCatching { BitmapFactory.decodeResource(context.resources, resId, bounds) }
-        var sampleSize = computeSampleSize(bounds.outWidth, bounds.outHeight, maxDim)
-        repeat(3) {
-            try {
-                val opts = BitmapFactory.Options().apply {
-                    inScaled = false
-                    inSampleSize = sampleSize
-                    inPreferredConfig = preferredConfig
-                }
-                return BitmapFactory.decodeResource(context.resources, resId, opts)
-            } catch (_: OutOfMemoryError) {
-                sampleSize = sampleSize shl 1
-            } catch (_: Throwable) {
-                return null
-            }
-        }
-        return null
-    }
-
-    private fun uploadDrawableTexture(
-        context: Context,
-        resId: Int,
-        repeat: Boolean,
-        profile: QualityProfile = QualityProfile.BALANCED
-    ): Int {
-        val maxDim = minOf(profile.maxTextureSize, queryMaxTextureSize()).coerceAtLeast(128)
-        val preferred = if (profile.useRgb565) Bitmap.Config.RGB_565 else Bitmap.Config.ARGB_8888
-        val bmp = decodeSampledResource(context, resId, maxDim, preferred) ?: return 0
+    private fun uploadDrawableTexture(context: Context, resId: Int, repeat: Boolean): Int {
+        val opts = BitmapFactory.Options().apply { inScaled = false }
+        val bmp = BitmapFactory.decodeResource(context.resources, resId, opts)
         val texId = uploadBitmapToGl(bmp, repeat = repeat)
         bmp.recycle()
         return texId
     }
 
-    internal fun isPowerOfTwo(n: Int): Boolean = n > 0 && (n and (n - 1)) == 0
-
     private fun uploadBitmapToGl(bitmap: Bitmap, repeat: Boolean): Int {
-        if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) return 0
-        val isPot = isPowerOfTwo(bitmap.width) && isPowerOfTwo(bitmap.height)
-        return try {
-            val ids = IntArray(1)
-            GLES20.glGenTextures(1, ids, 0)
-            if (ids[0] == 0) return 0
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, ids[0])
-            val minFilter = if (isPot) GLES20.GL_LINEAR_MIPMAP_NEAREST else GLES20.GL_LINEAR
-            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, minFilter)
-            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
-            val wrap = if (repeat && isPot) GLES20.GL_REPEAT else GLES20.GL_CLAMP_TO_EDGE
-            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, wrap)
-            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, wrap)
-            GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bitmap, 0)
-            if (isPot) {
-                GLES20.glGenerateMipmap(GLES20.GL_TEXTURE_2D)
-                if (GLES20.glGetError() != GLES20.GL_NO_ERROR) {
-                    GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
-                }
-            }
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
-            ids[0]
-        } catch (_: Throwable) {
-            0
-        }
+        val ids = IntArray(1)
+        GLES20.glGenTextures(1, ids, 0)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, ids[0])
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR_MIPMAP_NEAREST)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+        val wrap = if (repeat) GLES20.GL_REPEAT else GLES20.GL_CLAMP_TO_EDGE
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, wrap)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, wrap)
+        GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bitmap, 0)
+        GLES20.glGenerateMipmap(GLES20.GL_TEXTURE_2D)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+        return ids[0]
     }
 
     // =========================================================================

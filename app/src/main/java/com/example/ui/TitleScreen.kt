@@ -157,10 +157,6 @@ fun TitleScreen(
         }
     }
 
-    androidx.compose.runtime.LaunchedEffect(anyModalOpen, menuGlView) {
-        menuGlView.setRenderPaused(anyModalOpen)
-    }
-
     DisposableEffect(lifecycleOwner, menuGlView) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {

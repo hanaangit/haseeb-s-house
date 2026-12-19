@@ -107,16 +107,8 @@ open class GLTextureView(context: Context) : TextureView(context), TextureView.S
     }
 
     override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
-        val thread = glThread
-        return if (thread != null) {
-            // Return false so Android never frees the SurfaceTexture while GLThread may still swap/draw.
-            // GLThread destroys its EGLSurface first and then releases this SurfaceTexture safely.
-            thread.scheduleSurfaceRelease(surface)
-            false
-        } else {
-            runCatching { surface.release() }
-            true
-        }
+        glThread?.surfaceDestroyed()
+        return true
     }
 
     override fun onSurfaceTextureUpdated(surface: SurfaceTexture) = Unit
@@ -148,13 +140,11 @@ open class GLTextureView(context: Context) : TextureView(context), TextureView.S
         private var paused = false
         private var hasSurface = false
         private var surfaceTexture: SurfaceTexture? = null
-        private val pendingReleaseSurfaces = ArrayList<SurfaceTexture>(2)
         private var width = 0
         private var height = 0
         private var sizeChanged = true
         private var requestRender = true
         private var mode = RENDERMODE_CONTINUOUSLY
-        private var consecutiveDrawErrors = 0
 
         private var haveEglContext = false
         private var haveEglSurface = false
@@ -224,39 +214,14 @@ open class GLTextureView(context: Context) : TextureView(context), TextureView.S
             }
         }
 
-        fun scheduleSurfaceRelease(st: SurfaceTexture) {
+        fun surfaceDestroyed() {
             synchronized(lock) {
-                if (surfaceTexture === st) {
-                    surfaceTexture = null
-                    hasSurface = false
-                }
-                if (pendingReleaseSurfaces.none { it === st }) {
-                    pendingReleaseSurfaces.add(st)
-                }
-                lock.notifyAll()
-            }
-        }
-
-        fun requestExitAndWait() {
-            synchronized(lock) {
-                shouldExit = true
                 hasSurface = false
-                surfaceTexture?.let { st ->
-                    if (pendingReleaseSurfaces.none { it === st }) {
-                        pendingReleaseSurfaces.add(st)
-                    }
-                    surfaceTexture = null
-                }
+                surfaceTexture = null
                 lock.notifyAll()
-                val deadline = System.currentTimeMillis() + 180L
-                while (!exited) {
-                    val remaining = deadline - System.currentTimeMillis()
-                    if (remaining <= 0L) {
-                        Log.w(TAG, "GLTextureThread continuing async teardown to avoid ANR")
-                        break
-                    }
+                while (!exited && haveEglSurface) {
                     try {
-                        lock.wait(remaining)
+                        lock.wait()
                     } catch (_: InterruptedException) {
                         currentThread().interrupt()
                         break
@@ -265,13 +230,18 @@ open class GLTextureView(context: Context) : TextureView(context), TextureView.S
             }
         }
 
-        private fun drainPendingSurfaceReleases() {
-            val toRelease: List<SurfaceTexture> = synchronized(lock) {
-                if (pendingReleaseSurfaces.isEmpty()) return
-                ArrayList(pendingReleaseSurfaces).also { pendingReleaseSurfaces.clear() }
-            }
-            for (st in toRelease) {
-                runCatching { st.release() }
+        fun requestExitAndWait() {
+            synchronized(lock) {
+                shouldExit = true
+                lock.notifyAll()
+                while (!exited) {
+                    try {
+                        lock.wait()
+                    } catch (_: InterruptedException) {
+                        currentThread().interrupt()
+                        break
+                    }
+                }
             }
         }
 
@@ -280,12 +250,10 @@ open class GLTextureView(context: Context) : TextureView(context), TextureView.S
                 guardedRun()
             } catch (t: Throwable) {
                 Log.e(TAG, "GLTextureView render thread error", t)
-                com.example.ui.CrashReportHelper.recordDiagnosticError(context, "GLTextureThread", t)
             } finally {
-                destroyEglSurface()
-                destroyEglContext()
-                drainPendingSurfaceReleases()
                 synchronized(lock) {
+                    destroyEglSurface()
+                    destroyEglContext()
                     exited = true
                     lock.notifyAll()
                 }
@@ -308,10 +276,6 @@ open class GLTextureView(context: Context) : TextureView(context), TextureView.S
                             lock.notifyAll()
                         }
 
-                        if (!haveEglSurface && pendingReleaseSurfaces.isNotEmpty()) {
-                            break
-                        }
-
                         if (paused && haveEglSurface) {
                             destroyEglSurface()
                             lock.notifyAll()
@@ -332,7 +296,7 @@ open class GLTextureView(context: Context) : TextureView(context), TextureView.S
                             if (!haveEglContext) {
                                 if (!initEglContext()) {
                                     // Retry briefly if EGL temporarily unavailable
-                                    lock.wait(24)
+                                    lock.wait(16)
                                     continue
                                 }
                                 notifySurfaceCreated = true
@@ -340,7 +304,7 @@ open class GLTextureView(context: Context) : TextureView(context), TextureView.S
                             if (!haveEglSurface) {
                                 val st = surfaceTexture
                                 if (st == null || !initEglSurface(st)) {
-                                    lock.wait(24)
+                                    lock.wait(16)
                                     continue
                                 }
                                 sizeChanged = true
@@ -361,61 +325,26 @@ open class GLTextureView(context: Context) : TextureView(context), TextureView.S
                     }
                 }
 
-                // Safely release any SurfaceTextures that are no longer bound to an EGLSurface
-                if (!haveEglSurface) {
-                    drainPendingSurfaceReleases()
-                    continue
-                }
-
                 if (doCreateCallback) {
-                    runCatching { renderer.onSurfaceCreated(gl10, eglConfig) }
-                        .onFailure {
-                            Log.e(TAG, "onSurfaceCreated error", it)
-                            com.example.ui.CrashReportHelper.recordDiagnosticError(context, "onSurfaceCreated", it)
-                        }
+                    renderer.onSurfaceCreated(gl10, eglConfig)
                 }
                 if (doSizeCallback) {
-                    runCatching { renderer.onSurfaceChanged(gl10, drawW, drawH) }
-                        .onFailure {
-                            Log.e(TAG, "onSurfaceChanged error", it)
-                            com.example.ui.CrashReportHelper.recordDiagnosticError(context, "onSurfaceChanged", it)
-                        }
+                    renderer.onSurfaceChanged(gl10, drawW, drawH)
                 }
-                val drawResult = runCatching { renderer.onDrawFrame(gl10) }
-                if (drawResult.isFailure) {
-                    val err = drawResult.exceptionOrNull()
-                    if (err != null) {
-                        consecutiveDrawErrors++
-                        Log.e(TAG, "onDrawFrame error", err)
-                        if (consecutiveDrawErrors == 1) {
-                            com.example.ui.CrashReportHelper.recordDiagnosticError(context, "onDrawFrame", err)
-                        }
-                    }
-                    try {
-                        sleep(32L)
-                    } catch (_: InterruptedException) {
-                        currentThread().interrupt()
-                        return
-                    }
-                } else {
-                    consecutiveDrawErrors = 0
-                }
+                renderer.onDrawFrame(gl10)
 
                 val currentEgl = egl
                 if (currentEgl != null && eglDisplay != EGL10.EGL_NO_DISPLAY && eglSurface != EGL10.EGL_NO_SURFACE) {
-                    val swapOk = try {
-                        currentEgl.eglSwapBuffers(eglDisplay, eglSurface)
-                    } catch (t: Throwable) {
-                        Log.e(TAG, "eglSwapBuffers failed", t)
-                        false
-                    }
-                    if (!swapOk) {
-                        val err = runCatching { currentEgl.eglGetError() }.getOrDefault(EGL10.EGL_BAD_SURFACE)
-                        destroyEglSurface()
-                        if (err == EGL11.EGL_CONTEXT_LOST) {
-                            destroyEglContext()
+                    if (!currentEgl.eglSwapBuffers(eglDisplay, eglSurface)) {
+                        val err = currentEgl.eglGetError()
+                        synchronized(lock) {
+                            if (err == EGL11.EGL_CONTEXT_LOST) {
+                                destroyEglSurface()
+                                destroyEglContext()
+                            } else {
+                                destroyEglSurface()
+                            }
                         }
-                        drainPendingSurfaceReleases()
                     }
                 }
             }
@@ -464,9 +393,7 @@ open class GLTextureView(context: Context) : TextureView(context), TextureView.S
                 }
                 return false
             }
-            runCatching {
-                android.opengl.EGL14.eglSwapInterval(android.opengl.EGL14.eglGetCurrentDisplay(), 1)
-            }
+            android.opengl.EGL14.eglSwapInterval(android.opengl.EGL14.eglGetCurrentDisplay(), 1)
             eglSurface = surf
             haveEglSurface = true
             return true
@@ -475,10 +402,8 @@ open class GLTextureView(context: Context) : TextureView(context), TextureView.S
         private fun destroyEglSurface() {
             val eglInst = egl
             if (eglInst != null && eglDisplay != EGL10.EGL_NO_DISPLAY && eglSurface != EGL10.EGL_NO_SURFACE) {
-                runCatching {
-                    eglInst.eglMakeCurrent(eglDisplay, EGL10.EGL_NO_SURFACE, EGL10.EGL_NO_SURFACE, EGL10.EGL_NO_CONTEXT)
-                    eglInst.eglDestroySurface(eglDisplay, eglSurface)
-                }
+                eglInst.eglMakeCurrent(eglDisplay, EGL10.EGL_NO_SURFACE, EGL10.EGL_NO_SURFACE, EGL10.EGL_NO_CONTEXT)
+                eglInst.eglDestroySurface(eglDisplay, eglSurface)
             }
             eglSurface = EGL10.EGL_NO_SURFACE
             haveEglSurface = false
@@ -487,12 +412,10 @@ open class GLTextureView(context: Context) : TextureView(context), TextureView.S
         private fun destroyEglContext() {
             val eglInst = egl
             if (eglInst != null && eglDisplay != EGL10.EGL_NO_DISPLAY) {
-                runCatching {
-                    if (eglContext != EGL10.EGL_NO_CONTEXT) {
-                        eglInst.eglDestroyContext(eglDisplay, eglContext)
-                    }
-                    eglInst.eglTerminate(eglDisplay)
+                if (eglContext != EGL10.EGL_NO_CONTEXT) {
+                    eglInst.eglDestroyContext(eglDisplay, eglContext)
                 }
+                eglInst.eglTerminate(eglDisplay)
             }
             eglContext = EGL10.EGL_NO_CONTEXT
             eglDisplay = EGL10.EGL_NO_DISPLAY
@@ -527,11 +450,6 @@ open class GLTextureView(context: Context) : TextureView(context), TextureView.S
                     EGL10.EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT,
                     EGL10.EGL_SURFACE_TYPE, EGL10.EGL_WINDOW_BIT,
                     EGL10.EGL_DEPTH_SIZE, 16,
-                    EGL10.EGL_NONE
-                ),
-                intArrayOf(
-                    EGL10.EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT,
-                    EGL10.EGL_SURFACE_TYPE, EGL10.EGL_WINDOW_BIT,
                     EGL10.EGL_NONE
                 )
             )
