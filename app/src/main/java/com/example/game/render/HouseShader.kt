@@ -26,6 +26,8 @@ class HouseShader {
     val uIsSkyLoc: Int
     val uEmissiveLoc: Int
     val uPickupGlowLoc: Int
+    val uOutlineExtrudeLoc: Int
+    val uIsWaterLoc: Int
     val uLightPosRadLoc: Int
     val uLightColorLoc: Int
     val uLightBoundsMinLoc: Int
@@ -69,6 +71,8 @@ class HouseShader {
         uIsSkyLoc = GLES20.glGetUniformLocation(programId, "uIsSky")
         uEmissiveLoc = GLES20.glGetUniformLocation(programId, "uEmissive")
         uPickupGlowLoc = GLES20.glGetUniformLocation(programId, "uPickupGlow")
+        uOutlineExtrudeLoc = GLES20.glGetUniformLocation(programId, "uOutlineExtrude")
+        uIsWaterLoc = GLES20.glGetUniformLocation(programId, "uIsWater")
         uLightPosRadLoc = GLES20.glGetUniformLocation(programId, "uLightPosRad")
         uLightColorLoc = GLES20.glGetUniformLocation(programId, "uLightColor")
         uLightBoundsMinLoc = GLES20.glGetUniformLocation(programId, "uLightBoundsMin")
@@ -95,6 +99,7 @@ class HouseShader {
             uniform mat4 uMvp;
             uniform mat4 uModel;
             uniform mediump float uDarkMode;
+            uniform float uOutlineExtrude;
             uniform int uActiveLightCount;
             uniform vec4 uLightPosRad[8];
             uniform vec4 uLightColor[8];
@@ -149,7 +154,14 @@ class HouseShader {
             }
 
             void main() {
-                vec4 worldPos = uModel * vec4(aPos, 1.0);
+                vec3 localPos = aPos;
+                if (uOutlineExtrude > 0.0001) {
+                    float nLenSq = dot(aNormal, aNormal);
+                    if (nLenSq > 0.0001) {
+                        localPos += (aNormal * inversesqrt(nLenSq)) * uOutlineExtrude;
+                    }
+                }
+                vec4 worldPos = uModel * vec4(localPos, 1.0);
                 vec3 pos = worldPos.xyz;
                 vec3 n = normalize(mat3(uModel) * aNormal);
                 vWorldPos = pos;
@@ -188,7 +200,7 @@ class HouseShader {
                     vLight = vec3(0.008, 0.009, 0.014);
                 }
 
-                gl_Position = uMvp * vec4(aPos, 1.0);
+                gl_Position = uMvp * vec4(localPos, 1.0);
             }
         """
 
@@ -212,6 +224,7 @@ class HouseShader {
             uniform float uIsSky;
             uniform float uEmissive;
             uniform float uPickupGlow;
+            uniform float uIsWater;
 
             varying POS_HP vec3 vWorldPos;
             varying vec3 vNormal;
@@ -312,7 +325,39 @@ class HouseShader {
 
                 vec3 viewDir = -fragDir;
                 vec3 n = normalize(vNormal);
-                vec4 texSample4 = texture2D(uTexture, vUv);
+
+                // Dedicated silhouette-only inverted-hull pickup outline pass (zero interior glow)
+                if (uPickupGlow > 0.5) {
+                    float flashMask = 0.0;
+                    if (uDarkMode > 0.5) {
+                        if (uFlashOn > 0.5 && camDist < 16.0) {
+                            float spotCos = dot(fragDir, uFlashDir);
+                            float innerBeam = smoothstep(0.88, 0.975, spotCos);
+                            float outerBeam = smoothstep(0.68, 0.91, spotCos) * 0.55;
+                            float rangeAtt = clamp(1.0 - camDist / 16.0, 0.0, 1.0);
+                            flashMask = clamp((innerBeam + outerBeam) * rangeAtt * 1.45, 0.0, 1.0);
+                        }
+                    } else {
+                        flashMask = 0.72;
+                    }
+                    if (flashMask <= 0.02) discard;
+                    float fogDensityOut = mix(0.010, 0.030, uDarkMode);
+                    float fogFactorOut = clamp(exp(-camDist * fogDensityOut), 0.0, 1.0);
+                    float outAlpha = flashMask * fogFactorOut * 0.92;
+                    vec3 outlineCol = vec3(1.0, 0.87, 0.46);
+                    gl_FragColor = vec4(outlineCol, outAlpha);
+                    return;
+                }
+
+                vec2 sampleUv = vUv;
+                if (uIsWater > 0.5) {
+                    vec2 wp = vWorldPos.xz;
+                    float r1 = sin(wp.x * 3.8 + uTime * 1.35 + wp.y * 2.1) * 0.028;
+                    float r2 = cos(wp.y * 4.5 - uTime * 1.05 - wp.x * 2.6) * 0.024;
+                    sampleUv = wp * 0.52 + vec2(r1 + uTime * 0.022, r2 - uTime * 0.015);
+                }
+
+                vec4 texSample4 = texture2D(uTexture, sampleUv);
                 vec3 baseColor;
                 if (uIsTerrain > 0.5) {
                     vec3 grassCol = texSample4.rgb * vec3(0.45, 0.57, 0.42) * vColor.r;
@@ -347,12 +392,21 @@ class HouseShader {
 
                 vec3 litColor = baseColor * lighting + baseColor * uEmissive;
 
-                if (uPickupGlow > 0.01) {
-                    float ndv = abs(dot(n, viewDir));
-                    float rim = smoothstep(0.10, 0.80, 1.0 - ndv);
-                    float modeVis = (uDarkMode < 0.5) ? 0.52 : (flashSpot * 0.72);
-                    float innerSheen = (uDarkMode < 0.5) ? 0.05 : (flashSpot * 0.07);
-                    litColor += vec3(1.0, 0.88, 0.54) * ((rim * modeVis + innerSheen) * uPickupGlow);
+                if (uIsWater > 0.5) {
+                    // Rippled water normal + Fresnel sky reflection + moon specular shimmer
+                    vec2 wp = vWorldPos.xz;
+                    float wx = cos(wp.x * 5.2 + uTime * 1.65 + wp.y * 1.8) * 0.095;
+                    float wz = sin(wp.y * 6.0 - uTime * 1.40 + wp.x * 2.4) * 0.095;
+                    vec3 wn = normalize(vec3(wx, 1.0, wz));
+                    float fresnel = pow(1.0 - clamp(dot(wn, viewDir), 0.0, 1.0), 3.0);
+                    vec3 skyReflect = mix(vec3(0.05, 0.11, 0.19), vec3(0.18, 0.28, 0.44), fresnel);
+                    vec3 moonHalf = normalize(MOON_DIR + viewDir);
+                    float moonSpec = pow(max(dot(wn, moonHalf), 0.0), 48.0);
+                    float waveBand = sin(wp.x * 4.4 + wp.y * 3.2 - uTime * 1.8) * 0.5 + 0.5;
+                    float causticGlint = texSample4.b * waveBand * 0.22;
+                    float waterLightMask = (uDarkMode < 0.5) ? 1.0 : (0.04 + flashSpot * 0.85);
+                    vec3 specCol = vec3(0.76, 0.88, 1.0) * (moonSpec * 0.72 + causticGlint);
+                    litColor = mix(litColor, skyReflect * waterLightMask, 0.28 + fresnel * 0.42) + specCol * waterLightMask;
                 }
 
                 float fogDensity = mix(0.010, 0.030, uDarkMode);

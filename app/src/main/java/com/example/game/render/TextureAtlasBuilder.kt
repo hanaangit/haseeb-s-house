@@ -58,6 +58,7 @@ object TextureAtlasBuilder {
     const val MAT_MUD_SOIL = 32
     const val MAT_BACKYARD_TERRAIN = 33
     const val MAT_EXT_WINDOW_GLOW = 34
+    const val MAT_WATER = 35
 
     /**
      * Uploads dedicated high-resolution GL textures (bundled CC0 photo maps + paintings)
@@ -111,6 +112,7 @@ object TextureAtlasBuilder {
         map[MAT_PAINTING_NIGHT_WATCH] = uploadDrawableTexture(context, R.drawable.painting_night_watch, repeat = false)
         map[MAT_GRAVEL_PATH] = uploadDrawableTexture(context, R.drawable.tex_gravel_path, repeat = true)
         map[MAT_MUD_SOIL] = uploadDrawableTexture(context, R.drawable.tex_mud_soil, repeat = true)
+        gen(MAT_WATER, 256, repeat = true) { px, s -> renderMoonlitWaterTexture(px, s) }
 
         return map
     }
@@ -934,6 +936,33 @@ object TextureAtlasBuilder {
                         (0.28f * glow).coerceIn(0.04f, 0.45f)
                     )
                 }
+            }
+        }
+    }
+
+    /**
+     * Seamless moonlit dark water texture with layered caustic ripple highlights and deep teal-navy troughs.
+     */
+    private fun renderMoonlitWaterTexture(px: IntArray, s: Int) {
+        val invS = 1f / s
+        val twoPi = (Math.PI * 2.0).toFloat()
+        for (y in 0 until s) {
+            val v = y * invS
+            for (x in 0 until s) {
+                val u = x * invS
+                val n1 = fbmTile(u, v, 4, 3, 4111)
+                val n2 = fbmTile(u + 0.37f, v + 0.61f, 6, 2, 4273)
+                val wave1 = sin((u * 3f + n1 * 0.55f) * twoPi) * 0.5f + 0.5f
+                val wave2 = sin((v * 4f - u * 2f + n2 * 0.45f) * twoPi) * 0.5f + 0.5f
+                val caustic = kotlin.math.abs(wave1 - wave2)
+                val ridge = (1f - (caustic * 2.4f).coerceIn(0f, 1f))
+                val glint = ridge * ridge * ridge
+                val deep = 0.25f + 0.75f * (n1 * 0.6f + n2 * 0.4f)
+
+                val r = (0.04f + 0.09f * deep + 0.36f * glint).coerceIn(0f, 1f)
+                val g = (0.12f + 0.19f * deep + 0.46f * glint).coerceIn(0f, 1f)
+                val b = (0.20f + 0.28f * deep + 0.54f * glint).coerceIn(0f, 1f)
+                px[y * s + x] = rgb(r, g, b)
             }
         }
     }

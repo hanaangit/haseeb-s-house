@@ -88,8 +88,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -328,6 +331,30 @@ fun GameHudScreen(
                 prompt = uiState.interactPrompt,
                 canInteract = uiState.canInteract
             )
+        }
+
+        // 5B. Subtle Auto-Fading Lock Feedback Toast
+        AnimatedVisibility(
+            visible = uiState.screenState == GameScreenState.PLAYING && uiState.toastMessage != null,
+            enter = fadeIn(tween(150)) + slideInVertically(tween(180)) { it / 2 },
+            exit = fadeOut(tween(180)) + slideOutVertically(tween(180)) { it / 2 },
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(bottom = 116.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = ManorCharcoal.copy(alpha = 0.90f),
+                border = BorderStroke(1.dp, OxidizedIronBorder.copy(alpha = 0.72f))
+            ) {
+                Text(
+                    text = uiState.toastMessage.orEmpty(),
+                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.5.sp),
+                    color = BoneParchment,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                )
+            }
         }
 
         // 6. Top Rusted Iron HUD Bar
@@ -806,10 +833,32 @@ private fun CrosshairOverlay(
                         transitionSpec = { fadeIn(tween(110)) togetherWith fadeOut(tween(80)) },
                         label = "crosshair_prompt_text"
                     ) { text ->
+                        val annotated = remember(text, promptColor) {
+                            val openIdx = text.indexOf('(')
+                            val closeIdx = text.lastIndexOf(')')
+                            if (openIdx in 1 until closeIdx) {
+                                buildAnnotatedString {
+                                    withStyle(SpanStyle(color = promptColor)) {
+                                        append(text.substring(0, openIdx))
+                                    }
+                                    withStyle(SpanStyle(color = AshGray)) {
+                                        append(text.substring(openIdx, closeIdx + 1))
+                                    }
+                                    if (closeIdx + 1 < text.length) {
+                                        withStyle(SpanStyle(color = promptColor)) {
+                                            append(text.substring(closeIdx + 1))
+                                        }
+                                    }
+                                }
+                            } else {
+                                buildAnnotatedString {
+                                    withStyle(SpanStyle(color = promptColor)) { append(text) }
+                                }
+                            }
+                        }
                         Text(
-                            text = text,
+                            text = annotated,
                             style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.5.sp),
-                            color = promptColor,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                         )
                     }
