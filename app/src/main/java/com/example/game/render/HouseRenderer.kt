@@ -179,12 +179,9 @@ class HouseRenderer(
     private var mahoganyBoxVboId = 0
     private var solidBoxVboId = 0
     private var sculptedWoodDoorVbo = 0 to 0
-    private var sculptedFrontExitDoorVbo = 0 to 0
     private var sculptedIronGateVbo = 0 to 0
     private var sculptedSafeDoorVbo = 0 to 0
     private var leverHandleVbo = 0 to 0
-    private var frontPlankVbo = 0 to 0
-    private var gateLatchBarVbo = 0 to 0
 
     // -0.5..0.5 centered unit box mesh (fallback)
     private var centeredBoxVboId = 0
@@ -210,7 +207,6 @@ class HouseRenderer(
     private var wireCutVbo = 0 to 0
 
     private val itemVbos = HashMap<ItemType, Pair<Int, Int>>()
-    private val itemOutlineVbos = HashMap<ItemType, Pair<Int, Int>>()
 
     // Haseeb articulated part VBOs (upper arms + forearms + thighs + shins)
     private var haseebHeadVbo = 0 to 0
@@ -271,9 +267,7 @@ class HouseRenderer(
     private var lastIsTerrain = -1f
     private var lastIsSky = -1f
     private var lastEmissive = -1f
-    private var lastIsWater = -1f
     private var lastPickupGlow = -1f
-    private var lastOutlineExtrude = -1f
 
     private val allocatedVboIds = ArrayList<Int>(96)
     private val allocatedTextureIds = ArrayList<Int>(40)
@@ -380,12 +374,9 @@ class HouseRenderer(
         mahoganyBoxVboId = 0
         solidBoxVboId = 0
         sculptedWoodDoorVbo = 0 to 0
-        sculptedFrontExitDoorVbo = 0 to 0
         sculptedIronGateVbo = 0 to 0
         sculptedSafeDoorVbo = 0 to 0
         leverHandleVbo = 0 to 0
-        frontPlankVbo = 0 to 0
-        gateLatchBarVbo = 0 to 0
         hammerPropVbo = 0 to 0
         centeredBoxVboId = 0
         houseAtlasTextureId = 0
@@ -396,7 +387,6 @@ class HouseRenderer(
         gravelTexId = 0
         materialTextures = emptyMap()
         itemVbos.clear()
-        itemOutlineVbos.clear()
         builtWorldRef = null
         renderCamInit = false
     }
@@ -416,7 +406,7 @@ class HouseRenderer(
         }
     }
 
-    private fun setMaterialFlags(isTerrain: Float, isSky: Float, emissive: Float, isWater: Float = 0f) {
+    private fun setMaterialFlags(isTerrain: Float, isSky: Float, emissive: Float) {
         if (isTerrain != lastIsTerrain) {
             lastIsTerrain = isTerrain
             GLES20.glUniform1f(shader.uIsTerrainLoc, isTerrain)
@@ -429,23 +419,12 @@ class HouseRenderer(
             lastEmissive = emissive
             GLES20.glUniform1f(shader.uEmissiveLoc, emissive)
         }
-        if (isWater != lastIsWater) {
-            lastIsWater = isWater
-            GLES20.glUniform1f(shader.uIsWaterLoc, isWater)
-        }
     }
 
     private fun setPickupGlow(enabled: Float) {
         if (enabled != lastPickupGlow) {
             lastPickupGlow = enabled
             GLES20.glUniform1f(shader.uPickupGlowLoc, enabled)
-        }
-    }
-
-    private fun setOutlineExtrude(amount: Float) {
-        if (amount != lastOutlineExtrude) {
-            lastOutlineExtrude = amount
-            GLES20.glUniform1f(shader.uOutlineExtrudeLoc, amount)
         }
     }
 
@@ -897,12 +876,8 @@ class HouseRenderer(
         lastIsTerrain = -1f
         lastIsSky = -1f
         lastEmissive = -1f
-        lastIsWater = -1f
         lastPickupGlow = -1f
-        lastOutlineExtrude = -1f
-        setMaterialFlags(0f, 0f, 0f, 0f)
         setPickupGlow(0f)
-        setOutlineExtrude(0f)
 
         // Apply camera roll during wake-up / collapse / balcony throw animations
         val rollRad = Math.toRadians(rollDeg.toDouble())
@@ -947,7 +922,6 @@ class HouseRenderer(
                 boundTexId = texId
             }
             val isTerrain = if (batch.materialId == TextureAtlasBuilder.MAT_BACKYARD_TERRAIN) 1f else 0f
-            val isWater = if (batch.materialId == TextureAtlasBuilder.MAT_WATER) 1f else 0f
             val emissive = if (isDarkMode) {
                 0f
             } else {
@@ -957,11 +931,11 @@ class HouseRenderer(
                     else -> 0f
                 }
             }
-            setMaterialFlags(isTerrain, 0f, emissive, isWater)
+            setMaterialFlags(isTerrain, 0f, emissive)
             drawVbo(batch.vboId, batch.vertexCount, modelMatrix)
         }
 
-        setMaterialFlags(0f, 0f, 0f, 0f)
+        setMaterialFlags(0f, 0f, 0f)
 
         val doorWoodTex = materialTextures[TextureAtlasBuilder.MAT_DOOR_WOOD] ?: houseAtlasTextureId
         val doorGateTex = materialTextures[TextureAtlasBuilder.MAT_DOOR_GATE] ?: houseAtlasTextureId
@@ -998,10 +972,6 @@ class HouseRenderer(
                 door.thickness
             )
             val leafVbo = when (door.lockType) {
-                DoorLockType.FRONT_EXIT -> {
-                    setTint(door.r * 1.02f, door.g * 0.98f, door.b * 0.95f)
-                    sculptedFrontExitDoorVbo
-                }
                 DoorLockType.BACKYARD_GATE -> {
                     setTint(0.96f, 0.97f, 1.0f)
                     sculptedIronGateVbo
@@ -1127,10 +1097,11 @@ class HouseRenderer(
                 boundTexId = oakTex
             }
             Matrix.setIdentityM(modelMatrix, 0)
-            Matrix.translateM(modelMatrix, 0, 0.0f, 1.18f, 9.355f)
+            Matrix.translateM(modelMatrix, 0, -0.88f, 1.15f, 9.32f)
             Matrix.rotateM(modelMatrix, 0, -5f, 0f, 0f, 1f)
-            setTint(1.0f, 1.0f, 1.0f)
-            drawVbo(frontPlankVbo.first, frontPlankVbo.second, modelMatrix)
+            Matrix.scaleM(modelMatrix, 0, 1.76f, 0.22f, 0.07f)
+            setTint(0.88f, 0.70f, 0.48f)
+            drawVbo(mahoganyBoxVboId, unitBoxVertexCount, modelMatrix)
         }
 
         if (houseAtlasTextureId != boundTexId) {
@@ -1223,9 +1194,10 @@ class HouseRenderer(
                 boundTexId = metalTex
             }
             Matrix.setIdentityM(modelMatrix, 0)
-            Matrix.translateM(modelMatrix, 0, gateAnchor.x, gateAnchor.y + 1.21f, gateAnchor.z + 0.11f)
-            setTint(1.0f, 1.0f, 1.0f)
-            drawVbo(gateLatchBarVbo.first, gateLatchBarVbo.second, modelMatrix)
+            Matrix.translateM(modelMatrix, 0, gateAnchor.x - 0.58f, gateAnchor.y + 1.16f, gateAnchor.z + 0.08f)
+            Matrix.scaleM(modelMatrix, 0, 1.16f, 0.10f, 0.06f)
+            setTint(0.68f, 0.72f, 0.78f)
+            drawVbo(solidBoxVboId, unitBoxVertexCount, modelMatrix)
 
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, houseAtlasTextureId)
             boundTexId = houseAtlasTextureId
@@ -1334,14 +1306,13 @@ class HouseRenderer(
             }
         }
 
-        // Collectible Items (Pass 1: clean detailed meshes, Pass 2: crisp silhouette-only inverted-hull outline)
+        // Collectible Items (Frustum culled, subtle pickup silhouette glow)
         if (whiteTex != boundTexId) {
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, whiteTex)
             boundTexId = whiteTex
         }
         setTint(1f, 1f, 1f)
-        setPickupGlow(0f)
-        setOutlineExtrude(0f)
+        setPickupGlow(1f)
         for (i in 0 until itemSnaps.size) {
             val item = itemSnaps[i]
             if (!item.visible) continue
@@ -1361,44 +1332,7 @@ class HouseRenderer(
             }
             drawVbo(vbo, vCount, modelMatrix)
         }
-
-        // Pass 2: Thin glowing outline ONLY around the outer silhouette edge (never on object interior faces)
-        GLES20.glCullFace(GLES20.GL_FRONT)
-        GLES20.glEnable(GLES20.GL_BLEND)
-        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
-        GLES20.glDepthMask(false)
-        setPickupGlow(1f)
-        for (i in 0 until itemSnaps.size) {
-            val item = itemSnaps[i]
-            if (!item.visible) continue
-            val dx = item.x - eye.x
-            val dy = item.y - eye.y
-            val dz = item.z - eye.z
-            val distSq = dx * dx + dy * dy + dz * dz
-            if (distSq > 225f) continue // Skip outlines past 15m
-            if (!isSphereInFrustum(item.x, item.y + 0.1f, item.z, 0.55f)) continue
-            val (oVbo, oCount) = itemOutlineVbos[item.type] ?: continue
-            val dist = sqrt(distSq)
-            setOutlineExtrude((0.0042f + dist * 0.00055f).coerceIn(0.0042f, 0.0095f))
-            val isTipped = abs(item.pitch) > 1f || abs(item.roll) > 1f
-            Matrix.setIdentityM(modelMatrix, 0)
-            Matrix.translateM(modelMatrix, 0, item.x, item.y, item.z)
-            if (item.yaw != 0f) Matrix.rotateM(modelMatrix, 0, item.yaw, 0f, 1f, 0f)
-            if (item.pitch != 0f) Matrix.rotateM(modelMatrix, 0, item.pitch, 1f, 0f, 0f)
-            if (item.roll != 0f) Matrix.rotateM(modelMatrix, 0, item.roll, 0f, 0f, 1f)
-            if (isTipped && item.spin != 0f) {
-                Matrix.rotateM(modelMatrix, 0, item.spin, 0f, 1f, 0f)
-            }
-            if (isTipped) {
-                Matrix.translateM(modelMatrix, 0, 0f, -item.centerLocalY, 0f)
-            }
-            drawVbo(oVbo, oCount, modelMatrix)
-        }
-        setOutlineExtrude(0f)
         setPickupGlow(0f)
-        GLES20.glDepthMask(true)
-        GLES20.glDisable(GLES20.GL_BLEND)
-        GLES20.glCullFace(GLES20.GL_BACK)
 
         // Active Thrown Projectile Items
         setTint(1f, 1f, 1f)
@@ -1950,50 +1884,15 @@ class HouseRenderer(
         }
         doorPanelBoxVboId = createVbo(doorPanel.toFloatArray())
 
-        // Sculpted 3D Doors, Reinforced Front Exit Door, Wrought-Iron Escape Gate, Vault Safe Door & Brass Lever Handle
+        // Sculpted 3D Doors, Wrought-Iron Courtyard Gate, Vault Safe Door & Brass Lever Handle
         val woodDoorVerts = MeshShapes.buildSculptedWoodDoorLeaf()
         sculptedWoodDoorVbo = createVbo(woodDoorVerts) to (woodDoorVerts.size / 11)
-        val frontExitVerts = MeshShapes.buildSculptedFrontExitDoorLeaf()
-        sculptedFrontExitDoorVbo = createVbo(frontExitVerts) to (frontExitVerts.size / 11)
         val ironGateVerts = MeshShapes.buildSculptedIronGateLeaf()
         sculptedIronGateVbo = createVbo(ironGateVerts) to (ironGateVerts.size / 11)
         val safeDoorVerts = MeshShapes.buildSculptedSafeDoorLeaf()
         sculptedSafeDoorVbo = createVbo(safeDoorVerts) to (safeDoorVerts.size / 11)
         val leverVerts = MeshShapes.buildDoorLeverHandle()
         leverHandleVbo = createVbo(leverVerts) to (leverVerts.size / 11)
-
-        // Detailed Wooden Barricade Plank for Front Exit Door (centered, 1.76 x 0.22 x 0.07)
-        val plankMesh = LowPolyMeshBuilder(fullTextureUvMode = true).apply {
-            addChamferedBox(-0.88f, -0.11f, -0.035f, 0.88f, 0.11f, 0.035f, bevel = 0.012f, r = 0.86f, g = 0.68f, b = 0.44f, tileIndex = TextureAtlasBuilder.MAT_OAK_FURNITURE, bevelBottom = true)
-            // Twin steel mounting brackets & forged hex lag-bolts at both ends
-            for (bx in listOf(-0.68f, 0.68f)) {
-                addChamferedBox(bx - 0.06f, -0.116f, -0.044f, bx + 0.06f, 0.116f, 0.044f, bevel = 0.008f, r = 0.28f, g = 0.30f, b = 0.34f, tileIndex = TextureAtlasBuilder.TILE_METAL)
-                for (by in listOf(-0.06f, 0.06f)) {
-                    addCylinder(bx, by - 0.008f, -0.048f, radius = 0.016f, height = 0.016f, segments = 6, r = 0.56f, g = 0.58f, b = 0.62f, tileIndex = TextureAtlasBuilder.TILE_METAL)
-                    addOrientedBox(bx, by, -0.052f, 0.016f, 0.016f, 0.016f, r = 0.58f, g = 0.60f, b = 0.64f, tileIndex = TextureAtlasBuilder.TILE_METAL)
-                }
-            }
-            // Diagonal weathered center reinforcement cleat
-            addChamferedBox(-0.08f, -0.114f, -0.040f, 0.08f, 0.114f, 0.040f, bevel = 0.006f, r = 0.72f, g = 0.54f, b = 0.34f, tileIndex = TextureAtlasBuilder.MAT_OAK_FURNITURE)
-        }
-        frontPlankVbo = createVbo(plankMesh.toFloatArray()) to plankMesh.vertexCount
-
-        // Detailed Steel Sliding Latch Bar for Backyard Escape Gate (centered, 1.16 x 0.10 x 0.06)
-        val latchMesh = LowPolyMeshBuilder(fullTextureUvMode = true).apply {
-            addChamferedBox(-0.58f, -0.05f, -0.03f, 0.58f, 0.05f, 0.03f, bevel = 0.008f, r = 0.62f, g = 0.66f, b = 0.72f, tileIndex = TextureAtlasBuilder.TILE_METAL, bevelBottom = true)
-            // Guide U-brackets clamping latch bar
-            for (gx in listOf(-0.42f, 0.42f)) {
-                addChamferedBox(gx - 0.045f, -0.068f, -0.042f, gx + 0.045f, 0.068f, 0.042f, bevel = 0.006f, r = 0.24f, g = 0.26f, b = 0.30f, tileIndex = TextureAtlasBuilder.TILE_METAL)
-                addOrientedBox(gx, 0f, 0.046f, 0.016f, 0.016f, 0.018f, r = 0.76f, g = 0.78f, b = 0.82f, tileIndex = TextureAtlasBuilder.TILE_METAL)
-            }
-            // Rusted heavy hex bolts locking both ends + vertical drop-pin handle
-            for (bx in listOf(-0.52f, 0.52f)) {
-                addOrientedBox(bx, 0f, 0.038f, 0.022f, 0.022f, 0.022f, rollDeg = 30f, r = 0.56f, g = 0.38f, b = 0.26f, tileIndex = TextureAtlasBuilder.TILE_METAL)
-            }
-            addCylinder(0.18f, -0.14f, 0.048f, radius = 0.014f, height = 0.19f, segments = 8, r = 0.38f, g = 0.40f, b = 0.44f, tileIndex = TextureAtlasBuilder.TILE_METAL)
-            addRoundedDome(0.18f, 0.05f, 0.048f, 0.022f, 0.022f, 0.022f, 2, 8, 0.88f, 0.72f, 0.30f, TextureAtlasBuilder.TILE_METAL)
-        }
-        gateLatchBarVbo = createVbo(latchMesh.toFloatArray()) to latchMesh.vertexCount
 
         // 0..1 cornered unit boxes for plank / bolt bar (uses dedicated single texture [0..1] UVs)
         val mahog = LowPolyMeshBuilder(fullTextureUvMode = true).apply {
@@ -2029,32 +1928,12 @@ class HouseRenderer(
         }
         statusBulbVbo = createVbo(bulb.toFloatArray()) to bulb.vertexCount
 
-        // Highly detailed laminated brass Padlock with bottom keyhole plug, shackle collars & arched steel shackle
+        // Rounded Padlock body + shackle
         val lockMesh = LowPolyMeshBuilder().apply {
-            val brassR = 0.94f; val brassG = 0.76f; val brassB = 0.26f
-            val steelR = 0.82f; val steelG = 0.85f; val steelB = 0.88f
-            val darkR = 0.18f; val darkG = 0.18f; val darkB = 0.22f
-
-            addChamferedBox(-0.064f, -0.096f, -0.025f, 0.064f, 0.068f, 0.025f, bevel = 0.011f, r = brassR, g = brassG, b = brassB, tileIndex = TextureAtlasBuilder.TILE_METAL, bevelBottom = true)
-            for (py in listOf(-0.066f, -0.026f, 0.014f, 0.052f)) {
-                addOrientedBox(0f, py, 0.0255f, 0.061f, 0.003f, 0.0018f, r = brassR * 0.76f, g = brassG * 0.76f, b = brassB * 0.76f, tileIndex = TextureAtlasBuilder.TILE_METAL)
-                addOrientedBox(0f, py, -0.0255f, 0.061f, 0.003f, 0.0018f, r = brassR * 0.76f, g = brassG * 0.76f, b = brassB * 0.76f, tileIndex = TextureAtlasBuilder.TILE_METAL)
-            }
-            // Recessed keyhole cylinder plug + teardrop slot (visible from front too!)
-            addCylinder(0f, -0.098f, 0f, 0.018f, 0.005f, 12, darkR, darkG, darkB, TextureAtlasBuilder.TILE_METAL)
-            addBox(-0.004f, -0.032f, -0.028f, 0.004f, -0.004f, -0.024f, 0.06f, 0.06f, 0.08f, TextureAtlasBuilder.TILE_METAL)
-            addCylinder(0f, -0.008f, -0.026f, 0.010f, 0.008f, 8, 0.06f, 0.06f, 0.08f, TextureAtlasBuilder.TILE_METAL)
-            addBox(-0.004f, -0.032f, 0.024f, 0.004f, -0.004f, 0.028f, 0.06f, 0.06f, 0.08f, TextureAtlasBuilder.TILE_METAL)
-            addCylinder(0f, -0.008f, 0.026f, 0.010f, 0.008f, 8, 0.06f, 0.06f, 0.08f, TextureAtlasBuilder.TILE_METAL)
-
-            // Steel shackle collars + 5-segment arched hardened steel shackle
-            addCylinder(-0.040f, 0.068f, 0f, 0.018f, 0.012f, 10, steelR * 0.85f, steelG * 0.85f, steelB * 0.85f, TextureAtlasBuilder.TILE_METAL)
-            addCylinder(0.040f, 0.068f, 0f, 0.018f, 0.012f, 10, steelR * 0.85f, steelG * 0.85f, steelB * 0.85f, TextureAtlasBuilder.TILE_METAL)
-            addCylinder(-0.040f, 0.078f, 0f, 0.012f, 0.056f, 8, steelR, steelG, steelB, TextureAtlasBuilder.TILE_METAL)
-            addCylinder(0.040f, 0.078f, 0f, 0.012f, 0.056f, 8, steelR, steelG, steelB, TextureAtlasBuilder.TILE_METAL)
-            addOrientedBox(-0.028f, 0.143f, 0f, 0.018f, 0.011f, 0.011f, rollDeg = 36f, r = steelR, g = steelG, b = steelB, tileIndex = TextureAtlasBuilder.TILE_METAL)
-            addOrientedBox(0.028f, 0.143f, 0f, 0.018f, 0.011f, 0.011f, rollDeg = -36f, r = steelR, g = steelG, b = steelB, tileIndex = TextureAtlasBuilder.TILE_METAL)
-            addOrientedBox(0f, 0.156f, 0f, 0.024f, 0.011f, 0.011f, r = steelR * 1.05f, g = steelG * 1.05f, b = steelB * 1.05f, tileIndex = TextureAtlasBuilder.TILE_METAL)
+            addCylinder(0f, -0.09f, 0f, 0.085f, 0.16f, 10, 0.95f, 0.76f, 0.22f, TextureAtlasBuilder.TILE_METAL)
+            addCylinder(-0.045f, 0.07f, 0f, 0.015f, 0.075f, 6, 0.80f, 0.82f, 0.86f, TextureAtlasBuilder.TILE_METAL)
+            addCylinder(0.045f, 0.07f, 0f, 0.015f, 0.075f, 6, 0.80f, 0.82f, 0.86f, TextureAtlasBuilder.TILE_METAL)
+            addBox(-0.055f, 0.135f, -0.016f, 0.055f, 0.165f, 0.016f, 0.80f, 0.82f, 0.86f, TextureAtlasBuilder.TILE_METAL)
         }
         padlockVbo = createVbo(lockMesh.toFloatArray()) to lockMesh.vertexCount
 
@@ -2086,17 +1965,16 @@ class HouseRenderer(
         }
         breakerSwitchVbo = createVbo(breakerLever.toFloatArray()) to breakerLever.vertexCount
 
-        // Sculpted Front Door Keypad Housing + Conduit + LCD + 3x4 raised tactile buttons
+        // Sculpted Front Door Keypad Unit + LCD + 3x3 raised tactile buttons
         val keypad = LowPolyMeshBuilder().apply {
-            addChamferedBox(-0.118f, -0.172f, -0.050f, 0.118f, 0.168f, 0.022f, bevel = 0.008f, r = 0.22f, g = 0.25f, b = 0.30f, tileIndex = TextureAtlasBuilder.TILE_METAL)
-            addChamferedBox(-0.096f, -0.148f, -0.058f, 0.096f, 0.142f, -0.048f, bevel = 0.005f, r = 0.36f, g = 0.40f, b = 0.45f, tileIndex = TextureAtlasBuilder.TILE_METAL)
-            addCylinder(0f, 0.165f, -0.012f, radius = 0.016f, height = 0.32f, segments = 8, r = 0.42f, g = 0.46f, b = 0.50f, tileIndex = TextureAtlasBuilder.TILE_METAL)
-            addBox(-0.074f, 0.052f, -0.064f, 0.074f, 0.112f, -0.055f, 0.06f, 0.20f, 0.18f, TextureAtlasBuilder.TILE_LAMP_GLOW)
-            for (row in 0 until 4) {
+            addBox(-0.115f, -0.16f, -0.048f, 0.115f, 0.16f, 0.02f, 0.24f, 0.27f, 0.32f, TextureAtlasBuilder.TILE_METAL)
+            addBox(-0.092f, -0.135f, -0.056f, 0.092f, 0.135f, -0.048f, 0.38f, 0.41f, 0.46f, TextureAtlasBuilder.TILE_METAL)
+            addBox(-0.072f, 0.048f, -0.062f, 0.072f, 0.108f, -0.054f, 0.08f, 0.22f, 0.18f, TextureAtlasBuilder.TILE_LAMP_GLOW)
+            for (row in 0 until 3) {
                 for (col in 0 until 3) {
                     val bx = (col - 1) * 0.048f
-                    val by = 0.014f - row * 0.040f
-                    addBox(bx - 0.016f, by - 0.013f, -0.070f, bx + 0.016f, by + 0.013f, -0.056f, 0.84f, 0.86f, 0.90f, TextureAtlasBuilder.TILE_METAL)
+                    val by = -0.008f - row * 0.044f
+                    addBox(bx - 0.016f, by - 0.014f, -0.068f, bx + 0.016f, by + 0.014f, -0.055f, 0.84f, 0.86f, 0.90f, TextureAtlasBuilder.TILE_METAL)
                 }
             }
         }
@@ -2379,48 +2257,7 @@ class HouseRenderer(
                 ItemType.PORCELAIN_MUG -> MeshShapes.buildPorcelainMug()
             }
             itemVbos[type] = createVbo(verts) to (verts.size / 11)
-            val outlineVerts = buildSmoothedOutlineVerts(verts)
-            itemOutlineVbos[type] = createVbo(outlineVerts) to (outlineVerts.size / 11)
         }
-    }
-
-    /**
-     * Averages normals of coincident vertices so inverted-hull silhouette outlines
-     * extrude seamlessly around hard-edged boxes, tools, and keys with zero corner gaps.
-     */
-    private fun buildSmoothedOutlineVerts(src: FloatArray): FloatArray {
-        val out = src.copyOf()
-        val vertCount = out.size / 11
-        val accum = HashMap<Long, FloatArray>(vertCount)
-
-        fun posKey(x: Float, y: Float, z: Float): Long {
-            val ix = (Math.round(x * 1000f).toLong() and 0x1FFFFFL)
-            val iy = (Math.round(y * 1000f).toLong() and 0x1FFFFFL)
-            val iz = (Math.round(z * 1000f).toLong() and 0x1FFFFFL)
-            return (ix shl 42) or (iy shl 21) or iz
-        }
-
-        for (i in 0 until vertCount) {
-            val o = i * 11
-            val key = posKey(out[o], out[o + 1], out[o + 2])
-            val acc = accum.getOrPut(key) { FloatArray(3) }
-            acc[0] += out[o + 3]
-            acc[1] += out[o + 4]
-            acc[2] += out[o + 5]
-        }
-
-        for (i in 0 until vertCount) {
-            val o = i * 11
-            val acc = accum[posKey(out[o], out[o + 1], out[o + 2])] ?: continue
-            val len = sqrt(acc[0] * acc[0] + acc[1] * acc[1] + acc[2] * acc[2])
-            if (len > 1e-4f) {
-                val inv = 1f / len
-                out[o + 3] = acc[0] * inv
-                out[o + 4] = acc[1] * inv
-                out[o + 5] = acc[2] * inv
-            }
-        }
-        return out
     }
 
     private fun uploadHaseebMeshes() {
