@@ -1,7 +1,6 @@
 package com.example.game.render
 
 import android.content.Context
-import android.graphics.PixelFormat
 import android.opengl.GLES20
 import android.opengl.GLSurfaceView
 import android.opengl.Matrix
@@ -13,77 +12,34 @@ import java.util.concurrent.atomic.AtomicBoolean
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.abs
-import kotlin.math.cos
-import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
  * Live 3D OpenGL ES main-menu stage rendering Haseeb standing menacingly
  * in the dark manor hallway right in the center of the Title screen.
- * Uses direct hardware GLSurfaceView (no TextureView compositor blit) and
- * throttles cleanly to RENDERMODE_WHEN_DIRTY while covered by modal dialogs.
+ * Uses ANR-safe GLTextureView and immediately frees its EGL context when leaving Title.
  */
 class MenuHaseebGLSurfaceView(
     context: Context,
     onFirstFrameRendered: () -> Unit = {}
-) : GLSurfaceView(context) {
+) : GLTextureView(context) {
 
     private val qualityProfile = DeviceQualityProfiler.detect(context)
     private val renderer: MenuHaseebRenderer
     private var pausedByModal = false
-    private var surfaceReady = false
-    private var nativeW = 0
-    private var nativeH = 0
-    private var appliedScale = -1f
 
     init {
         setEGLContextClientVersion(2)
-        setEGLConfigChooser(SafeEglConfigChooser(preferRgb565 = qualityProfile.useRgb565Framebuffer))
-        runCatching { holder.setFormat(PixelFormat.OPAQUE) }
-        setZOrderOnTop(false)
-        setZOrderMediaOverlay(false)
-        preserveEGLContextOnPause = true
+        if (qualityProfile.useRgb565Framebuffer) {
+            setEGLConfigChooser(5, 6, 5, 0, 16, 0)
+        } else {
+            setEGLConfigChooser(8, 8, 8, 0, 16, 0)
+        }
+        // Destroy menu EGL context promptly on pause/detach so gameplay owns full GPU memory.
+        preserveEGLContextOnPause = false
         renderer = MenuHaseebRenderer(context, qualityProfile, onFirstFrameRendered)
         setRenderer(renderer)
         renderMode = RENDERMODE_CONTINUOUSLY
-    }
-
-    override fun surfaceCreated(holder: android.view.SurfaceHolder) {
-        surfaceReady = true
-        super.surfaceCreated(holder)
-        post { applyScaleIfReady() }
-    }
-
-    override fun surfaceDestroyed(holder: android.view.SurfaceHolder) {
-        surfaceReady = false
-        super.surfaceDestroyed(holder)
-    }
-
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        super.onSizeChanged(w, h, oldw, oldh)
-        if (w > 0 && h > 0) {
-            nativeW = w
-            nativeH = h
-            if (surfaceReady) {
-                post { applyScaleIfReady() }
-            }
-        }
-    }
-
-    private fun applyScaleIfReady() {
-        if (!surfaceReady || !isAttachedToWindow || nativeW <= 0 || nativeH <= 0) return
-        val scale = qualityProfile.initialRenderScale.coerceIn(0.60f, 1.0f)
-        if (abs(scale - appliedScale) <= 0.02f) return
-        runCatching {
-            if (scale >= 0.985f) {
-                holder.setSizeFromLayout()
-            } else {
-                val tw = ((nativeW * scale).roundToInt().coerceAtLeast(320)) and 1.inv()
-                val th = ((nativeH * scale).roundToInt().coerceAtLeast(180)) and 1.inv()
-                holder.setFixedSize(tw, th)
-            }
-            appliedScale = scale
-        }
     }
 
     fun setRenderPaused(paused: Boolean) {
@@ -176,6 +132,12 @@ private class MenuHaseebRenderer(
 
         GLES20.glClearColor(0.038f, 0.032f, 0.038f, 1.0f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
+        if (!::shader.isInitialized || shader.programId == 0 || shader.aPosLoc < 0) {
+            if (firstFrameReported.compareAndSet(false, true)) {
+                mainHandler.post { onFirstFrameRendered() }
+            }
+            return
+        }
         GLES20.glUseProgram(shader.programId)
         GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
         GLES20.glUniform1i(shader.uTextureLoc, 0)

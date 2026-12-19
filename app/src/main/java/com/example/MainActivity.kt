@@ -88,7 +88,7 @@ class MainActivity : ComponentActivity() {
                     if (stageBucket != displayedBucket) {
                         curtainAlpha.animateTo(1f, tween(115, easing = FastOutSlowInEasing))
                         displayedBucket = stageBucket
-                        delay(16)
+                        delay(64)
                     }
                     if (curtainAlpha.value > 0.005f) {
                         curtainAlpha.animateTo(0f, tween(185, easing = FastOutSlowInEasing))

@@ -40,60 +40,74 @@ class HouseShader {
     init {
         val vs = compileShader(GLES20.GL_VERTEX_SHADER, VERTEX_SHADER)
         val fs = compileShader(GLES20.GL_FRAGMENT_SHADER, FRAGMENT_SHADER)
-        programId = GLES20.glCreateProgram().also { prog ->
-            GLES20.glAttachShader(prog, vs)
-            GLES20.glAttachShader(prog, fs)
-            GLES20.glLinkProgram(prog)
-            val linkStatus = IntArray(1)
-            GLES20.glGetProgramiv(prog, GLES20.GL_LINK_STATUS, linkStatus, 0)
-            if (linkStatus[0] == 0) {
-                android.util.Log.e("HouseShader", "Program link failed: ${GLES20.glGetProgramInfoLog(prog)}")
+        programId = if (vs != 0 && fs != 0) {
+            val prog = GLES20.glCreateProgram()
+            if (prog != 0) {
+                GLES20.glAttachShader(prog, vs)
+                GLES20.glAttachShader(prog, fs)
+                GLES20.glLinkProgram(prog)
+                val linkStatus = IntArray(1)
+                GLES20.glGetProgramiv(prog, GLES20.GL_LINK_STATUS, linkStatus, 0)
+                if (linkStatus[0] == 0) {
+                    android.util.Log.e("HouseShader", "Program link failed: ${GLES20.glGetProgramInfoLog(prog)}")
+                    GLES20.glDeleteProgram(prog)
+                    0
+                } else {
+                    prog
+                }
+            } else {
+                0
             }
+        } else {
+            0
         }
-        GLES20.glDeleteShader(vs)
-        GLES20.glDeleteShader(fs)
+        if (vs != 0) GLES20.glDeleteShader(vs)
+        if (fs != 0) GLES20.glDeleteShader(fs)
 
-        aPosLoc = GLES20.glGetAttribLocation(programId, "aPos")
-        aNormalLoc = GLES20.glGetAttribLocation(programId, "aNormal")
-        aUvLoc = GLES20.glGetAttribLocation(programId, "aUv")
-        aColorLoc = GLES20.glGetAttribLocation(programId, "aColor")
-        aAlphaLoc = GLES20.glGetAttribLocation(programId, "aAlpha")
-        aBakedLightLoc = GLES20.glGetAttribLocation(programId, "aBakedLight")
+        aPosLoc = if (programId != 0) GLES20.glGetAttribLocation(programId, "aPos") else -1
+        aNormalLoc = if (programId != 0) GLES20.glGetAttribLocation(programId, "aNormal") else -1
+        aUvLoc = if (programId != 0) GLES20.glGetAttribLocation(programId, "aUv") else -1
+        aColorLoc = if (programId != 0) GLES20.glGetAttribLocation(programId, "aColor") else -1
+        aAlphaLoc = if (programId != 0) GLES20.glGetAttribLocation(programId, "aAlpha") else -1
+        aBakedLightLoc = if (programId != 0) GLES20.glGetAttribLocation(programId, "aBakedLight") else -1
 
-        uMvpLoc = GLES20.glGetUniformLocation(programId, "uMvp")
-        uModelLoc = GLES20.glGetUniformLocation(programId, "uModel")
-        uCameraPosLoc = GLES20.glGetUniformLocation(programId, "uCameraPos")
-        uFlashDirLoc = GLES20.glGetUniformLocation(programId, "uFlashDir")
-        uFlashOnLoc = GLES20.glGetUniformLocation(programId, "uFlashOn")
-        uDarkModeLoc = GLES20.glGetUniformLocation(programId, "uDarkMode")
-        uTimeLoc = GLES20.glGetUniformLocation(programId, "uTime")
-        uTintLoc = GLES20.glGetUniformLocation(programId, "uTint")
-        uTextureLoc = GLES20.glGetUniformLocation(programId, "uTexture")
-        uTexMudLoc = GLES20.glGetUniformLocation(programId, "uTexMud")
-        uTexGravelLoc = GLES20.glGetUniformLocation(programId, "uTexGravel")
-        uIsTerrainLoc = GLES20.glGetUniformLocation(programId, "uIsTerrain")
-        uIsSkyLoc = GLES20.glGetUniformLocation(programId, "uIsSky")
-        uEmissiveLoc = GLES20.glGetUniformLocation(programId, "uEmissive")
-        uPickupGlowLoc = GLES20.glGetUniformLocation(programId, "uPickupGlow")
-        uOutlineExtrudeLoc = GLES20.glGetUniformLocation(programId, "uOutlineExtrude")
-        uIsWaterLoc = GLES20.glGetUniformLocation(programId, "uIsWater")
-        uHighWaterLoc = GLES20.glGetUniformLocation(programId, "uHighWater")
-        uUseBakedLightLoc = GLES20.glGetUniformLocation(programId, "uUseBakedLight")
-        uLightPosRadLoc = GLES20.glGetUniformLocation(programId, "uLightPosRad")
-        uLightColorLoc = GLES20.glGetUniformLocation(programId, "uLightColor")
-        uLightBoundsMinLoc = GLES20.glGetUniformLocation(programId, "uLightBoundsMin")
-        uLightBoundsMaxLoc = GLES20.glGetUniformLocation(programId, "uLightBoundsMax")
-        uActiveLightCountLoc = GLES20.glGetUniformLocation(programId, "uActiveLightCount")
+        uMvpLoc = if (programId != 0) GLES20.glGetUniformLocation(programId, "uMvp") else -1
+        uModelLoc = if (programId != 0) GLES20.glGetUniformLocation(programId, "uModel") else -1
+        uCameraPosLoc = if (programId != 0) GLES20.glGetUniformLocation(programId, "uCameraPos") else -1
+        uFlashDirLoc = if (programId != 0) GLES20.glGetUniformLocation(programId, "uFlashDir") else -1
+        uFlashOnLoc = if (programId != 0) GLES20.glGetUniformLocation(programId, "uFlashOn") else -1
+        uDarkModeLoc = if (programId != 0) GLES20.glGetUniformLocation(programId, "uDarkMode") else -1
+        uTimeLoc = if (programId != 0) GLES20.glGetUniformLocation(programId, "uTime") else -1
+        uTintLoc = if (programId != 0) GLES20.glGetUniformLocation(programId, "uTint") else -1
+        uTextureLoc = if (programId != 0) GLES20.glGetUniformLocation(programId, "uTexture") else -1
+        uTexMudLoc = if (programId != 0) GLES20.glGetUniformLocation(programId, "uTexMud") else -1
+        uTexGravelLoc = if (programId != 0) GLES20.glGetUniformLocation(programId, "uTexGravel") else -1
+        uIsTerrainLoc = if (programId != 0) GLES20.glGetUniformLocation(programId, "uIsTerrain") else -1
+        uIsSkyLoc = if (programId != 0) GLES20.glGetUniformLocation(programId, "uIsSky") else -1
+        uEmissiveLoc = if (programId != 0) GLES20.glGetUniformLocation(programId, "uEmissive") else -1
+        uPickupGlowLoc = if (programId != 0) GLES20.glGetUniformLocation(programId, "uPickupGlow") else -1
+        uOutlineExtrudeLoc = if (programId != 0) GLES20.glGetUniformLocation(programId, "uOutlineExtrude") else -1
+        uIsWaterLoc = if (programId != 0) GLES20.glGetUniformLocation(programId, "uIsWater") else -1
+        uHighWaterLoc = if (programId != 0) GLES20.glGetUniformLocation(programId, "uHighWater") else -1
+        uUseBakedLightLoc = if (programId != 0) GLES20.glGetUniformLocation(programId, "uUseBakedLight") else -1
+        uLightPosRadLoc = if (programId != 0) GLES20.glGetUniformLocation(programId, "uLightPosRad") else -1
+        uLightColorLoc = if (programId != 0) GLES20.glGetUniformLocation(programId, "uLightColor") else -1
+        uLightBoundsMinLoc = if (programId != 0) GLES20.glGetUniformLocation(programId, "uLightBoundsMin") else -1
+        uLightBoundsMaxLoc = if (programId != 0) GLES20.glGetUniformLocation(programId, "uLightBoundsMax") else -1
+        uActiveLightCountLoc = if (programId != 0) GLES20.glGetUniformLocation(programId, "uActiveLightCount") else -1
     }
 
     private fun compileShader(type: Int, src: String): Int {
         val shader = GLES20.glCreateShader(type)
+        if (shader == 0) return 0
         GLES20.glShaderSource(shader, src)
         GLES20.glCompileShader(shader)
         val compileStatus = IntArray(1)
         GLES20.glGetShaderiv(shader, GLES20.GL_COMPILE_STATUS, compileStatus, 0)
         if (compileStatus[0] == 0) {
             android.util.Log.e("HouseShader", "Shader compile ($type) failed: ${GLES20.glGetShaderInfoLog(shader)}")
+            GLES20.glDeleteShader(shader)
+            return 0
         }
         return shader
     }
@@ -173,7 +187,7 @@ class HouseShader {
                 }
                 vec4 worldPos = uModel * vec4(localPos, 1.0);
                 vec3 pos = worldPos.xyz;
-                vec3 n = normalize(mat3(uModel) * aNormal);
+                vec3 n = normalize(uModel[0].xyz * aNormal.x + uModel[1].xyz * aNormal.y + uModel[2].xyz * aNormal.z);
                 vWorldPos = pos;
                 vNormal = n;
                 vUv = aUv;

@@ -284,6 +284,7 @@ class HouseRenderer(
 
     private val allocatedVboIds = ArrayList<Int>(96)
     private val allocatedTextureIds = ArrayList<Int>(40)
+    private var cachedVaseVerts36: FloatArray? = null
 
     private val manorLights = arrayOf(
         // Ground Floor — each light originates from a real fixture and stays bounded to its room
@@ -407,6 +408,7 @@ class HouseRenderer(
         materialTextures = emptyMap()
         itemVbos.clear()
         itemOutlineVbos.clear()
+        cachedVaseVerts36 = null
         builtWorldRef = null
         renderCamInit = false
     }
@@ -646,7 +648,7 @@ class HouseRenderer(
 
         onTickFrame(dt)
 
-        if (!::shader.isInitialized || shader.programId == 0) {
+        if (!::shader.isInitialized || shader.programId == 0 || shader.aPosLoc < 0) {
             if (firstFrameReported.compareAndSet(false, true)) {
                 mainHandler.post { onFirstFrameRendered() }
             }
@@ -2298,6 +2300,7 @@ class HouseRenderer(
         // Real Bundled Poly Haven CC0 Ceramic Vase & Cross-Pein Hammer Props
         val vaseVerts = ObjMeshLoader.loadAsset(context, "models/ceramic_vase.obj", targetHeight = 0.36f)
             ?: MeshShapes.buildCeramicVaseFallback()
+        cachedVaseVerts36 = vaseVerts
         vaseVbo = createVbo(vaseVerts) to (vaseVerts.size / 11)
 
         val hammerGlb = GlbMeshLoader.loadAsset(context, "models/claw-hammer.glb", targetMaxDim = 0.34f)
@@ -2544,9 +2547,19 @@ class HouseRenderer(
                 ItemType.PEPPER_SPRAY -> MeshShapes.buildPepperSpray()
                 ItemType.SHOCK_TASER -> MeshShapes.buildShockTaser()
                 ItemType.TABLE_LAMP -> MeshShapes.buildTableLamp()
-                ItemType.CERAMIC_VASE ->
-                    ObjMeshLoader.loadAsset(context, "models/ceramic_vase.obj", targetHeight = 0.322f)
-                        ?: MeshShapes.buildCeramicVaseFallback()
+                ItemType.CERAMIC_VASE -> {
+                    val baseVase = cachedVaseVerts36
+                    if (baseVase != null) {
+                        val s = 0.322f / 0.36f
+                        FloatArray(baseVase.size) { idx ->
+                            val rem = idx % 11
+                            if (rem < 3) baseVase[idx] * s else baseVase[idx]
+                        }
+                    } else {
+                        ObjMeshLoader.loadAsset(context, "models/ceramic_vase.obj", targetHeight = 0.322f)
+                            ?: MeshShapes.buildCeramicVaseFallback()
+                    }
+                }
                 ItemType.METAL_KETTLE -> MeshShapes.buildMetalKettle()
                 ItemType.VINTAGE_RADIO -> MeshShapes.buildVintageRadio()
                 ItemType.BRASS_CANDLESTICK -> MeshShapes.buildBrassCandlestick()
@@ -2556,6 +2569,7 @@ class HouseRenderer(
             val outlineVerts = buildSmoothedOutlineVerts(verts)
             itemOutlineVbos[type] = createVbo(outlineVerts) to (outlineVerts.size / 11)
         }
+        cachedVaseVerts36 = null
     }
 
     /**

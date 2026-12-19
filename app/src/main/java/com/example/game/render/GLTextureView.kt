@@ -219,9 +219,15 @@ open class GLTextureView(context: Context) : TextureView(context), TextureView.S
                 hasSurface = false
                 surfaceTexture = null
                 lock.notifyAll()
+                val deadline = System.currentTimeMillis() + 450L
                 while (!exited && haveEglSurface) {
+                    val remaining = deadline - System.currentTimeMillis()
+                    if (remaining <= 0L) {
+                        Log.w(TAG, "Timed out waiting for EGL surface release")
+                        break
+                    }
                     try {
-                        lock.wait()
+                        lock.wait(remaining)
                     } catch (_: InterruptedException) {
                         currentThread().interrupt()
                         break
@@ -233,10 +239,17 @@ open class GLTextureView(context: Context) : TextureView(context), TextureView.S
         fun requestExitAndWait() {
             synchronized(lock) {
                 shouldExit = true
+                hasSurface = false
                 lock.notifyAll()
+                val deadline = System.currentTimeMillis() + 450L
                 while (!exited) {
+                    val remaining = deadline - System.currentTimeMillis()
+                    if (remaining <= 0L) {
+                        Log.w(TAG, "Timed out waiting for GLTextureThread exit")
+                        break
+                    }
                     try {
-                        lock.wait()
+                        lock.wait(remaining)
                     } catch (_: InterruptedException) {
                         currentThread().interrupt()
                         break
@@ -326,12 +339,15 @@ open class GLTextureView(context: Context) : TextureView(context), TextureView.S
                 }
 
                 if (doCreateCallback) {
-                    renderer.onSurfaceCreated(gl10, eglConfig)
+                    runCatching { renderer.onSurfaceCreated(gl10, eglConfig) }
+                        .onFailure { Log.e(TAG, "onSurfaceCreated error", it) }
                 }
                 if (doSizeCallback) {
-                    renderer.onSurfaceChanged(gl10, drawW, drawH)
+                    runCatching { renderer.onSurfaceChanged(gl10, drawW, drawH) }
+                        .onFailure { Log.e(TAG, "onSurfaceChanged error", it) }
                 }
-                renderer.onDrawFrame(gl10)
+                runCatching { renderer.onDrawFrame(gl10) }
+                    .onFailure { Log.e(TAG, "onDrawFrame error", it) }
 
                 val currentEgl = egl
                 if (currentEgl != null && eglDisplay != EGL10.EGL_NO_DISPLAY && eglSurface != EGL10.EGL_NO_SURFACE) {
@@ -393,7 +409,9 @@ open class GLTextureView(context: Context) : TextureView(context), TextureView.S
                 }
                 return false
             }
-            android.opengl.EGL14.eglSwapInterval(android.opengl.EGL14.eglGetCurrentDisplay(), 1)
+            runCatching {
+                android.opengl.EGL14.eglSwapInterval(android.opengl.EGL14.eglGetCurrentDisplay(), 1)
+            }
             eglSurface = surf
             haveEglSurface = true
             return true
@@ -402,8 +420,10 @@ open class GLTextureView(context: Context) : TextureView(context), TextureView.S
         private fun destroyEglSurface() {
             val eglInst = egl
             if (eglInst != null && eglDisplay != EGL10.EGL_NO_DISPLAY && eglSurface != EGL10.EGL_NO_SURFACE) {
-                eglInst.eglMakeCurrent(eglDisplay, EGL10.EGL_NO_SURFACE, EGL10.EGL_NO_SURFACE, EGL10.EGL_NO_CONTEXT)
-                eglInst.eglDestroySurface(eglDisplay, eglSurface)
+                runCatching {
+                    eglInst.eglMakeCurrent(eglDisplay, EGL10.EGL_NO_SURFACE, EGL10.EGL_NO_SURFACE, EGL10.EGL_NO_CONTEXT)
+                    eglInst.eglDestroySurface(eglDisplay, eglSurface)
+                }
             }
             eglSurface = EGL10.EGL_NO_SURFACE
             haveEglSurface = false
@@ -412,10 +432,12 @@ open class GLTextureView(context: Context) : TextureView(context), TextureView.S
         private fun destroyEglContext() {
             val eglInst = egl
             if (eglInst != null && eglDisplay != EGL10.EGL_NO_DISPLAY) {
-                if (eglContext != EGL10.EGL_NO_CONTEXT) {
-                    eglInst.eglDestroyContext(eglDisplay, eglContext)
+                runCatching {
+                    if (eglContext != EGL10.EGL_NO_CONTEXT) {
+                        eglInst.eglDestroyContext(eglDisplay, eglContext)
+                    }
+                    eglInst.eglTerminate(eglDisplay)
                 }
-                eglInst.eglTerminate(eglDisplay)
             }
             eglContext = EGL10.EGL_NO_CONTEXT
             eglDisplay = EGL10.EGL_NO_DISPLAY
@@ -450,6 +472,11 @@ open class GLTextureView(context: Context) : TextureView(context), TextureView.S
                     EGL10.EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT,
                     EGL10.EGL_SURFACE_TYPE, EGL10.EGL_WINDOW_BIT,
                     EGL10.EGL_DEPTH_SIZE, 16,
+                    EGL10.EGL_NONE
+                ),
+                intArrayOf(
+                    EGL10.EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT,
+                    EGL10.EGL_SURFACE_TYPE, EGL10.EGL_WINDOW_BIT,
                     EGL10.EGL_NONE
                 )
             )

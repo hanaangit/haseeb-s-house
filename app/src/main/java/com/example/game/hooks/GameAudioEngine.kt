@@ -34,8 +34,13 @@ class GameAudioEngine(private val context: Context) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    @Volatile
     private var menuThemePlayer: MediaPlayer? = null
+
+    @Volatile
     private var huntMediaPlayer: MediaPlayer? = null
+
+    @Volatile
     private var ambientNoisePlayer: MediaPlayer? = null
 
     private val activeReverbs = mutableListOf<PresetReverb>()
@@ -90,6 +95,23 @@ class GameAudioEngine(private val context: Context) {
 
     @Volatile
     private var lastHaseebStepMs = 0L
+
+    private val mediaLock = Any()
+
+    @Volatile
+    private var menuSessionGen = 0L
+
+    @Volatile
+    private var huntSessionGen = 0L
+
+    @Volatile
+    private var wakeCueGen = 0L
+
+    @Volatile
+    private var startupVoiceGen = 0L
+
+    @Volatile
+    private var isReleased = false
 
     private var dayShowingPlayer: MediaPlayer? = null
     private var wakeUpBedPlayer: MediaPlayer? = null
@@ -307,25 +329,35 @@ class GameAudioEngine(private val context: Context) {
     }
 
     fun startMenuMusic(inGame: Boolean) {
+        if (isReleased) return
         isPausedOrStopped = false
         pauseFadeJob?.cancel()
         pauseFadeJob = null
         isInGameMode = inGame
         val targetGain = computeTargetMenuGain()
+        val gen = ++menuSessionGen
 
-        runCatching {
-            val player = menuThemePlayer ?: createMediaPlayerWithSpatial(R.raw.main_menu_theme, looping = true)?.also {
-                menuThemePlayer = it
-                attachManorReverb(it.audioSessionId, PresetReverb.PRESET_LARGEHALL)
-            }
-            if (player != null) {
-                if (!player.isPlaying) {
-                    currentMenuGain = 0f
-                    applyMenuVolume(0f)
-                    player.start()
-                    fadeMenuGainTo(targetGain, durationMs = if (inGame) 900L else 520L)
-                } else {
-                    fadeMenuGainTo(targetGain, durationMs = if (inGame) 1100L else 520L)
+        scope.launch {
+            if (isReleased || gen != menuSessionGen || isPausedOrStopped) return@launch
+            runCatching {
+                val existing = synchronized(mediaLock) { menuThemePlayer }
+                val player = existing ?: createMediaPlayerWithSpatial(R.raw.main_menu_theme, looping = true)?.also { created ->
+                    if (isReleased || gen != menuSessionGen || isPausedOrStopped) {
+                        runCatching { created.release() }
+                        return@launch
+                    }
+                    synchronized(mediaLock) { menuThemePlayer = created }
+                    attachManorReverb(created.audioSessionId, PresetReverb.PRESET_LARGEHALL)
+                }
+                if (player != null && !isReleased && gen == menuSessionGen && !isPausedOrStopped) {
+                    if (!player.isPlaying) {
+                        currentMenuGain = 0f
+                        applyMenuVolume(0f)
+                        player.start()
+                        fadeMenuGainTo(targetGain, durationMs = if (inGame) 900L else 520L)
+                    } else {
+                        fadeMenuGainTo(targetGain, durationMs = if (inGame) 1100L else 520L)
+                    }
                 }
             }
         }
@@ -366,8 +398,10 @@ class GameAudioEngine(private val context: Context) {
     }
 
     fun setHuntMusicActive(active: Boolean) {
+        if (isReleased) return
         if (active == isHuntMusicPlaying) return
         isHuntMusicPlaying = active
+        val gen = ++huntSessionGen
 
         // Duck menu background theme during active hunt, restore smoothly after
         if (menuThemePlayer != null && !isPausedOrStopped) {
@@ -377,19 +411,26 @@ class GameAudioEngine(private val context: Context) {
         if (active) {
             huntFadeJob?.cancel()
             huntFadeJob = null
-            runCatching {
-                val mp = huntMediaPlayer ?: createMediaPlayerWithSpatial(R.raw.hunt_music_nightmare, looping = true)?.also {
-                    huntMediaPlayer = it
-                    attachManorReverb(it.audioSessionId, PresetReverb.PRESET_MEDIUMROOM)
-                }
-                if (mp != null) {
-                    if (!mp.isPlaying) {
-                        currentHuntGain = 0f
-                        applyHuntVolume(0f)
-                        mp.start()
+            scope.launch {
+                if (isReleased || gen != huntSessionGen || !isHuntMusicPlaying || isPausedOrStopped) return@launch
+                runCatching {
+                    val existing = synchronized(mediaLock) { huntMediaPlayer }
+                    val mp = existing ?: createMediaPlayerWithSpatial(R.raw.hunt_music_nightmare, looping = true)?.also { created ->
+                        if (isReleased || gen != huntSessionGen || !isHuntMusicPlaying || isPausedOrStopped) {
+                            runCatching { created.release() }
+                            return@launch
+                        }
+                        synchronized(mediaLock) { huntMediaPlayer = created }
+                        attachManorReverb(created.audioSessionId, PresetReverb.PRESET_MEDIUMROOM)
                     }
-                    fadeHuntGainTo(targetGain = 1.0f, durationMs = 260L, pauseAtZero = false)
-                    return
+                    if (mp != null && !isReleased && gen == huntSessionGen && isHuntMusicPlaying && !isPausedOrStopped) {
+                        if (!mp.isPlaying) {
+                            currentHuntGain = 0f
+                            applyHuntVolume(0f)
+                            mp.start()
+                        }
+                        fadeHuntGainTo(targetGain = 1.0f, durationMs = 260L, pauseAtZero = false)
+                    }
                 }
             }
         } else {
@@ -401,6 +442,8 @@ class GameAudioEngine(private val context: Context) {
         isPausedOrStopped = true
         isRandomNoisesActive = false
         isHuntMusicPlaying = false
+        menuSessionGen++
+        huntSessionGen++
         randomNoiseJob?.cancel()
         randomNoiseJob = null
         menuFadeJob?.cancel()
@@ -409,7 +452,7 @@ class GameAudioEngine(private val context: Context) {
         pauseFadeJob?.cancel()
 
         if (immediate) {
-            pauseAllTracksImmediately()
+            scope.launch { pauseAllTracksImmediately() }
             pauseStartupAhtmgVoice()
             stopWakeAndDayCues()
             return
@@ -445,27 +488,36 @@ class GameAudioEngine(private val context: Context) {
         currentMenuGain = 0f
         currentHuntGain = 0f
         currentAmbientGain = 0f
+        val menuP: MediaPlayer?
+        val huntP: MediaPlayer?
+        val ambientP: MediaPlayer?
+        synchronized(mediaLock) {
+            menuP = menuThemePlayer
+            huntP = huntMediaPlayer
+            ambientP = ambientNoisePlayer
+            ambientNoisePlayer = null
+        }
         runCatching {
-            if (menuThemePlayer?.isPlaying == true) {
-                menuThemePlayer?.pause()
+            if (menuP?.isPlaying == true) {
+                menuP.pause()
             }
         }
         runCatching {
-            if (huntMediaPlayer?.isPlaying == true) {
-                huntMediaPlayer?.pause()
-                huntMediaPlayer?.seekTo(0)
+            if (huntP?.isPlaying == true) {
+                huntP.pause()
+                huntP.seekTo(0)
             }
         }
         runCatching {
-            if (ambientNoisePlayer?.isPlaying == true) {
-                ambientNoisePlayer?.stop()
+            if (ambientP?.isPlaying == true) {
+                ambientP.stop()
             }
-            ambientNoisePlayer?.release()
+            ambientP?.release()
         }
-        ambientNoisePlayer = null
     }
 
     fun resumeGameplayAudio(inGame: Boolean, isHunting: Boolean) {
+        if (isReleased) return
         isPausedOrStopped = false
         pauseFadeJob?.cancel()
         pauseFadeJob = null
@@ -480,7 +532,12 @@ class GameAudioEngine(private val context: Context) {
     }
 
     fun release() {
+        isReleased = true
         isPausedOrStopped = true
+        menuSessionGen++
+        huntSessionGen++
+        wakeCueGen++
+        startupVoiceGen++
         pauseFadeJob?.cancel()
         menuFadeJob?.cancel()
         huntFadeJob?.cancel()
@@ -489,35 +546,24 @@ class GameAudioEngine(private val context: Context) {
         isRandomNoisesActive = false
         isHuntMusicPlaying = false
 
-        runCatching {
-            menuThemePlayer?.stop()
-            menuThemePlayer?.release()
-        }
-        menuThemePlayer = null
-
-        runCatching {
-            huntMediaPlayer?.stop()
-            huntMediaPlayer?.release()
-        }
-        huntMediaPlayer = null
-
-        runCatching {
-            ambientNoisePlayer?.stop()
-            ambientNoisePlayer?.release()
-        }
-        ambientNoisePlayer = null
-
-        synchronized(activeReverbs) {
-            for (rev in activeReverbs) {
-                runCatching { rev.release() }
-            }
-            activeReverbs.clear()
+        val menuP: MediaPlayer?
+        val huntP: MediaPlayer?
+        val ambientP: MediaPlayer?
+        val dayP: MediaPlayer?
+        val wakeP: MediaPlayer?
+        val voiceP: MediaPlayer?
+        val bgP: MediaPlayer?
+        synchronized(mediaLock) {
+            menuP = menuThemePlayer; menuThemePlayer = null
+            huntP = huntMediaPlayer; huntMediaPlayer = null
+            ambientP = ambientNoisePlayer; ambientNoisePlayer = null
+            dayP = dayShowingPlayer; dayShowingPlayer = null
+            wakeP = wakeUpBedPlayer; wakeUpBedPlayer = null
+            voiceP = startupVoicePlayer; startupVoicePlayer = null
+            bgP = startupBgPlayer; startupBgPlayer = null
         }
 
-        stopStartupAhtmgVoice()
-        stopWakeAndDayCues()
-
-        runCatching { soundPool?.release() }
+        val poolToRelease = soundPool
         soundPool = null
         woodStepIds = intArrayOf()
         stoneStepIds = intArrayOf()
@@ -537,87 +583,125 @@ class GameAudioEngine(private val context: Context) {
         dropMetalClinkId = 0
         dropLightId = 0
         dropHeavyId = 0
+
+        scope.launch {
+            listOfNotNull(menuP, huntP, ambientP, dayP, wakeP, voiceP, bgP).forEach { mp ->
+                runCatching {
+                    mp.stop()
+                    mp.release()
+                }
+            }
+            synchronized(activeReverbs) {
+                for (rev in activeReverbs) {
+                    runCatching { rev.release() }
+                }
+                activeReverbs.clear()
+            }
+            runCatching { poolToRelease?.release() }
+        }
     }
 
     fun stopWakeAndDayCues() {
-        runCatching {
-            dayShowingPlayer?.stop()
-            dayShowingPlayer?.release()
+        wakeCueGen++
+        val dayP: MediaPlayer?
+        val wakeP: MediaPlayer?
+        synchronized(mediaLock) {
+            dayP = dayShowingPlayer; dayShowingPlayer = null
+            wakeP = wakeUpBedPlayer; wakeUpBedPlayer = null
         }
-        dayShowingPlayer = null
-        runCatching {
-            wakeUpBedPlayer?.stop()
-            wakeUpBedPlayer?.release()
+        if (dayP != null || wakeP != null) {
+            scope.launch {
+                runCatching {
+                    dayP?.stop()
+                    dayP?.release()
+                }
+                runCatching {
+                    wakeP?.stop()
+                    wakeP?.release()
+                }
+            }
         }
-        wakeUpBedPlayer = null
     }
 
     fun playStartupAhtmgVoice() {
+        if (isReleased) return
         startupVoiceCompleted = false
-        runCatching {
-            startupVoicePlayer?.stop()
-            startupVoicePlayer?.release()
-        }
-        startupVoicePlayer = null
-        runCatching {
-            startupBgPlayer?.stop()
-            startupBgPlayer?.release()
-        }
-        startupBgPlayer = null
-
-        val createdVoice = createPreparedSpeechOrAudioPlayer(
-            resId = R.raw.sfx_ahtmg_startup,
-            contentType = AudioAttributes.CONTENT_TYPE_SPEECH
-        )
-        val createdBg = createPreparedSpeechOrAudioPlayer(
-            resId = R.raw.sfx_startup_bg,
-            contentType = AudioAttributes.CONTENT_TYPE_MUSIC
-        )
-
-        if (createdVoice == null) {
-            runCatching { createdBg?.release() }
-            return
+        val gen = ++startupVoiceGen
+        val prevVoice: MediaPlayer?
+        val prevBg: MediaPlayer?
+        synchronized(mediaLock) {
+            prevVoice = startupVoicePlayer; startupVoicePlayer = null
+            prevBg = startupBgPlayer; startupBgPlayer = null
         }
 
-        runCatching {
-            val vol = sfxVolume.coerceIn(0.65f, 1f)
-            if (createdBg != null) {
-                val bgVol = (vol * 0.90f).coerceIn(0f, 1f)
-                createdBg.setVolume(bgVol, bgVol)
-                createdBg.setOnCompletionListener { completed ->
+        scope.launch {
+            runCatching { prevVoice?.stop(); prevVoice?.release() }
+            runCatching { prevBg?.stop(); prevBg?.release() }
+            if (isReleased || gen != startupVoiceGen) return@launch
+
+            val createdVoice = createPreparedSpeechOrAudioPlayer(
+                resId = R.raw.sfx_ahtmg_startup,
+                contentType = AudioAttributes.CONTENT_TYPE_SPEECH
+            )
+            val createdBg = createPreparedSpeechOrAudioPlayer(
+                resId = R.raw.sfx_startup_bg,
+                contentType = AudioAttributes.CONTENT_TYPE_MUSIC
+            )
+
+            if (createdVoice == null || isReleased || gen != startupVoiceGen) {
+                runCatching { createdVoice?.release() }
+                runCatching { createdBg?.release() }
+                return@launch
+            }
+
+            runCatching {
+                val vol = sfxVolume.coerceIn(0.65f, 1f)
+                if (createdBg != null) {
+                    val bgVol = (vol * 0.90f).coerceIn(0f, 1f)
+                    createdBg.setVolume(bgVol, bgVol)
+                    createdBg.setOnCompletionListener { completed ->
+                        runCatching { completed.release() }
+                        synchronized(mediaLock) {
+                            if (startupBgPlayer === completed) {
+                                startupBgPlayer = null
+                            }
+                        }
+                    }
+                    createdBg.setOnErrorListener { failed, _, _ ->
+                        runCatching { failed.release() }
+                        synchronized(mediaLock) {
+                            if (startupBgPlayer === failed) {
+                                startupBgPlayer = null
+                            }
+                        }
+                        true
+                    }
+                    synchronized(mediaLock) { startupBgPlayer = createdBg }
+                }
+
+                createdVoice.setVolume(vol, vol)
+                createdVoice.setOnCompletionListener { completed ->
+                    startupVoiceCompleted = true
                     runCatching { completed.release() }
-                    if (startupBgPlayer === completed) {
-                        startupBgPlayer = null
+                    synchronized(mediaLock) {
+                        if (startupVoicePlayer === completed) {
+                            startupVoicePlayer = null
+                        }
                     }
                 }
-                createdBg.setOnErrorListener { failed, _, _ ->
+                createdVoice.setOnErrorListener { failed, _, _ ->
                     runCatching { failed.release() }
-                    if (startupBgPlayer === failed) {
-                        startupBgPlayer = null
+                    synchronized(mediaLock) {
+                        if (startupVoicePlayer === failed) {
+                            startupVoicePlayer = null
+                        }
                     }
                     true
                 }
-                startupBgPlayer = createdBg
+                synchronized(mediaLock) { startupVoicePlayer = createdVoice }
+                createdBg?.start()
+                createdVoice.start()
             }
-
-            createdVoice.setVolume(vol, vol)
-            createdVoice.setOnCompletionListener { completed ->
-                startupVoiceCompleted = true
-                runCatching { completed.release() }
-                if (startupVoicePlayer === completed) {
-                    startupVoicePlayer = null
-                }
-            }
-            createdVoice.setOnErrorListener { failed, _, _ ->
-                runCatching { failed.release() }
-                if (startupVoicePlayer === failed) {
-                    startupVoicePlayer = null
-                }
-                true
-            }
-            startupVoicePlayer = createdVoice
-            createdBg?.start()
-            createdVoice.start()
         }
     }
 
@@ -654,53 +738,70 @@ class GameAudioEngine(private val context: Context) {
     fun isStartupVoiceCompleted(): Boolean = startupVoiceCompleted
 
     fun pauseStartupAhtmgVoice() {
-        runCatching {
-            if (startupVoicePlayer?.isPlaying == true) {
-                startupVoicePlayer?.pause()
-            }
+        val voiceP: MediaPlayer?
+        val bgP: MediaPlayer?
+        synchronized(mediaLock) {
+            voiceP = startupVoicePlayer
+            bgP = startupBgPlayer
         }
-        runCatching {
-            if (startupBgPlayer?.isPlaying == true) {
-                startupBgPlayer?.pause()
+        if (voiceP != null || bgP != null) {
+            scope.launch {
+                runCatching {
+                    if (voiceP?.isPlaying == true) voiceP.pause()
+                }
+                runCatching {
+                    if (bgP?.isPlaying == true) bgP.pause()
+                }
             }
         }
     }
 
     fun resumeStartupAhtmgVoice() {
-        if (startupVoiceCompleted) return
-        val mp = startupVoicePlayer
+        if (isReleased || startupVoiceCompleted) return
+        val mp = synchronized(mediaLock) { startupVoicePlayer }
         if (mp == null) {
             playStartupAhtmgVoice()
             return
         }
-        runCatching {
-            val vol = sfxVolume.coerceIn(0.65f, 1f)
-            startupBgPlayer?.let { bg ->
-                if (!bg.isPlaying) {
-                    val bgVol = (vol * 0.90f).coerceIn(0f, 1f)
-                    bg.setVolume(bgVol, bgVol)
-                    bg.start()
+        scope.launch {
+            runCatching {
+                val vol = sfxVolume.coerceIn(0.65f, 1f)
+                synchronized(mediaLock) { startupBgPlayer }?.let { bg ->
+                    if (!bg.isPlaying) {
+                        val bgVol = (vol * 0.90f).coerceIn(0f, 1f)
+                        bg.setVolume(bgVol, bgVol)
+                        bg.start()
+                    }
                 }
-            }
-            if (!mp.isPlaying) {
-                mp.setVolume(vol, vol)
-                mp.start()
+                if (!mp.isPlaying) {
+                    mp.setVolume(vol, vol)
+                    mp.start()
+                }
             }
         }
     }
 
     fun stopStartupAhtmgVoice() {
         startupVoiceCompleted = true
-        runCatching {
-            startupVoicePlayer?.stop()
-            startupVoicePlayer?.release()
+        startupVoiceGen++
+        val voiceP: MediaPlayer?
+        val bgP: MediaPlayer?
+        synchronized(mediaLock) {
+            voiceP = startupVoicePlayer; startupVoicePlayer = null
+            bgP = startupBgPlayer; startupBgPlayer = null
         }
-        startupVoicePlayer = null
-        runCatching {
-            startupBgPlayer?.stop()
-            startupBgPlayer?.release()
+        if (voiceP != null || bgP != null) {
+            scope.launch {
+                runCatching {
+                    voiceP?.stop()
+                    voiceP?.release()
+                }
+                runCatching {
+                    bgP?.stop()
+                    bgP?.release()
+                }
+            }
         }
-        startupBgPlayer = null
     }
 
     private fun computeTargetMenuGain(): Float {
@@ -839,33 +940,79 @@ class GameAudioEngine(private val context: Context) {
     }
 
     fun playDayShowing() {
-        if (sfxVolume <= 0.01f) return
-        runCatching {
-            dayShowingPlayer?.release()
-            dayShowingPlayer = createMediaPlayerWithSpatial(R.raw.sfx_day_showing, looping = false)?.apply {
-                val vol = (0.85f * sfxVolume).coerceIn(0f, 1f)
-                setVolume(vol, vol)
-                setOnCompletionListener { mp ->
-                    runCatching { mp.release() }
-                    if (dayShowingPlayer === mp) dayShowingPlayer = null
+        if (isReleased || sfxVolume <= 0.01f) return
+        val gen = wakeCueGen
+        scope.launch {
+            if (isReleased || gen != wakeCueGen) return@launch
+            val oldPlayer = synchronized(mediaLock) {
+                val p = dayShowingPlayer
+                dayShowingPlayer = null
+                p
+            }
+            runCatching { oldPlayer?.stop(); oldPlayer?.release() }
+            if (isReleased || gen != wakeCueGen) return@launch
+            runCatching {
+                val created = createMediaPlayerWithSpatial(R.raw.sfx_day_showing, looping = false) ?: return@launch
+                if (isReleased || gen != wakeCueGen) {
+                    runCatching { created.release() }
+                    return@launch
                 }
-                start()
+                val vol = (0.85f * sfxVolume).coerceIn(0f, 1f)
+                created.setVolume(vol, vol)
+                created.setOnCompletionListener { mp ->
+                    runCatching { mp.release() }
+                    synchronized(mediaLock) {
+                        if (dayShowingPlayer === mp) dayShowingPlayer = null
+                    }
+                }
+                created.setOnErrorListener { mp, _, _ ->
+                    runCatching { mp.release() }
+                    synchronized(mediaLock) {
+                        if (dayShowingPlayer === mp) dayShowingPlayer = null
+                    }
+                    true
+                }
+                synchronized(mediaLock) { dayShowingPlayer = created }
+                created.start()
             }
         }
     }
 
     fun playWakeUpFromBed() {
-        if (sfxVolume <= 0.01f) return
-        runCatching {
-            wakeUpBedPlayer?.release()
-            wakeUpBedPlayer = createMediaPlayerWithSpatial(R.raw.sfx_wake_up_bed, looping = false)?.apply {
-                val vol = (0.88f * sfxVolume).coerceIn(0f, 1f)
-                setVolume(vol, vol)
-                setOnCompletionListener { mp ->
-                    runCatching { mp.release() }
-                    if (wakeUpBedPlayer === mp) wakeUpBedPlayer = null
+        if (isReleased || sfxVolume <= 0.01f) return
+        val gen = wakeCueGen
+        scope.launch {
+            if (isReleased || gen != wakeCueGen) return@launch
+            val oldPlayer = synchronized(mediaLock) {
+                val p = wakeUpBedPlayer
+                wakeUpBedPlayer = null
+                p
+            }
+            runCatching { oldPlayer?.stop(); oldPlayer?.release() }
+            if (isReleased || gen != wakeCueGen) return@launch
+            runCatching {
+                val created = createMediaPlayerWithSpatial(R.raw.sfx_wake_up_bed, looping = false) ?: return@launch
+                if (isReleased || gen != wakeCueGen) {
+                    runCatching { created.release() }
+                    return@launch
                 }
-                start()
+                val vol = (0.88f * sfxVolume).coerceIn(0f, 1f)
+                created.setVolume(vol, vol)
+                created.setOnCompletionListener { mp ->
+                    runCatching { mp.release() }
+                    synchronized(mediaLock) {
+                        if (wakeUpBedPlayer === mp) wakeUpBedPlayer = null
+                    }
+                }
+                created.setOnErrorListener { mp, _, _ ->
+                    runCatching { mp.release() }
+                    synchronized(mediaLock) {
+                        if (wakeUpBedPlayer === mp) wakeUpBedPlayer = null
+                    }
+                    true
+                }
+                synchronized(mediaLock) { wakeUpBedPlayer = created }
+                created.start()
             }
         }
     }

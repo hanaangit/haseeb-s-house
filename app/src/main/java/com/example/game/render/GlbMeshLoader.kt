@@ -72,13 +72,14 @@ object GlbMeshLoader {
             val chunkLen = header.int
             val chunkType = header.int
             val dataStart = offset + 8
-            val dataEnd = (dataStart + chunkLen).coerceAtMost(allBytes.size)
+            if (chunkLen < 0 || dataStart > allBytes.size || chunkLen > allBytes.size - dataStart) break
+            val dataEnd = dataStart + chunkLen
             if (chunkType == CHUNK_JSON) {
                 jsonText = String(allBytes, dataStart, dataEnd - dataStart, Charsets.UTF_8)
             } else if (chunkType == CHUNK_BIN) {
                 binData = allBytes.copyOfRange(dataStart, dataEnd)
             }
-            offset = dataStart + chunkLen
+            offset = dataEnd
         }
         val gltf = jsonText?.let { JSONObject(it) } ?: return null
         val bin = binData ?: return null
