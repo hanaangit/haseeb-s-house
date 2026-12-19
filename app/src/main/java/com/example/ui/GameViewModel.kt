@@ -289,8 +289,19 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                     loadingPhaseLabel = loadingPhases[1]
                 )
             }
-            withContext(Dispatchers.Default) {
-                engine.newGame(difficulty = selectedDifficulty, darkMode = selectedDarkMode)
+            val loadedOk = try {
+                withContext(Dispatchers.Default) {
+                    engine.newGame(difficulty = selectedDifficulty, darkMode = selectedDarkMode)
+                }
+                true
+            } catch (t: Throwable) {
+                CrashReportHelper.recordDiagnosticError(getApplication(), "startNewGame", t)
+                false
+            }
+            if (!loadedOk) {
+                _uiState.update { it.copy(screenState = GameScreenState.TITLE, mountGameplayViewport = false) }
+                audioEngine.startMenuMusic(inGame = false)
+                return@launch
             }
             // Mount the 3D viewport BEHIND the loading screen so textures & VBOs compile and render Frame 1 cleanly
             _uiState.update {
@@ -301,7 +312,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
             val startWaitMs = System.currentTimeMillis()
-            while (!_uiState.value.isGlFirstFrameReady && (System.currentTimeMillis() - startWaitMs) < 2600L) {
+            while (!_uiState.value.isGlFirstFrameReady && (System.currentTimeMillis() - startWaitMs) < 5500L) {
                 delay(24)
             }
             _uiState.update {
@@ -353,8 +364,19 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
         viewModelScope.launch {
             delay(110)
-            withContext(Dispatchers.Default) {
-                engine.restoreFromRunSnapshot(snap)
+            val restoredOk = try {
+                withContext(Dispatchers.Default) {
+                    engine.restoreFromRunSnapshot(snap)
+                }
+                true
+            } catch (t: Throwable) {
+                CrashReportHelper.recordDiagnosticError(getApplication(), "continueSavedRun", t)
+                false
+            }
+            if (!restoredOk) {
+                _uiState.update { it.copy(screenState = GameScreenState.TITLE, mountGameplayViewport = false) }
+                audioEngine.startMenuMusic(inGame = false)
+                return@launch
             }
             _uiState.update {
                 it.copy(
@@ -364,7 +386,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
             val startWaitMs = System.currentTimeMillis()
-            while (!_uiState.value.isGlFirstFrameReady && (System.currentTimeMillis() - startWaitMs) < 2600L) {
+            while (!_uiState.value.isGlFirstFrameReady && (System.currentTimeMillis() - startWaitMs) < 5500L) {
                 delay(24)
             }
             _uiState.update {

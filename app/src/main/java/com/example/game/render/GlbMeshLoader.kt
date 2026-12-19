@@ -94,7 +94,7 @@ object GlbMeshLoader {
         val nodes = gltf.optJSONArray("nodes")
         val scenes = gltf.optJSONArray("scenes")
 
-        val out = ArrayList<Float>(16384)
+        val out = FloatGrowableBuffer(16384)
         var embeddedBaseColorBytes: ByteArray? = null
 
         var minX = Float.POSITIVE_INFINITY
@@ -223,8 +223,7 @@ object GlbMeshLoader {
                     val flen = sqrt(fnx * fnx + fny * fny + fnz * fnz).coerceAtLeast(1e-6f)
                     fnx /= flen; fny /= flen; fnz /= flen
 
-                    val triVerts = intArrayOf(i0, i1, i2)
-                    for (vi in triVerts) {
+                    fun emitVert(vi: Int) {
                         out.add(txPos[vi * 3])
                         out.add(txPos[vi * 3 + 1])
                         out.add(txPos[vi * 3 + 2])
@@ -255,6 +254,10 @@ object GlbMeshLoader {
                             out.add(matB)
                         }
                     }
+
+                    emitVert(i0)
+                    emitVert(i1)
+                    emitVert(i2)
                 }
             }
         }
@@ -424,8 +427,11 @@ object GlbMeshLoader {
         val actualComps = typeComponentCount(acc.optString("type", "VEC3"))
         val stride = bv.optInt("byteStride", 0).let { if (it > 0) it else actualComps * compSize }
         val baseOff = bv.optInt("byteOffset", 0) + acc.optInt("byteOffset", 0)
-        val out = FloatArray(count * expectedComponents)
+        if (count < 0 || baseOff < 0 || stride <= 0) return null
         val copyComps = minOf(expectedComponents, actualComps)
+        val lastEnd = baseOff.toLong() + (count - 1).coerceAtLeast(0).toLong() * stride.toLong() + copyComps.toLong() * compSize.toLong()
+        if (count > 0 && lastEnd > buf.capacity().toLong()) return null
+        val out = FloatArray(count * expectedComponents)
         for (i in 0 until count) {
             val elemOff = baseOff + i * stride
             for (c in 0 until copyComps) {
@@ -450,8 +456,12 @@ object GlbMeshLoader {
         val normalized = acc.optBoolean("normalized", compType != 5126)
         val compSize = componentByteSize(compType)
         val actualComps = typeComponentCount(acc.optString("type", "VEC3"))
+        if (actualComps < 3) return null
         val stride = bv.optInt("byteStride", 0).let { if (it > 0) it else actualComps * compSize }
         val baseOff = bv.optInt("byteOffset", 0) + acc.optInt("byteOffset", 0)
+        if (count < 0 || baseOff < 0 || stride <= 0) return null
+        val lastEnd = baseOff.toLong() + (count - 1).coerceAtLeast(0).toLong() * stride.toLong() + 3L * compSize.toLong()
+        if (count > 0 && lastEnd > buf.capacity().toLong()) return null
         val out = FloatArray(count * 3)
         for (i in 0 until count) {
             val elemOff = baseOff + i * stride
@@ -477,6 +487,9 @@ object GlbMeshLoader {
         val compSize = componentByteSize(compType)
         val stride = bv.optInt("byteStride", 0).let { if (it > 0) it else compSize }
         val baseOff = bv.optInt("byteOffset", 0) + acc.optInt("byteOffset", 0)
+        if (count < 0 || baseOff < 0 || stride <= 0) return null
+        val lastEnd = baseOff.toLong() + (count - 1).coerceAtLeast(0).toLong() * stride.toLong() + compSize.toLong()
+        if (count > 0 && lastEnd > buf.capacity().toLong()) return null
         val out = IntArray(count)
         for (i in 0 until count) {
             val off = baseOff + i * stride
@@ -488,5 +501,21 @@ object GlbMeshLoader {
             }
         }
         return out
+    }
+
+    private class FloatGrowableBuffer(initialCapacity: Int) {
+        private var data = FloatArray(initialCapacity.coerceAtLeast(16))
+        private var size = 0
+
+        fun isEmpty(): Boolean = size == 0
+
+        fun add(v: Float) {
+            if (size == data.size) {
+                data = data.copyOf(data.size + (data.size ushr 1).coerceAtLeast(16))
+            }
+            data[size++] = v
+        }
+
+        fun toFloatArray(): FloatArray = data.copyOf(size)
     }
 }
