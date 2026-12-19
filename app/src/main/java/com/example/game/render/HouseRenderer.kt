@@ -33,7 +33,9 @@ class HouseRenderer(
     private val context: Context,
     private val engine: HouseEngine,
     private val onTickFrame: (Float) -> Unit,
-    private val onFirstFrameRendered: () -> Unit = {}
+    private val onFirstFrameRendered: () -> Unit = {},
+    private val qualityProfile: QualityProfile = QualityProfile.BALANCED,
+    private val adaptiveController: AdaptiveResolutionController? = null
 ) : GLSurfaceView.Renderer {
 
     private val firstFrameReported = AtomicBoolean(false)
@@ -272,8 +274,13 @@ class HouseRenderer(
     private var lastIsSky = -1f
     private var lastEmissive = -1f
     private var lastIsWater = -1f
+    private var lastUseBakedLight = -1f
     private var lastPickupGlow = -1f
     private var lastOutlineExtrude = -1f
+    private var lastBoundVbo = -1
+    private var lightFadeWeights = FloatArray(0)
+    private val lightCandidateOrder = IntArray(HouseShader.MAX_ACTIVE_LIGHTS)
+    private val lightCandidateScores = FloatArray(HouseShader.MAX_ACTIVE_LIGHTS)
 
     private val allocatedVboIds = ArrayList<Int>(96)
     private val allocatedTextureIds = ArrayList<Int>(40)
@@ -326,17 +333,20 @@ class HouseRenderer(
         GLES20.glCullFace(GLES20.GL_BACK)
 
         shader = HouseShader()
-        houseAtlasTextureId = TextureAtlasBuilder.uploadHouseAtlasTexture(context).also {
+        if (lightFadeWeights.size != manorLights.size) {
+            lightFadeWeights = FloatArray(manorLights.size)
+        }
+        houseAtlasTextureId = TextureAtlasBuilder.uploadHouseAtlasTexture(context, qualityProfile).also {
             if (it != 0) allocatedTextureIds.add(it)
         }
-        materialTextures = TextureAtlasBuilder.uploadMaterialTextures(context).also { map ->
+        materialTextures = TextureAtlasBuilder.uploadMaterialTextures(context, qualityProfile).also { map ->
             for (texId in map.values.distinct()) {
                 if (texId != 0) allocatedTextureIds.add(texId)
             }
         }
         mudTexId = materialTextures[TextureAtlasBuilder.MAT_MUD_SOIL] ?: houseAtlasTextureId
         gravelTexId = materialTextures[TextureAtlasBuilder.MAT_GRAVEL_PATH] ?: houseAtlasTextureId
-        haseebTextureId = TextureAtlasBuilder.uploadHaseebTexture(context).also {
+        haseebTextureId = TextureAtlasBuilder.uploadHaseebTexture(context, qualityProfile).also {
             if (it != 0) allocatedTextureIds.add(it)
         }
 
@@ -449,95 +459,100 @@ class HouseRenderer(
         }
     }
 
-    private fun uploadPermanentManorLights(
+    private fun setUseBakedLight(enabled: Float) {
+        if (enabled != lastUseBakedLight) {
+            lastUseBakedLight = enabled
+            GLES20.glUniform1f(shader.uUseBakedLightLoc, enabled)
+        }
+    }
+
+    private fun uploadDynamicManorLights(
         isDarkMode: Boolean,
         eye: Vec3,
         lookX: Float,
         lookY: Float,
-        lookZ: Float
+        lookZ: Float,
+        dt: Float
     ) {
         if (isDarkMode) {
             GLES20.glUniform1i(shader.uActiveLightCountLoc, 0)
             return
         }
-        val playerInBasement = eye.y < -0.25f
-        val playerOn2ndFloor = eye.y > 2.85f
-        val playerOutdoors = eye.z < -8.9f || eye.z > 9.4f || abs(eye.x) > 11.4f || eye.y > 6.0f
-        val focusX = eye.x + lookX * 2.2f
-        val focusY = eye.y + lookY * 1.2f
-        val focusZ = eye.z + lookZ * 2.2f
-
-        var selectedCount = 0
-        // Pass 1: Stairwell lights stay permanently active in Light Mode regardless of floor or camera angle
-        for (k in manorLights.indices) {
-            if (manorLights[k].permanent && selectedCount < HouseShader.MAX_ACTIVE_LIGHTS) {
-                selectedLightIndices[selectedCount] = k
-                selectedLightScores[selectedCount] = -1f
-                selectedCount++
-            }
+        if (lightFadeWeights.size != manorLights.size) {
+            lightFadeWeights = FloatArray(manorLights.size)
         }
-        val permanentCount = selectedCount
+        val limit = qualityProfile.dynamicLightLimit.coerceIn(1, HouseShader.MAX_ACTIVE_LIGHTS)
+        val focusX = eye.x + lookX * 2.0f
+        val focusY = eye.y + lookY * 1.0f
+        val focusZ = eye.z + lookZ * 2.0f
 
-        // Pass 2: Fill remaining room/outdoor slots by visibility & distance
+        var picked = 0
+        // Score nearby lights strictly by soft proximity so dynamic entities cross-fade smoothly with ZERO popping
         for (k in manorLights.indices) {
             val l = manorLights[k]
-            if (l.permanent) continue
-            val isBasementLight = l.maxY < 0.0f
-            val is2ndFloorLight = l.minY > 2.5f && !l.isOutdoor
-            val isGroundFloorLight = !isBasementLight && !is2ndFloorLight && !l.isOutdoor
-
-            if (playerInBasement) {
-                if (is2ndFloorLight || l.isOutdoor) continue
-                if (isGroundFloorLight && (eye.x !in 0.0f..4.2f || eye.z !in -6.8f..0.4f)) continue
-            } else if (playerOn2ndFloor) {
-                if (isBasementLight) continue
-                if (isGroundFloorLight && !playerOutdoors && (eye.x !in -4.6f..1.0f || eye.z !in -3.8f..5.0f)) continue
-                if (l.isOutdoor && !playerOutdoors && eye.z in -4.0f..4.0f) continue
-            } else {
-                if (isBasementLight && (eye.x !in -0.5f..4.6f || eye.z !in -7.6f..1.2f)) continue
-                if (is2ndFloorLight && !playerOutdoors && (eye.x !in -4.6f..1.0f || eye.z !in -3.8f..5.0f)) continue
-                if (l.isOutdoor && !playerOutdoors && eye.z in -3.5f..3.5f) continue
-            }
-
-            if (!isSphereInFrustum(l.x, l.y, l.z, l.radius)) continue
-            if (!isBoxInFrustum(l.minX - 0.12f, l.minY - 0.12f, l.minZ - 0.12f, l.maxX + 0.12f, l.maxY + 0.12f, l.maxZ + 0.12f)) continue
-
             val dx = l.x - focusX
-            val dy = l.y - focusY
+            val dy = (l.y - focusY) * 1.35f
             val dz = l.z - focusZ
             val distSq = dx * dx + dy * dy + dz * dz
+            val maxDist = l.radius + 7.5f
+            if (distSq > maxDist * maxDist && lightFadeWeights[k] <= 0.005f) continue
             val inRoom = eye.x in l.minX..l.maxX && eye.y in l.minY..l.maxY && eye.z in l.minZ..l.maxZ
-            val score = if (inRoom) distSq * 0.10f else distSq
-
-            if (selectedCount < HouseShader.MAX_ACTIVE_LIGHTS) {
-                var pos = selectedCount
-                while (pos > permanentCount && selectedLightScores[pos - 1] > score) {
-                    selectedLightScores[pos] = selectedLightScores[pos - 1]
-                    selectedLightIndices[pos] = selectedLightIndices[pos - 1]
+            val score = when {
+                inRoom -> distSq * 0.25f
+                l.permanent -> distSq * 0.55f
+                else -> distSq
+            }
+            if (picked < limit) {
+                var pos = picked
+                while (pos > 0 && lightCandidateScores[pos - 1] > score) {
+                    lightCandidateScores[pos] = lightCandidateScores[pos - 1]
+                    lightCandidateOrder[pos] = lightCandidateOrder[pos - 1]
                     pos--
                 }
-                selectedLightScores[pos] = score
-                selectedLightIndices[pos] = k
-                selectedCount++
-            } else if (score < selectedLightScores[HouseShader.MAX_ACTIVE_LIGHTS - 1]) {
-                var pos = HouseShader.MAX_ACTIVE_LIGHTS - 1
-                while (pos > permanentCount && selectedLightScores[pos - 1] > score) {
-                    selectedLightScores[pos] = selectedLightScores[pos - 1]
-                    selectedLightIndices[pos] = selectedLightIndices[pos - 1]
+                lightCandidateScores[pos] = score
+                lightCandidateOrder[pos] = k
+                picked++
+            } else if (score < lightCandidateScores[limit - 1]) {
+                var pos = limit - 1
+                while (pos > 0 && lightCandidateScores[pos - 1] > score) {
+                    lightCandidateScores[pos] = lightCandidateScores[pos - 1]
+                    lightCandidateOrder[pos] = lightCandidateOrder[pos - 1]
                     pos--
                 }
-                selectedLightScores[pos] = score
-                selectedLightIndices[pos] = k
+                lightCandidateScores[pos] = score
+                lightCandidateOrder[pos] = k
             }
         }
 
-        for (i in 0 until selectedCount) {
-            val k = selectedLightIndices[i]
+        // Smoothly cross-fade weights over ~0.35s so lights never pop on or off for moving entities
+        val fadeStep = (dt * 3.8f).coerceIn(0.02f, 0.35f)
+        for (k in manorLights.indices) {
+            var isTarget = false
+            for (j in 0 until picked) {
+                if (lightCandidateOrder[j] == k) {
+                    isTarget = true
+                    break
+                }
+            }
+            val cur = lightFadeWeights[k]
+            lightFadeWeights[k] = if (isTarget) {
+                (cur + fadeStep).coerceAtMost(1f)
+            } else {
+                (cur - fadeStep).coerceAtLeast(0f)
+            }
+        }
+
+        var selectedCount = 0
+        // Always prioritize strongest active weights up to dynamicLightLimit
+        for (j in 0 until picked) {
+            val k = lightCandidateOrder[j]
+            val w = lightFadeWeights[k]
+            if (w <= 0.01f) continue
             val l = manorLights[k]
             val flicker = 1.0f + sin(animTimeSec * l.flickerSpeed + k * 1.7f) * l.flickerAmp
             val modeScale = if (l.isOutdoor) 1.08f else 1.0f
-            val gain = flicker * modeScale
-            val base = i * 4
+            val gain = flicker * modeScale * w
+            val base = selectedCount * 4
             lightPosRadBuf[base] = l.x
             lightPosRadBuf[base + 1] = l.y
             lightPosRadBuf[base + 2] = l.z
@@ -545,7 +560,7 @@ class HouseRenderer(
             lightColorBuf[base] = l.r * gain
             lightColorBuf[base + 1] = l.g * gain
             lightColorBuf[base + 2] = l.b * gain
-            lightColorBuf[base + 3] = l.spec * modeScale
+            lightColorBuf[base + 3] = l.spec * modeScale * w
             lightBoundsMinBuf[base] = l.minX
             lightBoundsMinBuf[base + 1] = l.minY
             lightBoundsMinBuf[base + 2] = l.minZ
@@ -554,6 +569,8 @@ class HouseRenderer(
             lightBoundsMaxBuf[base + 1] = l.maxY
             lightBoundsMaxBuf[base + 2] = l.maxZ
             lightBoundsMaxBuf[base + 3] = 0f
+            selectedCount++
+            if (selectedCount >= limit) break
         }
         GLES20.glUniform1i(shader.uActiveLightCountLoc, selectedCount)
         if (selectedCount > 0) {
@@ -619,9 +636,11 @@ class HouseRenderer(
 
     override fun onDrawFrame(gl: GL10?) {
         val now = System.nanoTime()
-        val rawDt = ((now - lastTimeNs) / 1_000_000_000.0f).coerceIn(0.001f, 0.05f)
+        val rawDt = ((now - lastTimeNs) / 1_000_000_000.0f).coerceIn(0.001f, 0.2f)
         lastTimeNs = now
-        smoothedDt = if (smoothedDt <= 0f) rawDt else (smoothedDt * 0.55f + rawDt * 0.45f)
+        adaptiveController?.recordFrame(rawDt)
+        val clampedDt = rawDt.coerceAtMost(0.05f)
+        smoothedDt = if (smoothedDt <= 0f) clampedDt else (smoothedDt * 0.55f + clampedDt * 0.45f)
         val dt = smoothedDt.coerceIn(0.001f, 0.05f)
         animTimeSec = (animTimeSec + dt) % 628.3185f
 
@@ -893,16 +912,24 @@ class HouseRenderer(
         GLES20.glEnableVertexAttribArray(shader.aColorLoc)
         GLES20.glDisableVertexAttribArray(shader.aAlphaLoc)
         GLES20.glVertexAttrib1f(shader.aAlphaLoc, 1.0f)
+        if (shader.aBakedLightLoc >= 0) {
+            GLES20.glDisableVertexAttribArray(shader.aBakedLightLoc)
+            GLES20.glVertexAttrib3f(shader.aBakedLightLoc, 0f, 0f, 0f)
+        }
         lastTintR = -1f
         lastIsTerrain = -1f
         lastIsSky = -1f
         lastEmissive = -1f
         lastIsWater = -1f
+        lastUseBakedLight = -1f
         lastPickupGlow = -1f
         lastOutlineExtrude = -1f
+        lastBoundVbo = -1
         setMaterialFlags(0f, 0f, 0f, 0f)
+        setUseBakedLight(0f)
         setPickupGlow(0f)
         setOutlineExtrude(0f)
+        GLES20.glUniform1f(shader.uHighWaterLoc, if (qualityProfile.highDetailWater) 1f else 0f)
 
         // Apply camera roll during wake-up / collapse / balcony throw animations
         val rollRad = Math.toRadians(rollDeg.toDouble())
@@ -922,12 +949,16 @@ class HouseRenderer(
         GLES20.glUniform1f(shader.uFlashOnLoc, if (flashOn) 1f else 0f)
         GLES20.glUniform1f(shader.uDarkModeLoc, if (isDarkMode) 1f else 0f)
         GLES20.glUniform1f(shader.uTimeLoc, animTimeSec)
-        uploadPermanentManorLights(isDarkMode, eye, lookX, lookY, lookZ)
+        uploadDynamicManorLights(isDarkMode, eye, lookX, lookY, lookZ, dt)
 
-        // 1. Render Multi-Material Static Manor Architecture, 1-Pass Splat Terrain & Exterior Windows
+        // 1. Render Multi-Material Static Manor Architecture with zero-cost baked lightmap (all 26 lights always lit!)
         // Defer Night Sky until after all opaque world geometry so Early-Z skips occluded sky pixels
         Matrix.setIdentityM(modelMatrix, 0)
         setTint(1f, 1f, 1f)
+        setUseBakedLight(1f)
+        if (shader.aBakedLightLoc >= 0) {
+            GLES20.glEnableVertexAttribArray(shader.aBakedLightLoc)
+        }
         var boundTexId = -1
         var skyBatch: StaticBatchVbo? = null
         for (i in 0 until staticBatchVbos.size) {
@@ -958,10 +989,16 @@ class HouseRenderer(
                 }
             }
             setMaterialFlags(isTerrain, 0f, emissive, isWater)
-            drawVbo(batch.vboId, batch.vertexCount, modelMatrix)
+            drawBakedVbo(batch.vboId, batch.vertexCount, modelMatrix)
         }
 
+        if (shader.aBakedLightLoc >= 0) {
+            GLES20.glDisableVertexAttribArray(shader.aBakedLightLoc)
+            GLES20.glVertexAttrib3f(shader.aBakedLightLoc, 0f, 0f, 0f)
+        }
+        setUseBakedLight(0f)
         setMaterialFlags(0f, 0f, 0f, 0f)
+        lastBoundVbo = -1
 
         val doorWoodTex = materialTextures[TextureAtlasBuilder.MAT_DOOR_WOOD] ?: houseAtlasTextureId
         val doorGateTex = materialTextures[TextureAtlasBuilder.MAT_DOOR_GATE] ?: houseAtlasTextureId
@@ -1375,7 +1412,7 @@ class HouseRenderer(
             val dy = item.y - eye.y
             val dz = item.z - eye.z
             val distSq = dx * dx + dy * dy + dz * dz
-            if (distSq > 225f) continue // Skip outlines past 15m
+            if (distSq > qualityProfile.outlineMaxDistSq) continue // Distance-scaled by RAM tier
             if (!isSphereInFrustum(item.x, item.y + 0.1f, item.z, 0.55f)) continue
             val (oVbo, oCount) = itemOutlineVbos[item.type] ?: continue
             val dist = sqrt(distSq)
@@ -1465,11 +1502,12 @@ class HouseRenderer(
             GLES20.glDisable(GLES20.GL_BLEND)
         }
 
-        // 7. Render Held Item Viewmodel with real world room, dark-mode, and flashlight lighting
+        // 7. Render Held Item Viewmodel using depth-range slice [0..0.08] instead of mid-frame glClear(DEPTH)
+        // Eliminates the expensive tile-based GPU framebuffer flush/reload on every frame!
         if (heldItem != null && !hideViewmodel) {
             itemVbos[heldItem]?.let { (vbo, vCount) ->
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, whiteTex)
-                GLES20.glClear(GLES20.GL_DEPTH_BUFFER_BIT)
+                GLES20.glDepthRangef(0.0f, 0.08f)
 
                 Matrix.invertM(invViewMatrix, 0, viewMatrix, 0)
                 Matrix.setIdentityM(subMatrix, 0)
@@ -1494,6 +1532,8 @@ class HouseRenderer(
                 Matrix.multiplyMM(modelMatrix, 0, invViewMatrix, 0, subMatrix, 0)
                 setTint(1f, 1f, 1f)
                 drawVbo(vbo, vCount, modelMatrix)
+
+                GLES20.glDepthRangef(0.0f, 1.0f)
             }
         }
 
@@ -1705,18 +1745,43 @@ class HouseRenderer(
         drawVbo(haseebRightShinVbo.first, haseebRightShinVbo.second, jointMatrix)
     }
 
+    private fun drawBakedVbo(vboId: Int, vertexCount: Int, model: FloatArray) {
+        if (vboId == 0 || vertexCount == 0) return
+        Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, model, 0)
+        GLES20.glUniformMatrix4fv(shader.uModelLoc, 1, false, model, 0)
+        GLES20.glUniformMatrix4fv(shader.uMvpLoc, 1, false, mvpMatrix, 0)
+
+        if (lastBoundVbo != vboId) {
+            lastBoundVbo = vboId
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, vboId)
+            val stride = 14 * 4
+            GLES20.glVertexAttribPointer(shader.aPosLoc, 3, GLES20.GL_FLOAT, false, stride, 0)
+            GLES20.glVertexAttribPointer(shader.aNormalLoc, 3, GLES20.GL_FLOAT, false, stride, 3 * 4)
+            GLES20.glVertexAttribPointer(shader.aUvLoc, 2, GLES20.GL_FLOAT, false, stride, 6 * 4)
+            GLES20.glVertexAttribPointer(shader.aColorLoc, 3, GLES20.GL_FLOAT, false, stride, 8 * 4)
+            if (shader.aBakedLightLoc >= 0) {
+                GLES20.glVertexAttribPointer(shader.aBakedLightLoc, 3, GLES20.GL_FLOAT, false, stride, 11 * 4)
+            }
+        }
+
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, vertexCount)
+    }
+
     private fun drawVbo(vboId: Int, vertexCount: Int, model: FloatArray) {
         if (vboId == 0 || vertexCount == 0) return
         Matrix.multiplyMM(mvpMatrix, 0, vpMatrix, 0, model, 0)
         GLES20.glUniformMatrix4fv(shader.uModelLoc, 1, false, model, 0)
         GLES20.glUniformMatrix4fv(shader.uMvpLoc, 1, false, mvpMatrix, 0)
 
-        GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, vboId)
-        val stride = 11 * 4
-        GLES20.glVertexAttribPointer(shader.aPosLoc, 3, GLES20.GL_FLOAT, false, stride, 0)
-        GLES20.glVertexAttribPointer(shader.aNormalLoc, 3, GLES20.GL_FLOAT, false, stride, 3 * 4)
-        GLES20.glVertexAttribPointer(shader.aUvLoc, 2, GLES20.GL_FLOAT, false, stride, 6 * 4)
-        GLES20.glVertexAttribPointer(shader.aColorLoc, 3, GLES20.GL_FLOAT, false, stride, 8 * 4)
+        if (lastBoundVbo != vboId) {
+            lastBoundVbo = vboId
+            GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, vboId)
+            val stride = 11 * 4
+            GLES20.glVertexAttribPointer(shader.aPosLoc, 3, GLES20.GL_FLOAT, false, stride, 0)
+            GLES20.glVertexAttribPointer(shader.aNormalLoc, 3, GLES20.GL_FLOAT, false, stride, 3 * 4)
+            GLES20.glVertexAttribPointer(shader.aUvLoc, 2, GLES20.GL_FLOAT, false, stride, 6 * 4)
+            GLES20.glVertexAttribPointer(shader.aColorLoc, 3, GLES20.GL_FLOAT, false, stride, 8 * 4)
+        }
 
         GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, vertexCount)
     }
@@ -1727,6 +1792,7 @@ class HouseRenderer(
         GLES20.glUniformMatrix4fv(shader.uModelLoc, 1, false, model, 0)
         GLES20.glUniformMatrix4fv(shader.uMvpLoc, 1, false, mvpMatrix, 0)
 
+        lastBoundVbo = -1
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, vboId)
         val stride = 12 * 4
         GLES20.glVertexAttribPointer(shader.aPosLoc, 3, GLES20.GL_FLOAT, false, stride, 0)
@@ -1796,11 +1862,103 @@ class HouseRenderer(
             return StaticBatchVbo(matId, vboId, verts.size / strideFloats, minX, minY, minZ, maxX, maxY, maxZ)
         }
 
+        fun bakeStaticManorLighting(src: FloatArray): FloatArray {
+            val vertCount = src.size / 11
+            val out = FloatArray(vertCount * 14)
+            val moonDirX = 0.1404f
+            val moonDirY = 0.3611f
+            val moonDirZ = 0.9220f
+            for (v in 0 until vertCount) {
+                val sBase = v * 11
+                val dBase = v * 14
+                val px = src[sBase]
+                val py = src[sBase + 1]
+                val pz = src[sBase + 2]
+                val rawNx = src[sBase + 3]
+                val rawNy = src[sBase + 4]
+                val rawNz = src[sBase + 5]
+                val nLen = sqrt(rawNx * rawNx + rawNy * rawNy + rawNz * rawNz).coerceAtLeast(0.0001f)
+                val nx = rawNx / nLen
+                val ny = rawNy / nLen
+                val nz = rawNz / nLen
+
+                // Copy original 11 floats verbatim (preserves Dark Mode colors completely!)
+                out[dBase] = px; out[dBase + 1] = py; out[dBase + 2] = pz
+                out[dBase + 3] = rawNx; out[dBase + 4] = rawNy; out[dBase + 5] = rawNz
+                out[dBase + 6] = src[sBase + 6]; out[dBase + 7] = src[sBase + 7]
+                out[dBase + 8] = src[sBase + 8]; out[dBase + 9] = src[sBase + 9]; out[dBase + 10] = src[sBase + 10]
+
+                // Base hemisphere ambient matching Light Mode atmosphere
+                val upMix = ny * 0.5f + 0.5f
+                var lr = 0.22f + (0.37f - 0.22f) * upMix
+                var lg = 0.23f + (0.36f - 0.23f) * upMix
+                var lb = 0.26f + (0.40f - 0.26f) * upMix
+
+                // Outdoor moonlight fill
+                val outSideX = ((abs(px) - 11.42f) * 5.0f).coerceIn(0f, 1f)
+                val outFrontZ = ((pz - 9.44f) * 5.0f).coerceIn(0f, 1f)
+                val outBackZ = ((-8.94f - pz) * 5.0f).coerceIn(0f, 1f)
+                val outRoofY = ((py - 6.08f) * 5.55f).coerceIn(0f, 1f)
+                val isOutdoor = maxOf(maxOf(outSideX, outFrontZ), maxOf(outBackZ, outRoofY))
+                if (isOutdoor > 0.001f) {
+                    val moonDiff = (nx * moonDirX + ny * moonDirY + nz * moonDirZ).coerceAtLeast(0f)
+                    lr += (0.11f + 0.30f * moonDiff) * isOutdoor
+                    lg += (0.15f + 0.39f * moonDiff) * isOutdoor
+                    lb += (0.24f + 0.58f * moonDiff) * isOutdoor
+                }
+
+                // Bake ALL 26 static manor lights cleanly with room-bound containment -> ZERO pop-in at any range!
+                for (k in manorLights.indices) {
+                    val l = manorLights[k]
+                    val dx = l.x - px
+                    val dy = l.y - py
+                    val dz = l.z - pz
+                    val distSq = dx * dx + dy * dy + dz * dz
+                    val radSq = l.radius * l.radius
+                    if (distSq >= radSq) continue
+
+                    val eLoX = ((px - l.minX + 0.14f) * 3.8f).coerceIn(0f, 1f)
+                    val eLoY = ((py - l.minY + 0.14f) * 3.8f).coerceIn(0f, 1f)
+                    val eLoZ = ((pz - l.minZ + 0.14f) * 3.8f).coerceIn(0f, 1f)
+                    val eHiX = ((l.maxX - px + 0.14f) * 3.8f).coerceIn(0f, 1f)
+                    val eHiY = ((l.maxY - py + 0.14f) * 3.8f).coerceIn(0f, 1f)
+                    val eHiZ = ((l.maxZ - pz + 0.14f) * 3.8f).coerceIn(0f, 1f)
+                    val roomMask = eLoX * eLoY * eLoZ * eHiX * eHiY * eHiZ
+                    if (roomMask <= 0.002f) continue
+
+                    val d = sqrt(distSq.coerceAtLeast(0.0001f))
+                    val invD = 1f / d
+                    val nDotL = nx * (dx * invD) + ny * (dy * invD) + nz * (dz * invD)
+                    val directDiff = nDotL.coerceAtLeast(0f)
+                    val wrapBounce = (nDotL * 0.35f + 0.35f).coerceIn(0f, 0.45f) * 0.30f
+                    val diff = directDiff * 0.90f + wrapBounce
+
+                    val att0 = (1f - d / l.radius).coerceIn(0f, 1f)
+                    val att = att0 * att0 * (0.42f + 0.58f * att0)
+                    val scale = diff * att * roomMask * if (l.isOutdoor) 1.08f else 1.0f
+                    lr += l.r * scale
+                    lg += l.g * scale
+                    lb += l.b * scale
+                }
+
+                // Soft knee clamp avoids harsh blown-out white hotspots while keeping rich warm glow
+                out[dBase + 11] = minOf(lr, 1.45f)
+                out[dBase + 12] = minOf(lg, 1.45f)
+                out[dBase + 13] = minOf(lb, 1.45f)
+            }
+            return out
+        }
+
         val sortedIds = currentWorld.staticBatches.keys.sorted()
         for (matId in sortedIds) {
             val verts = currentWorld.staticBatches[matId] ?: continue
             if (verts.isEmpty()) continue
-            staticBatchVbos.add(buildBatchVbo(matId, verts, 11))
+            if (matId == TextureAtlasBuilder.MAT_NIGHT_SKY) {
+                staticBatchVbos.add(buildBatchVbo(matId, verts, 11))
+            } else {
+                val baked = bakeStaticManorLighting(verts)
+                staticBatchVbos.add(buildBatchVbo(matId, baked, 14))
+            }
         }
 
         val sortedBlendIds = currentWorld.blendBatches.keys.sorted()

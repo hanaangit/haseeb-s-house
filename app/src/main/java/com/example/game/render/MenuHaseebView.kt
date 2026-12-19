@@ -1,48 +1,88 @@
 package com.example.game.render
 
 import android.content.Context
+import android.graphics.PixelFormat
 import android.opengl.GLES20
 import android.opengl.GLSurfaceView
 import android.opengl.Matrix
+import android.os.Handler
+import android.os.Looper
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
  * Live 3D OpenGL ES main-menu stage rendering Haseeb standing menacingly
- * in the dark manor hallway right in the center of the Title screen (Granny-style).
+ * in the dark manor hallway right in the center of the Title screen.
+ * Uses direct hardware GLSurfaceView (no TextureView compositor blit) and
+ * throttles cleanly to RENDERMODE_WHEN_DIRTY while covered by modal dialogs.
  */
-import android.os.Handler
-import android.os.Looper
-import java.util.concurrent.atomic.AtomicBoolean
-
 class MenuHaseebGLSurfaceView(
     context: Context,
     onFirstFrameRendered: () -> Unit = {}
-) : GLTextureView(context) {
+) : GLSurfaceView(context) {
 
+    private val qualityProfile = DeviceQualityProfiler.detect(context)
     private val renderer: MenuHaseebRenderer
+    private var pausedByModal = false
+    private var appliedScale = -1f
 
     init {
         setEGLContextClientVersion(2)
-        setEGLConfigChooser(8, 8, 8, 8, 16, 0)
+        if (qualityProfile.useRgb565Framebuffer) {
+            setEGLConfigChooser(5, 6, 5, 0, 16, 0)
+            holder.setFormat(PixelFormat.RGB_565)
+        } else {
+            setEGLConfigChooser(8, 8, 8, 0, 16, 0)
+            holder.setFormat(PixelFormat.RGBX_8888)
+        }
+        setZOrderOnTop(false)
+        setZOrderMediaOverlay(false)
         preserveEGLContextOnPause = true
-        renderer = MenuHaseebRenderer(context, onFirstFrameRendered)
+        renderer = MenuHaseebRenderer(context, qualityProfile, onFirstFrameRendered)
         setRenderer(renderer)
         renderMode = RENDERMODE_CONTINUOUSLY
     }
 
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (w > 0 && h > 0) {
+            val scale = qualityProfile.initialRenderScale.coerceIn(0.60f, 1.0f)
+            if (abs(scale - appliedScale) > 0.02f) {
+                appliedScale = scale
+                if (scale >= 0.985f) {
+                    holder.setSizeFromLayout()
+                } else {
+                    val tw = ((w * scale).roundToInt().coerceAtLeast(320)) and 1.inv()
+                    val th = ((h * scale).roundToInt().coerceAtLeast(180)) and 1.inv()
+                    holder.setFixedSize(tw, th)
+                }
+            }
+        }
+    }
+
+    fun setRenderPaused(paused: Boolean) {
+        if (pausedByModal == paused) return
+        pausedByModal = paused
+        renderMode = if (paused) RENDERMODE_WHEN_DIRTY else RENDERMODE_CONTINUOUSLY
+        if (paused) requestRender()
+    }
+
     fun triggerHeadTwitch() {
         renderer.twitchBoost = 1.0f
+        if (pausedByModal) requestRender()
     }
 }
 
 private class MenuHaseebRenderer(
     private val context: Context,
+    private val qualityProfile: QualityProfile,
     private val onFirstFrameRendered: () -> Unit
 ) : GLSurfaceView.Renderer {
 
@@ -78,8 +118,6 @@ private class MenuHaseebRenderer(
 
     private var lastTimeNs = System.nanoTime()
     private var animTimeSec = 0f
-    private val lightPosRadUniform = FloatArray(HouseShader.MAX_ACTIVE_LIGHTS * 4)
-    private val lightColorUniform = FloatArray(HouseShader.MAX_ACTIVE_LIGHTS * 4)
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
         releaseGlResources()
@@ -90,10 +128,10 @@ private class MenuHaseebRenderer(
         GLES20.glCullFace(GLES20.GL_BACK)
 
         shader = HouseShader()
-        houseTextureId = TextureAtlasBuilder.uploadHouseAtlasTexture(context).also {
+        houseTextureId = TextureAtlasBuilder.uploadHouseAtlasTexture(context, qualityProfile).also {
             if (it != 0) allocatedTextureIds.add(it)
         }
-        haseebTextureId = TextureAtlasBuilder.uploadHaseebTexture(context).also {
+        haseebTextureId = TextureAtlasBuilder.uploadHaseebTexture(context, qualityProfile).also {
             if (it != 0) allocatedTextureIds.add(it)
         }
 
@@ -151,25 +189,27 @@ private class MenuHaseebRenderer(
         )
         GLES20.glUniform1f(shader.uFlashOnLoc, 1.0f)
         GLES20.glUniform1f(shader.uDarkModeLoc, 1.0f)
+        GLES20.glUniform1f(shader.uUseBakedLightLoc, 0.0f)
         GLES20.glUniform1f(shader.uTimeLoc, animTimeSec)
         GLES20.glUniform1f(shader.uIsTerrainLoc, 0.0f)
         GLES20.glUniform1f(shader.uIsSkyLoc, 0.0f)
         GLES20.glUniform1f(shader.uEmissiveLoc, 0.0f)
         GLES20.glUniform1f(shader.uPickupGlowLoc, 0.0f)
+        GLES20.glUniform1f(shader.uOutlineExtrudeLoc, 0.0f)
+        GLES20.glUniform1f(shader.uIsWaterLoc, 0.0f)
+        GLES20.glUniform1f(shader.uHighWaterLoc, 0.0f)
         GLES20.glUniform1i(shader.uActiveLightCountLoc, 0)
 
-        lightPosRadUniform.fill(0f)
-        lightColorUniform.fill(0f)
-        val bulbFlicker = 0.90f + 0.10f * sin(animTimeSec * 4.8f) * cos(animTimeSec * 2.1f)
-        // Light 0: Warm amber overhead hallway lantern above Haseeb
-        lightPosRadUniform[0] = 0.0f; lightPosRadUniform[1] = 2.30f; lightPosRadUniform[2] = 5.20f; lightPosRadUniform[3] = 7.5f
-        lightColorUniform[0] = 1.25f * bulbFlicker; lightColorUniform[1] = 0.84f * bulbFlicker; lightColorUniform[2] = 0.44f * bulbFlicker; lightColorUniform[3] = 0.28f
-        // Light 1: Cool moonlit rim from the open rear manor corridor behind Haseeb
-        val rimBoost = 0.62f
-        lightPosRadUniform[4] = 0.0f; lightPosRadUniform[5] = 1.90f; lightPosRadUniform[6] = 2.35f; lightPosRadUniform[7] = 6.2f
-        lightColorUniform[4] = 0.36f * rimBoost; lightColorUniform[5] = 0.50f * rimBoost; lightColorUniform[6] = 0.86f * rimBoost; lightColorUniform[7] = 0.22f
-        GLES20.glUniform4fv(shader.uLightPosRadLoc, HouseShader.MAX_ACTIVE_LIGHTS, lightPosRadUniform, 0)
-        GLES20.glUniform4fv(shader.uLightColorLoc, HouseShader.MAX_ACTIVE_LIGHTS, lightColorUniform, 0)
+        GLES20.glEnableVertexAttribArray(shader.aPosLoc)
+        GLES20.glEnableVertexAttribArray(shader.aNormalLoc)
+        GLES20.glEnableVertexAttribArray(shader.aUvLoc)
+        GLES20.glEnableVertexAttribArray(shader.aColorLoc)
+        GLES20.glDisableVertexAttribArray(shader.aAlphaLoc)
+        GLES20.glVertexAttrib1f(shader.aAlphaLoc, 1.0f)
+        if (shader.aBakedLightLoc >= 0) {
+            GLES20.glDisableVertexAttribArray(shader.aBakedLightLoc)
+            GLES20.glVertexAttrib3f(shader.aBakedLightLoc, 0f, 0f, 0f)
+        }
 
         // 1. Dark manor corridor & doorway behind Haseeb
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, houseTextureId)
@@ -300,16 +340,10 @@ private class MenuHaseebRenderer(
 
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, vboId)
         val stride = 11 * 4
-        GLES20.glEnableVertexAttribArray(shader.aPosLoc)
         GLES20.glVertexAttribPointer(shader.aPosLoc, 3, GLES20.GL_FLOAT, false, stride, 0)
-        GLES20.glEnableVertexAttribArray(shader.aNormalLoc)
         GLES20.glVertexAttribPointer(shader.aNormalLoc, 3, GLES20.GL_FLOAT, false, stride, 12)
-        GLES20.glEnableVertexAttribArray(shader.aUvLoc)
         GLES20.glVertexAttribPointer(shader.aUvLoc, 2, GLES20.GL_FLOAT, false, stride, 24)
-        GLES20.glEnableVertexAttribArray(shader.aColorLoc)
         GLES20.glVertexAttribPointer(shader.aColorLoc, 3, GLES20.GL_FLOAT, false, stride, 32)
-        GLES20.glDisableVertexAttribArray(shader.aAlphaLoc)
-        GLES20.glVertexAttrib1f(shader.aAlphaLoc, 1.0f)
 
         GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, vertexCount)
     }

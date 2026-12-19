@@ -2,40 +2,120 @@ package com.example.game.render
 
 import android.app.Activity
 import android.content.Context
-import android.graphics.SurfaceTexture
+import android.graphics.PixelFormat
+import android.opengl.GLSurfaceView
 import android.os.Build
 import android.view.Display
 import android.view.Surface
+import android.view.SurfaceHolder
 import com.example.game.model.TargetFps
 import com.example.game.world.HouseEngine
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+/**
+ * Direct hardware-backed GLSurfaceView for first-person 3D gameplay.
+ * Eliminates the extra full-screen HWUI compositor copy of TextureView,
+ * keeps HUD overlays crisp at full native resolution, and scales only the
+ * 3D backing buffer smoothly based on device RAM tier and live frame timing.
+ */
 class HouseGLSurfaceView(
     context: Context,
     engine: HouseEngine,
     onTickFrame: (Float) -> Unit,
     onFirstFrameRendered: () -> Unit = {}
-) : GLTextureView(context) {
+) : GLSurfaceView(context) {
 
+    val qualityProfile: QualityProfile = DeviceQualityProfiler.detect(context)
     private var desiredFps: TargetFps = TargetFps.FPS_60
+    private var nativeWidth = 0
+    private var nativeHeight = 0
+    private var appliedScale = -1f
+    private var pausedForOverlay = false
+    private val renderer: HouseRenderer
+
+    val adaptiveController = AdaptiveResolutionController(qualityProfile) { newScale ->
+        post { applyBufferScale(newScale) }
+    }
 
     init {
         setEGLContextClientVersion(2)
-        setEGLConfigChooser(8, 8, 8, 8, 16, 0)
+        if (qualityProfile.useRgb565Framebuffer) {
+            setEGLConfigChooser(5, 6, 5, 0, 16, 0)
+            holder.setFormat(PixelFormat.RGB_565)
+        } else {
+            setEGLConfigChooser(8, 8, 8, 0, 16, 0)
+            holder.setFormat(PixelFormat.RGBX_8888)
+        }
+        setZOrderOnTop(false)
+        setZOrderMediaOverlay(false)
         preserveEGLContextOnPause = true
-        setRenderer(HouseRenderer(context, engine, onTickFrame, onFirstFrameRendered))
+        renderer = HouseRenderer(
+            context = context,
+            engine = engine,
+            onTickFrame = onTickFrame,
+            onFirstFrameRendered = onFirstFrameRendered,
+            qualityProfile = qualityProfile,
+            adaptiveController = adaptiveController
+        )
+        setRenderer(renderer)
         renderMode = RENDERMODE_CONTINUOUSLY
     }
 
     fun applyTargetFps(targetFps: TargetFps) {
         desiredFps = targetFps
+        adaptiveController.targetFpsHz = targetFps.hz
         applyRefreshRateToWindow(context as? Activity, targetFps)
+        applySurfaceFrameRate(holder?.surface, targetFps)
     }
 
-    override fun onSurfaceTextureAvailable(surface: SurfaceTexture, width: Int, height: Int) {
-        super.onSurfaceTextureAvailable(surface, width, height)
+    fun setPausedForOverlay(paused: Boolean) {
+        if (pausedForOverlay == paused) return
+        pausedForOverlay = paused
+        renderMode = if (paused) RENDERMODE_WHEN_DIRTY else RENDERMODE_CONTINUOUSLY
+        if (!paused) {
+            adaptiveController.reset()
+        } else {
+            requestRender()
+        }
+    }
+
+    fun requestSingleRefresh() {
+        if (pausedForOverlay) {
+            requestRender()
+        }
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        if (w > 0 && h > 0) {
+            nativeWidth = w
+            nativeHeight = h
+            applyBufferScale(adaptiveController.currentScale)
+        }
+    }
+
+    override fun surfaceCreated(holder: SurfaceHolder) {
+        super.surfaceCreated(holder)
         applyRefreshRateToWindow(context as? Activity, desiredFps)
+        applySurfaceFrameRate(holder.surface, desiredFps)
+    }
+
+    private fun applyBufferScale(scale: Float) {
+        if (nativeWidth <= 0 || nativeHeight <= 0) return
+        val clamped = scale.coerceIn(qualityProfile.minRenderScale, qualityProfile.maxRenderScale)
+        if (abs(clamped - appliedScale) < 0.02f) return
+        appliedScale = clamped
+        val targetW = (nativeWidth * clamped).roundToInt().coerceAtLeast(320)
+        val targetH = (nativeHeight * clamped).roundToInt().coerceAtLeast(180)
+        // Align to even pixel dimensions for hardware encoders/GPUs
+        val alignedW = targetW and 1.inv()
+        val alignedH = targetH and 1.inv()
+        if (clamped >= 0.985f) {
+            holder.setSizeFromLayout()
+        } else {
+            holder.setFixedSize(alignedW, alignedH)
+        }
     }
 
     companion object {
@@ -100,4 +180,3 @@ class HouseGLSurfaceView(
         }
     }
 }
-

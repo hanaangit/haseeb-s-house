@@ -177,14 +177,15 @@ fun IntroVideoScreen(
         }
     }
 
-    // Track current playback position to reveal Skip button strictly after 15 seconds
+    // Track current playback position only until Skip button unlocks at 15 seconds
     LaunchedEffect(exoPlayer) {
         while (!hasFinished) {
             elapsedVideoMs = exoPlayer.currentPosition.coerceAtLeast(0L)
             if (!videoFirstFrameReady && elapsedVideoMs > 100L) {
                 videoFirstFrameReady = true
             }
-            delay(100L)
+            if (videoFirstFrameReady && elapsedVideoMs >= 15_000L) break
+            delay(200L)
         }
     }
 

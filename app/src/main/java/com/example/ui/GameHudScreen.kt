@@ -190,6 +190,14 @@ fun GameHudScreen(
         glView.applyTargetFps(uiState.targetFps)
     }
 
+    val pauseRender = uiState.screenState == GameScreenState.PAUSED || uiState.showSettingsDialog
+    LaunchedEffect(pauseRender, glView) {
+        glView.setPausedForOverlay(pauseRender)
+    }
+    LaunchedEffect(uiState.darkMode, uiState.modFullbright, glView) {
+        glView.requestSingleRefresh()
+    }
+
     DisposableEffect(lifecycleOwner, glView) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {

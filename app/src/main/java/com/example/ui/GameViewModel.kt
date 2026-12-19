@@ -54,6 +54,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     val uiState: StateFlow<HudUiState> = _uiState.asStateFlow()
 
     private var hudSyncAccumulator = 0f
+    private var lastSyncedPrompt: String? = null
+    private var lastSyncedToast: String? = null
     private var autoSaveAccumulator = 0f
     private var introStartsNewGame = false
     private val isAutosaving = AtomicBoolean(false)
@@ -529,8 +531,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         hudSyncAccumulator += dt
-        if (hudSyncAccumulator >= 0.065f) {
+        val curPrompt = engine.currentTarget?.prompt
+        val curToast = engine.toastMessage
+        if (hudSyncAccumulator >= 0.095f || curPrompt != lastSyncedPrompt || curToast != lastSyncedToast) {
             hudSyncAccumulator = 0f
+            lastSyncedPrompt = curPrompt
+            lastSyncedToast = curToast
             syncHudNow()
         }
     }
@@ -731,7 +737,14 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             else -> _uiState.value.screenState
         }
 
+        val curNoiseQuantized = ((engine.noiseLevel * 33f).toInt().coerceIn(0, 33)) / 33f
+        val curToast = engine.toastMessage
+        val curPrompt = if (engine.isTrappedInBearTrap) "PRY BEAR TRAP OPEN!" else target?.prompt
+        lastSyncedPrompt = target?.prompt
+        lastSyncedToast = curToast
+
         _uiState.update { cur ->
+            val includeCoords = cur.showDebugCoords || cur.showModMenu
             val next = cur.copy(
                 screenState = nextScreen,
                 difficulty = engine.difficulty,
@@ -744,12 +757,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 heldItemCharges = engine.heldItemCharges,
                 taserCooldownSec = engine.taserCooldownSec,
                 taserMaxCooldownSec = engine.taserMaxCooldownSec,
-                noiseLevel = engine.noiseLevel,
+                noiseLevel = curNoiseQuantized,
                 currentRoomName = room,
                 currentFloorName = floor,
-                interactPrompt = if (engine.isTrappedInBearTrap) "PRY BEAR TRAP OPEN!" else target?.prompt,
+                interactPrompt = curPrompt,
                 canInteract = engine.isTrappedInBearTrap || (target?.actionable == true),
-                toastMessage = engine.toastMessage,
+                toastMessage = curToast,
                 frontLocks = engine.frontLocks,
                 backyardLocks = engine.backyardLocks,
                 doorsOpenedCount = engine.doorsOpenedCount,
@@ -773,15 +786,15 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 modFreezeHaseeb = engine.modFreezeHaseeb,
                 modSpeedBoost = engine.modSpeedBoost,
                 modFullbright = engine.modFullbright,
-                playerPosX = engine.playerPos.x,
-                playerPosY = engine.playerPos.y,
-                playerPosZ = engine.playerPos.z,
-                playerYawDeg = engine.yawDeg,
-                playerPitchDeg = engine.pitchDeg,
-                haseebPosX = hSnap.position.x,
-                haseebPosY = hSnap.position.y,
-                haseebPosZ = hSnap.position.z,
-                haseebAiStateLabel = if (hSnap.isActive) hSnap.aiState.name else "INACTIVE"
+                playerPosX = if (includeCoords) engine.playerPos.x else cur.playerPosX,
+                playerPosY = if (includeCoords) engine.playerPos.y else cur.playerPosY,
+                playerPosZ = if (includeCoords) engine.playerPos.z else cur.playerPosZ,
+                playerYawDeg = if (includeCoords) engine.yawDeg else cur.playerYawDeg,
+                playerPitchDeg = if (includeCoords) engine.pitchDeg else cur.playerPitchDeg,
+                haseebPosX = if (includeCoords) hSnap.position.x else cur.haseebPosX,
+                haseebPosY = if (includeCoords) hSnap.position.y else cur.haseebPosY,
+                haseebPosZ = if (includeCoords) hSnap.position.z else cur.haseebPosZ,
+                haseebAiStateLabel = if (includeCoords) (if (hSnap.isActive) hSnap.aiState.name else "INACTIVE") else cur.haseebAiStateLabel
             )
             if (next == cur) cur else next
         }
