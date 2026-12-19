@@ -40,7 +40,7 @@ data class QualityProfile(
         val BALANCED = QualityProfile(
             tier = QualityTier.BALANCED,
             maxTextureSize = 512,
-            atlasTileSize = 192,
+            atlasTileSize = 128,
             useRgb565 = true,
             useRgb565Framebuffer = false,
             dynamicLightLimit = 4,

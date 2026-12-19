@@ -3,7 +3,9 @@ package com.example.game.render
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Rect
 import android.opengl.GLES20
 import android.opengl.GLUtils
 import com.example.R
@@ -72,13 +74,13 @@ object TextureAtlasBuilder {
         val cap = profile.maxTextureSize
         val targetConfig = if (profile.useRgb565) Bitmap.Config.RGB_565 else Bitmap.Config.ARGB_8888
 
-        fun gen(matId: Int, size: Int, repeat: Boolean, builder: (IntArray, Int) -> Unit) {
+        fun gen(matId: Int, size: Int, repeat: Boolean, preserveAlpha: Boolean = false, builder: (IntArray, Int) -> Unit) {
             val effSize = minOf(size, cap)
             val px = IntArray(effSize * effSize)
             builder(px, effSize)
             val rawBmp = Bitmap.createBitmap(px, effSize, effSize, Bitmap.Config.ARGB_8888)
-            val bmp = if (targetConfig == Bitmap.Config.RGB_565) {
-                rawBmp.copy(Bitmap.Config.RGB_565, false)?.also { rawBmp.recycle() } ?: rawBmp
+            val bmp = if (!preserveAlpha && targetConfig == Bitmap.Config.RGB_565) {
+                runCatching { rawBmp.copy(Bitmap.Config.RGB_565, false) }.getOrNull()?.also { rawBmp.recycle() } ?: rawBmp
             } else {
                 rawBmp
             }
@@ -112,7 +114,7 @@ object TextureAtlasBuilder {
         map[MAT_ROOF_SHINGLE] = uploadDrawableTexture(context, R.drawable.tex_roof_shingle, repeat = true, profile = profile)
         map[MAT_BARK_PINE] = uploadDrawableTexture(context, R.drawable.tex_pine_bark, repeat = true, profile = profile)
         gen(MAT_NIGHT_SKY, 256, repeat = true) { px, s -> renderHauntedNightSky(px, s) }
-        gen(MAT_MOON_DISC, 128, repeat = false) { px, s -> renderPaleMoonDisc(px, s) }
+        gen(MAT_MOON_DISC, 128, repeat = false, preserveAlpha = true) { px, s -> renderPaleMoonDisc(px, s) }
         gen(MAT_EXT_WINDOW_GLOW, 128, repeat = false) { px, s -> renderLitManorWindow(px, s) }
 
         map[MAT_PAINTING_ADAM] = uploadDrawableTexture(context, R.drawable.painting_creation_adam, repeat = false, profile = profile)
@@ -138,12 +140,15 @@ object TextureAtlasBuilder {
     ): Int {
         val tile = profile.atlasTileSize
         val atlasSize = tile * 4
-        val atlasPixels = IntArray(atlasSize * atlasSize)
+        val atlasConfig = if (profile.useRgb565) Bitmap.Config.RGB_565 else Bitmap.Config.ARGB_8888
+        val atlasBmp = Bitmap.createBitmap(atlasSize, atlasSize, atlasConfig)
+        val canvas = Canvas(atlasBmp)
+        val dstRect = Rect()
         val buf = IntArray(tile * tile)
         val opts = BitmapFactory.Options().apply {
             inScaled = false
             inSampleSize = if (tile <= 128) 4 else if (tile <= 256) 2 else 1
-            inPreferredConfig = if (profile.useRgb565) Bitmap.Config.RGB_565 else Bitmap.Config.ARGB_8888
+            inPreferredConfig = atlasConfig
         }
 
         val drawableTiles: Map<Int, Int> = mapOf(
@@ -164,37 +169,31 @@ object TextureAtlasBuilder {
         )
 
         for (idx in 0 until 16) {
+            val ox = (idx % 4) * tile
+            val oy = (idx / 4) * tile
+            dstRect.set(ox, oy, ox + tile, oy + tile)
+
             val resId = drawableTiles[idx]
             if (resId != null) {
                 val raw = BitmapFactory.decodeResource(context.resources, resId, opts)
-                val scaled = if (raw.width == tile && raw.height == tile) raw else {
-                    Bitmap.createScaledBitmap(raw, tile, tile, true).also { raw.recycle() }
+                if (raw != null) {
+                    canvas.drawBitmap(raw, null, dstRect, null)
+                    raw.recycle()
                 }
-                scaled.getPixels(buf, 0, tile, 0, 0, tile, tile)
-                scaled.recycle()
-            } else if (idx == TILE_LAMP_GLOW) {
-                renderLampGlow(buf, tile)
             } else {
-                renderFallbackPortrait(buf, tile)
-            }
-
-            val col = idx % 4
-            val row = idx / 4
-            val ox = col * tile
-            val oy = row * tile
-            for (y in 0 until tile) {
-                System.arraycopy(buf, y * tile, atlasPixels, (oy + y) * atlasSize + ox, tile)
+                if (idx == TILE_LAMP_GLOW) {
+                    renderLampGlow(buf, tile)
+                } else {
+                    renderFallbackPortrait(buf, tile)
+                }
+                val procBmp = Bitmap.createBitmap(buf, tile, tile, Bitmap.Config.ARGB_8888)
+                canvas.drawBitmap(procBmp, null, dstRect, null)
+                procBmp.recycle()
             }
         }
 
-        val rawBmp = Bitmap.createBitmap(atlasPixels, atlasSize, atlasSize, Bitmap.Config.ARGB_8888)
-        val bmp = if (profile.useRgb565) {
-            rawBmp.copy(Bitmap.Config.RGB_565, false)?.also { rawBmp.recycle() } ?: rawBmp
-        } else {
-            rawBmp
-        }
-        val texId = uploadBitmapToGl(bmp, repeat = false)
-        bmp.recycle()
+        val texId = uploadBitmapToGl(atlasBmp, repeat = false)
+        atlasBmp.recycle()
         return texId
     }
 
@@ -215,9 +214,9 @@ object TextureAtlasBuilder {
             inSampleSize = sampleSize
             inPreferredConfig = if (profile.useRgb565) Bitmap.Config.RGB_565 else Bitmap.Config.ARGB_8888
         }
-        val raw = BitmapFactory.decodeResource(context.resources, resId, opts)
-        val bmp = if (profile.useRgb565 && raw.config != Bitmap.Config.RGB_565) {
-            raw.copy(Bitmap.Config.RGB_565, false)?.also { raw.recycle() } ?: raw
+        val raw = BitmapFactory.decodeResource(context.resources, resId, opts) ?: return 0
+        val bmp = if (profile.useRgb565 && raw.config != Bitmap.Config.RGB_565 && !raw.hasAlpha()) {
+            runCatching { raw.copy(Bitmap.Config.RGB_565, false) }.getOrNull()?.also { raw.recycle() } ?: raw
         } else {
             raw
         }
@@ -226,17 +225,28 @@ object TextureAtlasBuilder {
         return texId
     }
 
+    internal fun isPowerOfTwo(n: Int): Boolean = n > 0 && (n and (n - 1)) == 0
+
     private fun uploadBitmapToGl(bitmap: Bitmap, repeat: Boolean): Int {
+        if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) return 0
+        val isPot = isPowerOfTwo(bitmap.width) && isPowerOfTwo(bitmap.height)
         val ids = IntArray(1)
         GLES20.glGenTextures(1, ids, 0)
+        if (ids[0] == 0) return 0
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, ids[0])
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR_MIPMAP_NEAREST)
+        GLES20.glTexParameteri(
+            GLES20.GL_TEXTURE_2D,
+            GLES20.GL_TEXTURE_MIN_FILTER,
+            if (isPot) GLES20.GL_LINEAR_MIPMAP_NEAREST else GLES20.GL_LINEAR
+        )
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
-        val wrap = if (repeat) GLES20.GL_REPEAT else GLES20.GL_CLAMP_TO_EDGE
+        val wrap = if (repeat && isPot) GLES20.GL_REPEAT else GLES20.GL_CLAMP_TO_EDGE
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, wrap)
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, wrap)
         GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bitmap, 0)
-        GLES20.glGenerateMipmap(GLES20.GL_TEXTURE_2D)
+        if (isPot) {
+            GLES20.glGenerateMipmap(GLES20.GL_TEXTURE_2D)
+        }
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
         return ids[0]
     }

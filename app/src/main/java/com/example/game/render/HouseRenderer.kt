@@ -646,6 +646,13 @@ class HouseRenderer(
 
         onTickFrame(dt)
 
+        if (!::shader.isInitialized || shader.programId == 0) {
+            if (firstFrameReported.compareAndSet(false, true)) {
+                mainHandler.post { onFirstFrameRendered() }
+            }
+            return
+        }
+
         if (builtWorldRef !== engine.world) {
             uploadStaticHouseMesh()
         }
@@ -910,8 +917,10 @@ class HouseRenderer(
         GLES20.glEnableVertexAttribArray(shader.aNormalLoc)
         GLES20.glEnableVertexAttribArray(shader.aUvLoc)
         GLES20.glEnableVertexAttribArray(shader.aColorLoc)
-        GLES20.glDisableVertexAttribArray(shader.aAlphaLoc)
-        GLES20.glVertexAttrib1f(shader.aAlphaLoc, 1.0f)
+        if (shader.aAlphaLoc >= 0) {
+            GLES20.glDisableVertexAttribArray(shader.aAlphaLoc)
+            GLES20.glVertexAttrib1f(shader.aAlphaLoc, 1.0f)
+        }
         if (shader.aBakedLightLoc >= 0) {
             GLES20.glDisableVertexAttribArray(shader.aBakedLightLoc)
             GLES20.glVertexAttrib3f(shader.aBakedLightLoc, 0f, 0f, 0f)
@@ -1483,7 +1492,9 @@ class HouseRenderer(
             GLES20.glDepthMask(false)
             GLES20.glEnable(GLES20.GL_POLYGON_OFFSET_FILL)
             GLES20.glPolygonOffset(-1.0f, -1.0f)
-            GLES20.glEnableVertexAttribArray(shader.aAlphaLoc)
+            if (shader.aAlphaLoc >= 0) {
+                GLES20.glEnableVertexAttribArray(shader.aAlphaLoc)
+            }
             for (i in 0 until blendBatchVbos.size) {
                 val batch = blendBatchVbos[i]
                 if (!isBoxInFrustum(batch.minX, batch.minY, batch.minZ, batch.maxX, batch.maxY, batch.maxZ)) continue
@@ -1495,8 +1506,10 @@ class HouseRenderer(
                 setMaterialFlags(0f, 0f, 0f)
                 drawBlendVbo(batch.vboId, batch.vertexCount, modelMatrix)
             }
-            GLES20.glDisableVertexAttribArray(shader.aAlphaLoc)
-            GLES20.glVertexAttrib1f(shader.aAlphaLoc, 1.0f)
+            if (shader.aAlphaLoc >= 0) {
+                GLES20.glDisableVertexAttribArray(shader.aAlphaLoc)
+                GLES20.glVertexAttrib1f(shader.aAlphaLoc, 1.0f)
+            }
             GLES20.glDisable(GLES20.GL_POLYGON_OFFSET_FILL)
             GLES20.glDepthMask(true)
             GLES20.glDisable(GLES20.GL_BLEND)
@@ -1799,7 +1812,9 @@ class HouseRenderer(
         GLES20.glVertexAttribPointer(shader.aNormalLoc, 3, GLES20.GL_FLOAT, false, stride, 3 * 4)
         GLES20.glVertexAttribPointer(shader.aUvLoc, 2, GLES20.GL_FLOAT, false, stride, 6 * 4)
         GLES20.glVertexAttribPointer(shader.aColorLoc, 3, GLES20.GL_FLOAT, false, stride, 8 * 4)
-        GLES20.glVertexAttribPointer(shader.aAlphaLoc, 1, GLES20.GL_FLOAT, false, stride, 11 * 4)
+        if (shader.aAlphaLoc >= 0) {
+            GLES20.glVertexAttribPointer(shader.aAlphaLoc, 1, GLES20.GL_FLOAT, false, stride, 11 * 4)
+        }
 
         GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, vertexCount)
     }
@@ -1864,6 +1879,7 @@ class HouseRenderer(
 
         fun bakeStaticManorLighting(src: FloatArray): FloatArray {
             val vertCount = src.size / 11
+            if (vertCount == 0) return FloatArray(0)
             val out = FloatArray(vertCount * 14)
             val moonDirX = 0.1404f
             val moonDirY = 0.3611f
@@ -2598,6 +2614,7 @@ class HouseRenderer(
     }
 
     private fun createVbo(data: FloatArray): Int {
+        if (data.isEmpty()) return 0
         val buf: FloatBuffer = ByteBuffer.allocateDirect(data.size * 4)
             .order(ByteOrder.nativeOrder())
             .asFloatBuffer()
@@ -2605,27 +2622,37 @@ class HouseRenderer(
         buf.position(0)
         val ids = IntArray(1)
         GLES20.glGenBuffers(1, ids, 0)
+        if (ids[0] == 0) return 0
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, ids[0])
         GLES20.glBufferData(GLES20.GL_ARRAY_BUFFER, data.size * 4, buf, GLES20.GL_STATIC_DRAW)
         GLES20.glBindBuffer(GLES20.GL_ARRAY_BUFFER, 0)
-        if (ids[0] != 0) allocatedVboIds.add(ids[0])
+        allocatedVboIds.add(ids[0])
         return ids[0]
     }
 
     private fun uploadEmbeddedTexture(imageBytes: ByteArray?): Int {
         if (imageBytes == null || imageBytes.isEmpty()) return 0
         val bitmap = BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size) ?: return 0
+        if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) return 0
+        val isPot = TextureAtlasBuilder.isPowerOfTwo(bitmap.width) && TextureAtlasBuilder.isPowerOfTwo(bitmap.height)
         val ids = IntArray(1)
         GLES20.glGenTextures(1, ids, 0)
         val texId = ids[0]
         if (texId != 0) {
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
-            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR_MIPMAP_NEAREST)
+            GLES20.glTexParameteri(
+                GLES20.GL_TEXTURE_2D,
+                GLES20.GL_TEXTURE_MIN_FILTER,
+                if (isPot) GLES20.GL_LINEAR_MIPMAP_NEAREST else GLES20.GL_LINEAR
+            )
             GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
-            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_REPEAT)
-            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_REPEAT)
+            val wrap = if (isPot) GLES20.GL_REPEAT else GLES20.GL_CLAMP_TO_EDGE
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, wrap)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, wrap)
             GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bitmap, 0)
-            GLES20.glGenerateMipmap(GLES20.GL_TEXTURE_2D)
+            if (isPot) {
+                GLES20.glGenerateMipmap(GLES20.GL_TEXTURE_2D)
+            }
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
             allocatedTextureIds.add(texId)
         }

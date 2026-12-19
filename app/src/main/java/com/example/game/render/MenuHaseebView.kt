@@ -31,17 +31,15 @@ class MenuHaseebGLSurfaceView(
     private val qualityProfile = DeviceQualityProfiler.detect(context)
     private val renderer: MenuHaseebRenderer
     private var pausedByModal = false
+    private var surfaceReady = false
+    private var nativeW = 0
+    private var nativeH = 0
     private var appliedScale = -1f
 
     init {
         setEGLContextClientVersion(2)
-        if (qualityProfile.useRgb565Framebuffer) {
-            setEGLConfigChooser(5, 6, 5, 0, 16, 0)
-            holder.setFormat(PixelFormat.RGB_565)
-        } else {
-            setEGLConfigChooser(8, 8, 8, 0, 16, 0)
-            holder.setFormat(PixelFormat.RGBX_8888)
-        }
+        setEGLConfigChooser(SafeEglConfigChooser(preferRgb565 = qualityProfile.useRgb565Framebuffer))
+        runCatching { holder.setFormat(PixelFormat.OPAQUE) }
         setZOrderOnTop(false)
         setZOrderMediaOverlay(false)
         preserveEGLContextOnPause = true
@@ -50,20 +48,41 @@ class MenuHaseebGLSurfaceView(
         renderMode = RENDERMODE_CONTINUOUSLY
     }
 
+    override fun surfaceCreated(holder: android.view.SurfaceHolder) {
+        surfaceReady = true
+        super.surfaceCreated(holder)
+        post { applyScaleIfReady() }
+    }
+
+    override fun surfaceDestroyed(holder: android.view.SurfaceHolder) {
+        surfaceReady = false
+        super.surfaceDestroyed(holder)
+    }
+
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         if (w > 0 && h > 0) {
-            val scale = qualityProfile.initialRenderScale.coerceIn(0.60f, 1.0f)
-            if (abs(scale - appliedScale) > 0.02f) {
-                appliedScale = scale
-                if (scale >= 0.985f) {
-                    holder.setSizeFromLayout()
-                } else {
-                    val tw = ((w * scale).roundToInt().coerceAtLeast(320)) and 1.inv()
-                    val th = ((h * scale).roundToInt().coerceAtLeast(180)) and 1.inv()
-                    holder.setFixedSize(tw, th)
-                }
+            nativeW = w
+            nativeH = h
+            if (surfaceReady) {
+                post { applyScaleIfReady() }
             }
+        }
+    }
+
+    private fun applyScaleIfReady() {
+        if (!surfaceReady || !isAttachedToWindow || nativeW <= 0 || nativeH <= 0) return
+        val scale = qualityProfile.initialRenderScale.coerceIn(0.60f, 1.0f)
+        if (abs(scale - appliedScale) <= 0.02f) return
+        runCatching {
+            if (scale >= 0.985f) {
+                holder.setSizeFromLayout()
+            } else {
+                val tw = ((nativeW * scale).roundToInt().coerceAtLeast(320)) and 1.inv()
+                val th = ((nativeH * scale).roundToInt().coerceAtLeast(180)) and 1.inv()
+                holder.setFixedSize(tw, th)
+            }
+            appliedScale = scale
         }
     }
 
