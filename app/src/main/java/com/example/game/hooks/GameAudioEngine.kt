@@ -96,8 +96,65 @@ class GameAudioEngine(private val context: Context) {
     private var startupVoicePlayer: MediaPlayer? = null
     private var startupBgPlayer: MediaPlayer? = null
 
+    private var momWherePlayer: MediaPlayer? = null
+    private var mommyHorrorPlayer: MediaPlayer? = null
+    private var jumpscareScreamPlayer: MediaPlayer? = null
+    private var forgivePleaPlayer: MediaPlayer? = null
+    private var mommyFadeJob: Job? = null
+
+    @Volatile
+    var momWherePlayCount: Int = 0
+        private set
+
+    @Volatile
+    var mommyHorrorPlayCount: Int = 0
+        private set
+
+    @Volatile
+    private var momWhereCooldownSec: Float = 0f
+
+    @Volatile
+    private var mommyHorrorCooldownSec: Float = 0f
+
+    @Volatile
+    private var horrorVoiceGapSec: Float = 18f
+
+    @Volatile
+    var isMomWherePlaying: Boolean = false
+        private set
+
+    @Volatile
+    var isMommyHorrorPlaying: Boolean = false
+        private set
+
+    @Volatile
+    var isJumpscareScreamPlaying: Boolean = false
+        private set
+
+    @Volatile
+    var isForgivePleaPlaying: Boolean = false
+        private set
+
+    @Volatile
+    var isForgivePleaCompleted: Boolean = false
+        private set
+
+    @Volatile
+    private var forgivePleaDurationSec: Float = 3.0f
+
     @Volatile
     private var startupVoiceCompleted = false
+
+    companion object {
+        const val MAX_AMBIENT_VOICE_PLAYS_PER_GAME = 4
+        const val AMBIENT_VOICE_COOLDOWN_SEC = 120f
+        const val INITIAL_HORROR_VOICE_DELAY_SEC = 18f
+        const val SHARED_VOICE_GAP_SEC = 12f
+        const val JUMPSCARE_CHANCE = 0.60f
+        const val MOMMY_HORROR_FADE_IN_MS = 450L
+        const val MOMMY_HORROR_FADE_OUT_MS = 4000L
+        private const val RANDOM_VOICE_RATE_PER_SEC = 0.032f
+    }
 
     private var soundPool: SoundPool? = null
     private var woodStepIds: IntArray = intArrayOf()
@@ -217,6 +274,18 @@ class GameAudioEngine(private val context: Context) {
                 startupVoicePlayer?.setVolume(v, v)
                 val bgV = (v * 0.90f).coerceIn(0f, 1f)
                 startupBgPlayer?.setVolume(bgV, bgV)
+                if (isMomWherePlaying) {
+                    val mv = (0.95f * field).coerceIn(0f, 1f)
+                    momWherePlayer?.setVolume(mv, mv)
+                }
+                if (isForgivePleaPlaying) {
+                    val fv = field.coerceIn(0.80f, 1f)
+                    forgivePleaPlayer?.setVolume(fv, fv)
+                }
+                if (isJumpscareScreamPlaying) {
+                    val jv = field.coerceIn(0.75f, 1f)
+                    jumpscareScreamPlayer?.setVolume(jv, jv)
+                }
             }
         }
 
@@ -352,7 +421,9 @@ class GameAudioEngine(private val context: Context) {
                 val waitMs = Random.nextLong(22_000L, 42_000L)
                 delay(waitMs)
                 if (!isActive || !isRandomNoisesActive) break
-                if (isHuntMusicPlaying) continue
+                if (isHuntMusicPlaying || isAnySpecialHorrorAudioActive() || isPausedOrStopped) continue
+                if (ambientNoisePlayer != null || dayShowingPlayer != null || wakeUpBedPlayer != null) continue
+                if (horrorVoiceGapSec > 0f) continue
 
                 val resId = if (nextIndex == 0) R.raw.background_noise_1 else R.raw.background_noise_2
                 nextIndex = (nextIndex + 1) % 2
@@ -375,6 +446,8 @@ class GameAudioEngine(private val context: Context) {
         }
 
         if (active) {
+            // Stop ambient horror voices and random one-shots so chase music never overlaps them
+            stopAllAmbientHorrorAudio()
             huntFadeJob?.cancel()
             huntFadeJob = null
             runCatching {
@@ -412,11 +485,13 @@ class GameAudioEngine(private val context: Context) {
             pauseAllTracksImmediately()
             pauseStartupAhtmgVoice()
             stopWakeAndDayCues()
+            stopAllSpecialHorrorAudio()
             return
         }
 
         pauseStartupAhtmgVoice()
         stopWakeAndDayCues()
+        stopAllSpecialHorrorAudio()
 
         pauseFadeJob = scope.launch {
             val startMenu = currentMenuGain
@@ -516,6 +591,7 @@ class GameAudioEngine(private val context: Context) {
 
         stopStartupAhtmgVoice()
         stopWakeAndDayCues()
+        stopAllSpecialHorrorAudio()
 
         runCatching { soundPool?.release() }
         soundPool = null
@@ -706,6 +782,7 @@ class GameAudioEngine(private val context: Context) {
     private fun computeTargetMenuGain(): Float {
         return when {
             !isInGameMode -> 1.0f
+            isAnySpecialHorrorAudioActive() -> 0.14f
             isHuntMusicPlaying -> 0.14f
             else -> 0.46f
         }
@@ -822,12 +899,422 @@ class GameAudioEngine(private val context: Context) {
                 val steps = 14
                 for (i in 1..steps) {
                     if (!isActive || !isRandomNoisesActive || isPausedOrStopped || ambientNoisePlayer !== mp) return@launch
+                    if (isAnySpecialHorrorAudioActive() || isHuntMusicPlaying) {
+                        stopAmbientNoiseImmediate()
+                        return@launch
+                    }
                     currentAmbientGain = 0.82f * (i.toFloat() / steps)
                     applyAmbientVolume(currentAmbientGain * musicVolume, currentAmbientPan)
                     delay(32L)
                 }
             }
         }
+    }
+
+    private fun stopAmbientNoiseImmediate() {
+        ambientFadeJob?.cancel()
+        ambientFadeJob = null
+        currentAmbientGain = 0f
+        val player = ambientNoisePlayer
+        ambientNoisePlayer = null
+        runCatching {
+            if (player?.isPlaying == true) player.stop()
+            player?.release()
+        }
+    }
+
+    // =========================================================================
+    // SPECIAL HORROR AUDIO (ZERO-OVERLAP COORDINATED)
+    // =========================================================================
+    fun isAnySpecialHorrorAudioActive(): Boolean {
+        return isMomWherePlaying || isMommyHorrorPlaying || isJumpscareScreamPlaying || isForgivePleaPlaying
+    }
+
+    fun getMomWhereCooldownRemainingSec(): Float = momWhereCooldownSec
+
+    fun getMommyHorrorCooldownRemainingSec(): Float = mommyHorrorCooldownSec
+
+    fun getForgivePleaDurationSec(): Float = forgivePleaDurationSec
+
+    fun resetHorrorEventState() {
+        stopAllSpecialHorrorAudio()
+        stopAmbientNoiseImmediate()
+        momWherePlayCount = 0
+        mommyHorrorPlayCount = 0
+        momWhereCooldownSec = 0f
+        mommyHorrorCooldownSec = 0f
+        horrorVoiceGapSec = INITIAL_HORROR_VOICE_DELAY_SEC
+        isForgivePleaCompleted = false
+    }
+
+    fun stopAllAmbientHorrorAudio() {
+        stopAmbientNoiseImmediate()
+        stopMomWhereImmediate()
+        stopMommyHorrorImmediate()
+    }
+
+    fun stopAllSpecialHorrorAudio() {
+        stopMomWhereImmediate()
+        stopMommyHorrorImmediate()
+        stopJumpscareScreamImmediate()
+        stopForgivePleaImmediate()
+        restoreMenuDuckIfNeeded()
+    }
+
+    private fun restoreMenuDuckIfNeeded() {
+        if (menuThemePlayer != null && !isPausedOrStopped && !isAnySpecialHorrorAudioActive()) {
+            fadeMenuGainTo(computeTargetMenuGain(), durationMs = 650L)
+        }
+    }
+
+    private fun stopMomWhereImmediate() {
+        val player = momWherePlayer
+        momWherePlayer = null
+        val wasPlaying = isMomWherePlaying
+        isMomWherePlaying = false
+        runCatching {
+            if (player?.isPlaying == true) player.stop()
+            player?.release()
+        }
+        if (wasPlaying) {
+            horrorVoiceGapSec = maxOf(horrorVoiceGapSec, SHARED_VOICE_GAP_SEC)
+        }
+    }
+
+    private fun stopMommyHorrorImmediate() {
+        mommyFadeJob?.cancel()
+        mommyFadeJob = null
+        val player = mommyHorrorPlayer
+        mommyHorrorPlayer = null
+        val wasPlaying = isMommyHorrorPlaying
+        isMommyHorrorPlaying = false
+        runCatching {
+            if (player?.isPlaying == true) player.stop()
+            player?.release()
+        }
+        if (wasPlaying) {
+            horrorVoiceGapSec = maxOf(horrorVoiceGapSec, SHARED_VOICE_GAP_SEC)
+        }
+    }
+
+    fun stopJumpscareScreamImmediate() {
+        val player = jumpscareScreamPlayer
+        jumpscareScreamPlayer = null
+        isJumpscareScreamPlaying = false
+        runCatching {
+            if (player?.isPlaying == true) player.stop()
+            player?.release()
+        }
+        restoreMenuDuckIfNeeded()
+    }
+
+    fun stopForgivePleaImmediate() {
+        val player = forgivePleaPlayer
+        forgivePleaPlayer = null
+        isForgivePleaPlaying = false
+        runCatching {
+            if (player?.isPlaying == true) player.stop()
+            player?.release()
+        }
+        restoreMenuDuckIfNeeded()
+    }
+
+    /**
+     * Ticks cooldowns and optionally triggers either `voice_mom_where_were_you`
+     * or `voice_mommy_horror` with strict 120s cooldown, max 4 plays per game,
+     * and zero overlap with any other horror audio, hunt music, or cutscene.
+     * Returns the key of the triggered clip ("mom_where" / "mommy_horror") or null.
+     */
+    fun tickRandomHorrorVoices(
+        dt: Float,
+        canTrigger: Boolean,
+        randomFloat: (() -> Float)? = null
+    ): String? {
+        if (dt <= 0f) return null
+        if (!isMomWherePlaying && momWhereCooldownSec > 0f) {
+            momWhereCooldownSec = (momWhereCooldownSec - dt).coerceAtLeast(0f)
+        }
+        if (!isMommyHorrorPlaying && mommyHorrorCooldownSec > 0f) {
+            mommyHorrorCooldownSec = (mommyHorrorCooldownSec - dt).coerceAtLeast(0f)
+        }
+        if (!isAnySpecialHorrorAudioActive() && ambientNoisePlayer == null && horrorVoiceGapSec > 0f) {
+            horrorVoiceGapSec = (horrorVoiceGapSec - dt).coerceAtLeast(0f)
+        }
+
+        if (!canTrigger || isPausedOrStopped || isHuntMusicPlaying) return null
+        if (isAnySpecialHorrorAudioActive() || ambientNoisePlayer != null) return null
+        if (dayShowingPlayer != null || wakeUpBedPlayer != null) return null
+        if (horrorVoiceGapSec > 0f) return null
+
+        val momEligible = momWherePlayCount < MAX_AMBIENT_VOICE_PLAYS_PER_GAME && momWhereCooldownSec <= 0f
+        val mommyEligible = mommyHorrorPlayCount < MAX_AMBIENT_VOICE_PLAYS_PER_GAME && mommyHorrorCooldownSec <= 0f
+        if (!momEligible && !mommyEligible) return null
+
+        val nextRand = randomFloat ?: { Random.nextFloat() }
+        val threshold = (RANDOM_VOICE_RATE_PER_SEC * dt).coerceIn(0f, 1f)
+
+        return when {
+            momEligible && mommyEligible -> {
+                if (nextRand() < threshold) {
+                    if (nextRand() < 0.5f) {
+                        if (playMomWhereWereYou()) "mom_where" else null
+                    } else {
+                        if (playMommyHorror()) "mommy_horror" else null
+                    }
+                } else {
+                    null
+                }
+            }
+            momEligible -> if (nextRand() < threshold && playMomWhereWereYou()) "mom_where" else null
+            else -> if (nextRand() < threshold && playMommyHorror()) "mommy_horror" else null
+        }
+    }
+
+    private fun playMomWhereWereYou(): Boolean {
+        if (isPausedOrStopped || isHuntMusicPlaying || isAnySpecialHorrorAudioActive()) return false
+        if (momWherePlayCount >= MAX_AMBIENT_VOICE_PLAYS_PER_GAME || momWhereCooldownSec > 0f) return false
+        stopAmbientNoiseImmediate()
+        momWherePlayCount++
+        momWhereCooldownSec = AMBIENT_VOICE_COOLDOWN_SEC
+        horrorVoiceGapSec = SHARED_VOICE_GAP_SEC
+        isMomWherePlaying = true
+
+        if (menuThemePlayer != null && !isPausedOrStopped) {
+            fadeMenuGainTo(computeTargetMenuGain(), durationMs = 350L)
+        }
+
+        val mp = createPreparedSpeechOrAudioPlayer(
+            resId = R.raw.voice_mom_where_were_you,
+            contentType = AudioAttributes.CONTENT_TYPE_SPEECH
+        )
+        if (mp == null) {
+            // Keep state clean on headless/test devices without active audio codec
+            isMomWherePlaying = false
+            restoreMenuDuckIfNeeded()
+            return true
+        }
+        runCatching {
+            val vol = (0.95f * sfxVolume).coerceIn(0f, 1f)
+            mp.setVolume(vol, vol)
+            mp.setOnCompletionListener { completed ->
+                runCatching { completed.release() }
+                if (momWherePlayer === completed) {
+                    momWherePlayer = null
+                    isMomWherePlaying = false
+                    horrorVoiceGapSec = maxOf(horrorVoiceGapSec, SHARED_VOICE_GAP_SEC)
+                    restoreMenuDuckIfNeeded()
+                }
+            }
+            mp.setOnErrorListener { failed, _, _ ->
+                runCatching { failed.release() }
+                if (momWherePlayer === failed) {
+                    momWherePlayer = null
+                    isMomWherePlaying = false
+                    horrorVoiceGapSec = maxOf(horrorVoiceGapSec, SHARED_VOICE_GAP_SEC)
+                    restoreMenuDuckIfNeeded()
+                }
+                true
+            }
+            momWherePlayer = mp
+            mp.start()
+        }.onFailure {
+            stopMomWhereImmediate()
+            restoreMenuDuckIfNeeded()
+        }
+        return true
+    }
+
+    private fun playMommyHorror(): Boolean {
+        if (isPausedOrStopped || isHuntMusicPlaying || isAnySpecialHorrorAudioActive()) return false
+        if (mommyHorrorPlayCount >= MAX_AMBIENT_VOICE_PLAYS_PER_GAME || mommyHorrorCooldownSec > 0f) return false
+        stopAmbientNoiseImmediate()
+        mommyHorrorPlayCount++
+        mommyHorrorCooldownSec = AMBIENT_VOICE_COOLDOWN_SEC
+        horrorVoiceGapSec = SHARED_VOICE_GAP_SEC
+        isMommyHorrorPlaying = true
+
+        if (menuThemePlayer != null && !isPausedOrStopped) {
+            fadeMenuGainTo(computeTargetMenuGain(), durationMs = 350L)
+        }
+
+        val mp = createPreparedSpeechOrAudioPlayer(
+            resId = R.raw.voice_mommy_horror,
+            contentType = AudioAttributes.CONTENT_TYPE_SPEECH
+        )
+        if (mp == null) {
+            isMommyHorrorPlaying = false
+            restoreMenuDuckIfNeeded()
+            return true
+        }
+        runCatching {
+            mp.setVolume(0f, 0f)
+            mp.setOnCompletionListener { completed ->
+                mommyFadeJob?.cancel()
+                mommyFadeJob = null
+                runCatching { completed.release() }
+                if (mommyHorrorPlayer === completed) {
+                    mommyHorrorPlayer = null
+                    isMommyHorrorPlaying = false
+                    horrorVoiceGapSec = maxOf(horrorVoiceGapSec, SHARED_VOICE_GAP_SEC)
+                    restoreMenuDuckIfNeeded()
+                }
+            }
+            mp.setOnErrorListener { failed, _, _ ->
+                mommyFadeJob?.cancel()
+                mommyFadeJob = null
+                runCatching { failed.release() }
+                if (mommyHorrorPlayer === failed) {
+                    mommyHorrorPlayer = null
+                    isMommyHorrorPlaying = false
+                    horrorVoiceGapSec = maxOf(horrorVoiceGapSec, SHARED_VOICE_GAP_SEC)
+                    restoreMenuDuckIfNeeded()
+                }
+                true
+            }
+            mommyHorrorPlayer = mp
+            mp.start()
+
+            // Smooth fade-in and quadratic fade-out over the final 4 seconds
+            mommyFadeJob?.cancel()
+            mommyFadeJob = scope.launch {
+                val durationMs = runCatching { mp.duration.toLong() }.getOrDefault(0L)
+                while (isActive && mommyHorrorPlayer === mp && isMommyHorrorPlaying) {
+                    val posMs = runCatching { mp.currentPosition.toLong() }.getOrDefault(0L)
+                    val fadeIn = if (MOMMY_HORROR_FADE_IN_MS > 0L) {
+                        (posMs.toFloat() / MOMMY_HORROR_FADE_IN_MS.toFloat()).coerceIn(0f, 1f)
+                    } else 1f
+                    val fadeOut = if (durationMs > MOMMY_HORROR_FADE_OUT_MS) {
+                        val remaining = (durationMs - posMs).coerceAtLeast(0L)
+                        if (remaining < MOMMY_HORROR_FADE_OUT_MS) {
+                            val linear = (remaining.toFloat() / MOMMY_HORROR_FADE_OUT_MS.toFloat()).coerceIn(0f, 1f)
+                            linear * linear
+                        } else 1f
+                    } else 1f
+                    val vol = (0.94f * sfxVolume * minOf(fadeIn, fadeOut)).coerceIn(0f, 1f)
+                    runCatching { mp.setVolume(vol, vol) }
+                    delay(45L)
+                }
+            }
+        }.onFailure {
+            stopMommyHorrorImmediate()
+            restoreMenuDuckIfNeeded()
+        }
+        return true
+    }
+
+    /**
+     * Plays the jumpscare scream on Days 2..5 with a 60% chance.
+     * NEVER plays on Day 1. Stops any overlapping ambient horror audio first.
+     */
+    fun tryPlayJumpscareScream(currentDay: Int, rollOverride: Float? = null): Boolean {
+        if (currentDay !in 2..5) return false
+        val roll = rollOverride ?: Random.nextFloat()
+        if (roll >= JUMPSCARE_CHANCE) return false
+
+        stopAllAmbientHorrorAudio()
+        stopForgivePleaImmediate()
+        stopJumpscareScreamImmediate()
+        isJumpscareScreamPlaying = true
+
+        if (menuThemePlayer != null && !isPausedOrStopped) {
+            fadeMenuGainTo(computeTargetMenuGain(), durationMs = 120L)
+        }
+
+        val mp = createPreparedSpeechOrAudioPlayer(
+            resId = R.raw.sfx_jumpscare_scream,
+            contentType = AudioAttributes.CONTENT_TYPE_SONIFICATION
+        )
+        if (mp == null) {
+            isJumpscareScreamPlaying = false
+            return true
+        }
+        runCatching {
+            val vol = sfxVolume.coerceIn(0.75f, 1f)
+            mp.setVolume(vol, vol)
+            mp.setOnCompletionListener { completed ->
+                runCatching { completed.release() }
+                if (jumpscareScreamPlayer === completed) {
+                    jumpscareScreamPlayer = null
+                    isJumpscareScreamPlaying = false
+                    restoreMenuDuckIfNeeded()
+                }
+            }
+            mp.setOnErrorListener { failed, _, _ ->
+                runCatching { failed.release() }
+                if (jumpscareScreamPlayer === failed) {
+                    jumpscareScreamPlayer = null
+                    isJumpscareScreamPlaying = false
+                    restoreMenuDuckIfNeeded()
+                }
+                true
+            }
+            jumpscareScreamPlayer = mp
+            mp.start()
+        }.onFailure {
+            stopJumpscareScreamImmediate()
+        }
+        return true
+    }
+
+    /**
+     * Plays the Day 1 Kashmiri plea ("Haseeb, please forgive me").
+     * Stops any overlapping ambient audio, hunt music, or scream first.
+     */
+    fun playDay1ForgivePlea(onCompleted: () -> Unit = {}): Boolean {
+        stopAllAmbientHorrorAudio()
+        stopJumpscareScreamImmediate()
+        stopForgivePleaImmediate()
+        stopWakeAndDayCues()
+        isForgivePleaCompleted = false
+        isForgivePleaPlaying = true
+
+        if (menuThemePlayer != null && !isPausedOrStopped) {
+            fadeMenuGainTo(computeTargetMenuGain(), durationMs = 180L)
+        }
+
+        val mp = createPreparedSpeechOrAudioPlayer(
+            resId = R.raw.voice_haseeb_forgive_me,
+            contentType = AudioAttributes.CONTENT_TYPE_SPEECH
+        )
+        if (mp == null) {
+            forgivePleaDurationSec = 2.95f
+            return false
+        }
+        runCatching {
+            val durMs = mp.duration
+            forgivePleaDurationSec = if (durMs > 200) durMs / 1000f else 2.95f
+            val vol = sfxVolume.coerceIn(0.80f, 1f)
+            mp.setVolume(vol, vol)
+            mp.setOnCompletionListener { completed ->
+                runCatching { completed.release() }
+                if (forgivePleaPlayer === completed) {
+                    forgivePleaPlayer = null
+                    isForgivePleaPlaying = false
+                    isForgivePleaCompleted = true
+                    restoreMenuDuckIfNeeded()
+                    onCompleted()
+                }
+            }
+            mp.setOnErrorListener { failed, _, _ ->
+                runCatching { failed.release() }
+                if (forgivePleaPlayer === failed) {
+                    forgivePleaPlayer = null
+                    isForgivePleaPlaying = false
+                    isForgivePleaCompleted = true
+                    restoreMenuDuckIfNeeded()
+                    onCompleted()
+                }
+                true
+            }
+            forgivePleaPlayer = mp
+            mp.start()
+        }.onFailure {
+            stopForgivePleaImmediate()
+            isForgivePleaCompleted = true
+            onCompleted()
+            return false
+        }
+        return true
     }
 
     // =========================================================================

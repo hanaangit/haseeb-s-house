@@ -75,5 +75,7 @@ interface HaseebController {
     ) {}
     fun restoreFromSave(position: Vec3, yawDeg: Float, aiState: HaseebAiState, stunRemainingSec: Float) {}
     fun setBalconyCutscenePose(pos: Vec3, yawDeg: Float, armThrowDeg: Float)
+    fun beginCatchStareHold() {}
+    fun releaseCatchStareToSwing() {}
     fun reset()
 }

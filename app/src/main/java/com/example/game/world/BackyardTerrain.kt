@@ -24,7 +24,7 @@ object BackyardTerrain {
     private const val SHED_MIN_X = -10.55f
     private const val SHED_MAX_X = -6.05f
     private const val SHED_MIN_Z = -17.55f
-    private const val SHED_MAX_Z = -13.25f
+    private const val SHED_MAX_Z = -11.85f
 
     private val treeLocations = listOf(
         -3.6f to -16.4f,
@@ -32,11 +32,19 @@ object BackyardTerrain {
         -9.6f to -11.1f
     )
 
+    const val TUNNEL_HATCH_MIN_X = -8.24f
+    const val TUNNEL_HATCH_MAX_X = -7.16f
+    const val TUNNEL_HATCH_MIN_Z = -14.20f
+    const val TUNNEL_HATCH_MAX_Z = -12.05f
+
     fun isInsideBackyardWalkArea(x: Float, z: Float): Boolean =
         x in BACKYARD_MIN_X..BACKYARD_MAX_X && z in BACKYARD_MIN_Z..BACKYARD_MAX_Z
 
     fun isInsideShed(x: Float, z: Float): Boolean =
         x in (SHED_MIN_X + 0.1f)..(SHED_MAX_X - 0.1f) && z in (SHED_MIN_Z + 0.1f)..(SHED_MAX_Z - 0.1f)
+
+    fun isInsideTunnelHatch(x: Float, z: Float): Boolean =
+        x in TUNNEL_HATCH_MIN_X..TUNNEL_HATCH_MAX_X && z in TUNNEL_HATCH_MIN_Z..TUNNEL_HATCH_MAX_Z
 
     /**
      * Signed-like organic distance to the gravel garden path network (main spine + shed & well spurs),
@@ -182,8 +190,11 @@ object BackyardTerrain {
      * scattered pebbles & grass tufts, AND military concertina razor wire along wall tops.
      */
     fun emitBackyardTerrain(mesh: MultiMaterialMeshBuilder, colliders: MutableList<com.example.game.model.Aabb>) {
-        // 1. Structural solid ground collision slab underneath contoured terrain
-        colliders.add(com.example.game.model.Aabb(-11.6f, -0.24f, -18.6f, 11.6f, 0.0f, -9.0f))
+        // 1. Structural solid ground collision slabs split cleanly around the Tool Shed cellar tunnel hatch cutout
+        colliders.add(com.example.game.model.Aabb(-11.6f, -0.24f, -18.6f, 11.6f, 0.0f, TUNNEL_HATCH_MIN_Z))
+        colliders.add(com.example.game.model.Aabb(-11.6f, -0.24f, TUNNEL_HATCH_MAX_Z, 11.6f, 0.0f, -9.0f))
+        colliders.add(com.example.game.model.Aabb(-11.6f, -0.24f, TUNNEL_HATCH_MIN_Z, TUNNEL_HATCH_MIN_X, 0.0f, TUNNEL_HATCH_MAX_Z))
+        colliders.add(com.example.game.model.Aabb(TUNNEL_HATCH_MAX_X, -0.24f, TUNNEL_HATCH_MIN_Z, 11.6f, 0.0f, TUNNEL_HATCH_MAX_Z))
 
         // Exterior walkway beyond Backyard Gate (Z: -22.2..-18.6) rendered smoothly in gravel
         mesh.addBox(-2.4f, -0.24f, -22.2f, 2.4f, 0.0f, -18.58f, 0.92f, 0.90f, 0.88f, TextureAtlasBuilder.MAT_GRAVEL_PATH)
@@ -252,6 +263,17 @@ object BackyardTerrain {
                     insideWell = true
                 }
                 if (insideWell) continue
+
+                // Cut open hatchway inside the Tool Shed floor for the Basement-to-Shed crouch tunnel
+                val minQx = minOf(gridX[i0], gridX[i1], gridX[i2], gridX[i3])
+                val maxQx = maxOf(gridX[i0], gridX[i1], gridX[i2], gridX[i3])
+                val minQz = minOf(gridZ[i0], gridZ[i1], gridZ[i2], gridZ[i3])
+                val maxQz = maxOf(gridZ[i0], gridZ[i1], gridZ[i2], gridZ[i3])
+                if (maxQx > TUNNEL_HATCH_MIN_X && minQx < TUNNEL_HATCH_MAX_X &&
+                    maxQz > TUNNEL_HATCH_MIN_Z && minQz < TUNNEL_HATCH_MAX_Z
+                ) {
+                    continue
+                }
 
                 // Encode (grassShade, mudAlpha, gravelAlpha) directly into vertex color for 1-pass shader splat
                 terrainBuilder.addQuadWithNormals(

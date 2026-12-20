@@ -475,9 +475,100 @@ object HouseLayoutBuilder {
                 }
             }
             if (midShelfY != null) {
-                addBox(minX + 0.04f, midShelfY - 0.02f, minZ + 0.04f, maxX - 0.04f, midShelfY + 0.02f, maxZ - 0.04f, bodyTile, TINT_DARK_WOOD, collide = false)
+                addBox(minX + wallT + 0.003f, midShelfY - 0.02f, minZ + wallT + 0.003f, maxX - wallT - 0.003f, midShelfY + 0.02f, maxZ - wallT - 0.003f, bodyTile, TINT_DARK_WOOD, collide = false)
             }
             colliders.add(Aabb(minX, minY, minZ, maxX, maxY, maxZ))
+        }
+
+        /**
+         * Builds realistic carpenter drawer-bay support around any [DrawerEntity]:
+         * - Left/right vertical divider panels grounded from [cabMinY] plinth to [cabMaxY] top
+         * - Solid horizontal apron/support rail directly beneath the drawer box
+         * - Twin inner runner cleats supporting the drawer sides
+         * - Upper valance rail framing the drawer opening with a crisp 3mm reveal
+         */
+        fun addDrawerBaySupport(
+            drawer: DrawerEntity,
+            cabMinX: Float,
+            cabMinY: Float,
+            cabMinZ: Float,
+            cabMaxX: Float,
+            cabMaxY: Float,
+            cabMaxZ: Float,
+            bodyTile: Int = TextureAtlasBuilder.TILE_MAHOGANY,
+            bodyTint: Triple<Float, Float, Float> = TINT_DARK_WOOD,
+            railTint: Triple<Float, Float, Float> = TINT_WARM_WOOD
+        ) {
+            val divT = 0.048f
+            val sideClear = 0.014f
+            val botClear = 0.005f
+            val botRailH = 0.036f
+            val runnerH = 0.022f
+            val runnerT = 0.011f
+            val plinthTopY = cabMinY + 0.046f
+            val apronBotY = cabMaxY - 0.056f
+            val dBot = drawer.basePos.y - drawer.height * 0.5f
+            val dTop = drawer.basePos.y + drawer.height * 0.5f
+            val railBot = (dBot - botClear - botRailH).coerceAtLeast(plinthTopY + 0.004f)
+            val railTop = dBot - botClear
+            val valanceBot = dTop + 0.010f
+            val valanceTop = apronBotY - 0.002f
+
+            if (kotlin.math.abs(drawer.slideDir.x) > 0.5f) {
+                val xMin = cabMinX + 0.058f
+                val xMax = cabMaxX - 0.004f
+                val zHalf = drawer.depth * 0.5f + sideClear
+                val zLeft1 = (drawer.basePos.z - zHalf).coerceAtLeast(cabMinZ + 0.058f + divT)
+                val zLeft0 = (zLeft1 - divT).coerceAtLeast(cabMinZ + 0.058f)
+                val zRight0 = (drawer.basePos.z + zHalf).coerceAtMost(cabMaxZ - 0.058f - divT)
+                val zRight1 = (zRight0 + divT).coerceAtMost(cabMaxZ - 0.058f)
+
+                if (zLeft1 - zLeft0 > 0.015f) {
+                    addBox(xMin, plinthTopY + 0.002f, zLeft0, xMax, apronBotY, zLeft1, bodyTile, bodyTint, collide = false)
+                }
+                if (zRight1 - zRight0 > 0.015f) {
+                    addBox(xMin, plinthTopY + 0.002f, zRight0, xMax, apronBotY, zRight1, bodyTile, bodyTint, collide = false)
+                }
+                val innerZ0 = zLeft1 + 0.002f
+                val innerZ1 = zRight0 - 0.002f
+                if (innerZ1 > innerZ0 + 0.04f && railTop > railBot + 0.006f) {
+                    // Solid horizontal support rail under the drawer + back stretcher
+                    addBox(xMin + 0.004f, railBot, innerZ0, xMax - 0.004f, railTop, innerZ1, bodyTile, railTint, collide = false)
+                    // Twin metal/hardwood runner cleats flanking the lower drawer sides
+                    addBox(xMin + 0.01f, railTop + 0.002f, innerZ0, xMax - 0.036f, railTop + runnerH, innerZ0 + runnerT, TextureAtlasBuilder.TILE_METAL, TINT_CHROME, collide = false)
+                    addBox(xMin + 0.01f, railTop + 0.002f, innerZ1 - runnerT, xMax - 0.036f, railTop + runnerH, innerZ1, TextureAtlasBuilder.TILE_METAL, TINT_CHROME, collide = false)
+                }
+                if (valanceTop > valanceBot + 0.008f && innerZ1 > innerZ0 + 0.04f) {
+                    val frontX = if (drawer.slideDir.x > 0f) xMax - 0.032f else xMin + 0.004f
+                    addBox(frontX, valanceBot, innerZ0, frontX + 0.028f, valanceTop, innerZ1, bodyTile, bodyTint, collide = false)
+                }
+            } else {
+                val zMin = cabMinZ + 0.058f
+                val zMax = cabMaxZ - 0.004f
+                val xHalf = drawer.width * 0.5f + sideClear
+                val xLeft1 = (drawer.basePos.x - xHalf).coerceAtLeast(cabMinX + 0.058f + divT)
+                val xLeft0 = (xLeft1 - divT).coerceAtLeast(cabMinX + 0.058f)
+                val xRight0 = (drawer.basePos.x + xHalf).coerceAtMost(cabMaxX - 0.058f - divT)
+                val xRight1 = (xRight0 + divT).coerceAtMost(cabMaxX - 0.058f)
+
+                if (xLeft1 - xLeft0 > 0.015f) {
+                    addBox(xLeft0, plinthTopY + 0.002f, zMin, xLeft1, apronBotY, zMax, bodyTile, bodyTint, collide = false)
+                }
+                if (xRight1 - xRight0 > 0.015f) {
+                    addBox(xRight0, plinthTopY + 0.002f, zMin, xRight1, apronBotY, zMax, bodyTile, bodyTint, collide = false)
+                }
+                val innerX0 = xLeft1 + 0.002f
+                val innerX1 = xRight0 - 0.002f
+                if (innerX1 > innerX0 + 0.04f && railTop > railBot + 0.006f) {
+                    addBox(innerX0, railBot, zMin + 0.004f, innerX1, railTop, zMax - 0.004f, bodyTile, railTint, collide = false)
+                    addBox(innerX0, railTop + 0.002f, zMin + 0.01f, innerX0 + runnerT, railTop + runnerH, zMax - 0.036f, TextureAtlasBuilder.TILE_METAL, TINT_CHROME, collide = false)
+                    addBox(innerX1 - runnerT, railTop + 0.002f, zMin + 0.01f, innerX1, railTop + runnerH, zMax - 0.036f, TextureAtlasBuilder.TILE_METAL, TINT_CHROME, collide = false)
+                }
+                if (valanceTop > valanceBot + 0.008f && innerX1 > innerX0 + 0.04f) {
+                    val frontZ = if (drawer.slideDir.z > 0f) zMax - 0.032f else zMin + 0.004f
+                    addBox(innerX0, valanceBot, frontZ, innerX1, valanceTop, frontZ + 0.028f, bodyTile, bodyTint, collide = false)
+                }
+            }
         }
 
         fun addRoundTable(cx: Float, floorY: Float, cz: Float, radius: Float) {
@@ -853,7 +944,8 @@ object HouseLayoutBuilder {
         // =========================================================================
         addWallX(-6.12f, 6.12f, -9.0f, -3.0f, -0.20f, TextureAtlasBuilder.TILE_BASEMENT_STONE)
         addWallX(-6.12f, 6.12f, 2.0f, -3.0f, -0.20f, TextureAtlasBuilder.TILE_BASEMENT_STONE)
-        addWallZ(-6.0f, -9.0f, 2.0f, -3.0f, -0.20f, TextureAtlasBuilder.TILE_BASEMENT_STONE)
+        // Crouch-only tunnel portal cut into Basement West wall (1.28m tall -> must crouch to pass!)
+        addWallZ(-6.0f, -9.0f, 2.0f, -3.0f, -0.20f, TextureAtlasBuilder.TILE_BASEMENT_STONE, doorMinZ = -6.45f, doorMaxZ = -5.35f, doorTopY = -1.72f)
         addWallZ(6.0f, -9.0f, 2.0f, -3.0f, -0.20f, TextureAtlasBuilder.TILE_BASEMENT_STONE)
 
         // Cylindrical Boiler / Furnace + Overhead Copper Steam Pipes + Gauge
@@ -885,13 +977,14 @@ object HouseLayoutBuilder {
         addBox(4.3f, -2.998f, -5.2f, 5.7f, -1.8f, -3.6f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_WARM_WOOD)
         addBox(4.5f, -2.998f, -2.6f, 5.7f, -2.1f, -1.4f, TextureAtlasBuilder.MAT_OAK_FURNITURE, TINT_OAK_WOOD)
         addBox(4.47f, -2.62f, -2.62f, 5.73f, -2.56f, -1.38f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
-        addHollowCabinetUnit(-5.7f, -3.0f, -4.2f, -4.5f, -2.12f, -1.6f, openFace = "EAST", bodyTile = TextureAtlasBuilder.MAT_OAK_FURNITURE, bodyTint = TINT_OAK_WOOD)
-        // Recessed deep drawer (seated 0.64m deep inside the cellar bench bay!)
-        drawers.add(DrawerEntity("drawer_basement_bench", "Cellar Bench Drawer", Vec3(-4.82f, -2.38f, -2.9f), 0.64f, 0.20f, 0.96f, Vec3(1f, 0f, 0f), maxSlide = 0.40f))
+        addHollowCabinetUnit(-5.7f, -3.0f, -4.2f, -4.5f, -2.12f, -1.6f, openFace = "EAST", bodyTile = TextureAtlasBuilder.MAT_OAK_FURNITURE, bodyTint = TINT_OAK_WOOD, midShelfY = -2.52f)
+        // Recessed deep drawer (seated inside fitted cellar bench bay with dividers & runners!)
+        val basementBenchDrawer = DrawerEntity("drawer_basement_bench", "Cellar Bench Drawer", Vec3(-4.82f, -2.38f, -2.9f), 0.64f, 0.20f, 0.96f, Vec3(1f, 0f, 0f), maxSlide = 0.40f)
+        drawers.add(basementBenchDrawer)
+        addDrawerBaySupport(basementBenchDrawer, -5.7f, -3.0f, -4.2f, -4.5f, -2.12f, -1.6f, TextureAtlasBuilder.MAT_OAK_FURNITURE, TINT_DARK_WOOD, TINT_OAK_WOOD)
         addCeilingPendantLamp(-1.50f, -0.22f, -2.50f)
         addCeilingPendantLamp(3.80f, -0.22f, -4.80f)
         addWallSconce(-2.50f, -0.82f, 1.88f, "NORTH")
-        addWallSconce(2.882f, -0.58f, -4.10f, "WEST")
         addWallSconce(2.882f, -0.58f, -4.10f, "WEST")
 
         val breakerBoxBox = Aabb(-3.08f, -2.12f, 1.56f, -1.92f, -1.06f, 1.94f)
@@ -1081,10 +1174,12 @@ object HouseLayoutBuilder {
         addBox(10.24f, 0.045f, 3.45f, 11.315f, 0.93f, 3.51f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
         addBox(10.24f, 0.045f, 4.72f, 11.315f, 0.93f, 4.78f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
         addBox(10.24f, 0.045f, 5.82f, 11.315f, 0.93f, 5.88f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
+        addDrawerBaySupport(DrawerEntity("drawer_kitchen_1", "Kitchen Drawer 1", Vec3(10.54f, 0.74f, 2.85f), 0.64f, 0.20f, 1.02f, Vec3(-1f, 0f, 0f), maxSlide = 0.40f), 10.22f, 0.0f, 2.2f, 11.38f, 0.98f, 7.6f, TextureAtlasBuilder.MAT_OAK_FURNITURE, TINT_DARK_WOOD, TINT_OAK_WOOD)
+        addDrawerBaySupport(DrawerEntity("drawer_kitchen_2", "Kitchen Drawer 2", Vec3(10.54f, 0.74f, 4.10f), 0.64f, 0.20f, 1.02f, Vec3(-1f, 0f, 0f), maxSlide = 0.40f), 10.22f, 0.0f, 2.2f, 11.38f, 0.98f, 7.6f, TextureAtlasBuilder.MAT_OAK_FURNITURE, TINT_DARK_WOOD, TINT_OAK_WOOD)
         // Tiled Kitchen Backsplash along East Counter Wall
-        addBox(11.336f, 0.982f, 2.15f, 11.376f, 1.88f, 7.65f, TextureAtlasBuilder.TILE_BATHROOM, TINT_MARBLE_IVORY, collide = false)
+        addBox(11.336f, 0.984f, 2.15f, 11.374f, 1.88f, 7.65f, TextureAtlasBuilder.TILE_BATHROOM, TINT_MARBLE_IVORY, collide = false)
 
-        // Deep Recessed Kitchen Drawers (seated inside counter bays!)
+        // Deep Recessed Kitchen Drawers (seated inside fitted counter bays!)
         drawers.add(DrawerEntity("drawer_kitchen_1", "Kitchen Drawer 1", Vec3(10.54f, 0.74f, 2.85f), 0.64f, 0.20f, 1.02f, Vec3(-1f, 0f, 0f), maxSlide = 0.40f))
         drawers.add(DrawerEntity("drawer_kitchen_2", "Kitchen Drawer 2", Vec3(10.54f, 0.74f, 4.10f), 0.64f, 0.20f, 1.02f, Vec3(-1f, 0f, 0f), maxSlide = 0.40f))
         cabinets.add(DoorEntity("cab_kitchen_1", "Kitchen Cabinet L", Vec3(10.22f, 0.05f, 2.30f), 1.08f, 0.50f, 0.045f, -90f, -198f, woodColor = TINT_WARM_WOOD))
@@ -1092,37 +1187,37 @@ object HouseLayoutBuilder {
         cabinets.add(DoorEntity("cab_kitchen_sink", "Kitchen Under-Sink Cabinet", Vec3(10.22f, 0.05f, 5.95f), 1.48f, 0.84f, 0.045f, -90f, -198f, woodColor = TINT_WARM_WOOD))
 
         // Stove Burners + Grates + Control Knobs + Oven Window + Copper Pot + Hood + Sink + Dual-Door Fridge + Pantry Rack
-        addBox(10.32f, 0.976f, 4.95f, 11.28f, 1.04f, 5.78f, TextureAtlasBuilder.TILE_METAL, Triple(0.22f, 0.23f, 0.26f), collide = false)
-        mesh.addCylinder(10.65f, 1.045f, 5.22f, 0.125f, 0.018f, 10, 0.14f, 0.15f, 0.17f, TextureAtlasBuilder.TILE_METAL)
-        mesh.addCylinder(10.95f, 1.045f, 5.52f, 0.125f, 0.018f, 10, 0.14f, 0.15f, 0.17f, TextureAtlasBuilder.TILE_METAL)
-        addBox(10.50f, 1.055f, 5.20f, 10.80f, 1.072f, 5.24f, TextureAtlasBuilder.TILE_METAL, Triple(0.12f, 0.12f, 0.14f), collide = false)
-        addBox(10.63f, 1.057f, 5.07f, 10.67f, 1.074f, 5.37f, TextureAtlasBuilder.TILE_METAL, Triple(0.12f, 0.12f, 0.14f), collide = false)
-        mesh.addTaperedCylinder(10.65f, 1.07f, 5.22f, 0.11f, 0.125f, 0.14f, 10, 0.78f, 0.44f, 0.24f, TextureAtlasBuilder.TILE_METAL)
+        addBox(10.32f, 0.982f, 4.95f, 11.28f, 1.042f, 5.78f, TextureAtlasBuilder.TILE_METAL, Triple(0.22f, 0.23f, 0.26f), collide = false)
+        mesh.addCylinder(10.65f, 1.046f, 5.22f, 0.125f, 0.018f, 10, 0.14f, 0.15f, 0.17f, TextureAtlasBuilder.TILE_METAL)
+        mesh.addCylinder(10.95f, 1.046f, 5.52f, 0.125f, 0.018f, 10, 0.14f, 0.15f, 0.17f, TextureAtlasBuilder.TILE_METAL)
+        addBox(10.50f, 1.064f, 5.20f, 10.80f, 1.078f, 5.24f, TextureAtlasBuilder.TILE_METAL, Triple(0.12f, 0.12f, 0.14f), collide = false)
+        addBox(10.63f, 1.066f, 5.07f, 10.67f, 1.080f, 5.37f, TextureAtlasBuilder.TILE_METAL, Triple(0.12f, 0.12f, 0.14f), collide = false)
+        mesh.addTaperedCylinder(10.65f, 1.080f, 5.22f, 0.11f, 0.125f, 0.14f, 10, 0.78f, 0.44f, 0.24f, TextureAtlasBuilder.TILE_METAL)
         // Stove control knobs & recessed oven window on West face
         for (kz in listOf(5.06f, 5.24f, 5.42f, 5.60f)) {
-            mesh.addCylinder(10.20f, 0.87f, kz, 0.025f, 0.024f, 8, TINT_CHROME.first, TINT_CHROME.second, TINT_CHROME.third, TextureAtlasBuilder.TILE_METAL)
+            mesh.addCylinder(10.19f, 0.87f, kz, 0.025f, 0.024f, 8, TINT_CHROME.first, TINT_CHROME.second, TINT_CHROME.third, TextureAtlasBuilder.TILE_METAL)
         }
-        addBox(10.195f, 0.22f, 4.98f, 10.222f, 0.74f, 5.74f, TextureAtlasBuilder.TILE_METAL, Triple(0.18f, 0.20f, 0.24f), collide = false)
-        addBox(10.17f, 0.65f, 5.08f, 10.198f, 0.69f, 5.64f, TextureAtlasBuilder.TILE_METAL, TINT_CHROME, collide = false)
+        addBox(10.186f, 0.22f, 4.98f, 10.214f, 0.74f, 5.74f, TextureAtlasBuilder.TILE_METAL, Triple(0.18f, 0.20f, 0.24f), collide = false)
+        addBox(10.158f, 0.65f, 5.08f, 10.182f, 0.69f, 5.64f, TextureAtlasBuilder.TILE_METAL, TINT_CHROME, collide = false)
         // Tapered copper-hood range extractor + warm under-hood task light
-        addBox(10.35f, 2.02f, 4.88f, 11.376f, 2.16f, 5.86f, TextureAtlasBuilder.TILE_METAL, Triple(0.42f, 0.44f, 0.48f), collide = false)
-        addBox(10.65f, 2.156f, 5.10f, 11.376f, 2.85f, 5.64f, TextureAtlasBuilder.TILE_METAL, Triple(0.36f, 0.38f, 0.42f), collide = false)
+        addBox(10.35f, 2.02f, 4.88f, 11.370f, 2.16f, 5.86f, TextureAtlasBuilder.TILE_METAL, Triple(0.42f, 0.44f, 0.48f), collide = false)
+        addBox(10.65f, 2.164f, 5.10f, 11.370f, 2.85f, 5.64f, TextureAtlasBuilder.TILE_METAL, Triple(0.36f, 0.38f, 0.42f), collide = false)
         mesh.addRoundedDome(10.82f, 2.01f, 5.37f, 0.14f, 0.025f, 0.34f, 3, 8, 1.0f, 0.94f, 0.78f, TextureAtlasBuilder.TILE_LAMP_GLOW)
         // Recessed stainless sink + gooseneck spout + dual taps
         addBox(10.38f, 0.96f, 6.20f, 11.12f, 0.992f, 7.10f, TextureAtlasBuilder.TILE_METAL, Triple(0.32f, 0.34f, 0.38f), collide = false)
-        mesh.addCylinder(11.16f, 0.98f, 6.65f, 0.032f, 0.25f, 8, TINT_CHROME.first, TINT_CHROME.second, TINT_CHROME.third, TextureAtlasBuilder.TILE_METAL)
+        mesh.addCylinder(11.16f, 0.984f, 6.65f, 0.032f, 0.25f, 8, TINT_CHROME.first, TINT_CHROME.second, TINT_CHROME.third, TextureAtlasBuilder.TILE_METAL)
         addBox(10.96f, 1.20f, 6.62f, 11.18f, 1.24f, 6.68f, TextureAtlasBuilder.TILE_METAL, TINT_CHROME, collide = false)
-        mesh.addCylinder(11.14f, 0.98f, 6.46f, 0.022f, 0.06f, 6, TINT_BRASS.first, TINT_BRASS.second, TINT_BRASS.third, TextureAtlasBuilder.TILE_METAL)
-        mesh.addCylinder(11.14f, 0.98f, 6.84f, 0.022f, 0.06f, 6, TINT_BRASS.first, TINT_BRASS.second, TINT_BRASS.third, TextureAtlasBuilder.TILE_METAL)
+        mesh.addCylinder(11.14f, 0.984f, 6.46f, 0.022f, 0.06f, 6, TINT_BRASS.first, TINT_BRASS.second, TINT_BRASS.third, TextureAtlasBuilder.TILE_METAL)
+        mesh.addCylinder(11.14f, 0.984f, 6.84f, 0.022f, 0.06f, 6, TINT_BRASS.first, TINT_BRASS.second, TINT_BRASS.third, TextureAtlasBuilder.TILE_METAL)
         // Dual-door vintage refrigerator with recessed door frames, chrome handles, toe-kick grille & top trim
-        addBox(10.22f, 0.08f, 7.80f, 11.35f, 2.12f, 9.20f, TextureAtlasBuilder.TILE_WHITE_SOLID, TINT_PORCELAIN)
-        addBox(10.25f, 0.002f, 7.84f, 11.34f, 0.084f, 9.16f, TextureAtlasBuilder.TILE_METAL, Triple(0.18f, 0.19f, 0.22f), collide = false)
-        addBox(10.185f, 1.20f, 7.82f, 10.224f, 2.10f, 9.18f, TextureAtlasBuilder.TILE_WHITE_SOLID, TINT_PORCELAIN, collide = false)
-        addBox(10.185f, 0.10f, 7.82f, 10.224f, 1.14f, 9.18f, TextureAtlasBuilder.TILE_WHITE_SOLID, TINT_PORCELAIN, collide = false)
-        addBox(10.15f, 1.28f, 7.92f, 10.188f, 1.72f, 7.98f, TextureAtlasBuilder.TILE_METAL, TINT_CHROME, collide = false)
-        addBox(10.15f, 0.72f, 7.92f, 10.188f, 1.08f, 7.98f, TextureAtlasBuilder.TILE_METAL, TINT_CHROME, collide = false)
+        addBox(10.22f, 0.086f, 7.80f, 11.35f, 2.12f, 9.20f, TextureAtlasBuilder.TILE_WHITE_SOLID, TINT_PORCELAIN)
+        addBox(10.25f, 0.002f, 7.84f, 11.34f, 0.082f, 9.16f, TextureAtlasBuilder.TILE_METAL, Triple(0.18f, 0.19f, 0.22f), collide = false)
+        addBox(10.178f, 1.20f, 7.82f, 10.214f, 2.10f, 9.18f, TextureAtlasBuilder.TILE_WHITE_SOLID, TINT_PORCELAIN, collide = false)
+        addBox(10.178f, 0.10f, 7.82f, 10.214f, 1.14f, 9.18f, TextureAtlasBuilder.TILE_WHITE_SOLID, TINT_PORCELAIN, collide = false)
+        addBox(10.144f, 1.28f, 7.92f, 10.174f, 1.72f, 7.98f, TextureAtlasBuilder.TILE_METAL, TINT_CHROME, collide = false)
+        addBox(10.144f, 0.72f, 7.92f, 10.174f, 1.08f, 7.98f, TextureAtlasBuilder.TILE_METAL, TINT_CHROME, collide = false)
         // Toaster & spice jars on counter South end
-        addBox(10.42f, 0.976f, 7.22f, 10.76f, 1.16f, 7.50f, TextureAtlasBuilder.TILE_METAL, TINT_CHROME, collide = false)
+        addBox(10.42f, 0.984f, 7.22f, 10.76f, 1.16f, 7.50f, TextureAtlasBuilder.TILE_METAL, TINT_CHROME, collide = false)
         addHollowCabinetUnit(10.72f, 1.86f, 2.3f, 11.376f, 2.66f, 4.7f, openFace = "WEST", bodyTint = TINT_WARM_WOOD)
         cabinets.add(DoorEntity("cab_kitchen_upper_1", "Upper Kitchen Cabinet 1", Vec3(10.72f, 1.90f, 2.36f), 1.10f, 0.72f, 0.04f, -90f, -198f, woodColor = TINT_WARM_WOOD))
         cabinets.add(DoorEntity("cab_kitchen_upper_2", "Upper Kitchen Cabinet 2", Vec3(10.72f, 1.90f, 3.55f), 1.10f, 0.72f, 0.04f, -90f, -198f, woodColor = TINT_WARM_WOOD))
@@ -1149,12 +1244,12 @@ object HouseLayoutBuilder {
         // --- REDESIGNED WARM CREAM MARBLE & SLATE WASHROOM (X -11.5..-3.2, Z -9.0..1.2) ---
         addCeilingPendantLamp(-7.20f, 2.78f, -4.40f)
         // 1) Ivory Porcelain Alcove Bathtub + Cream Basin + Tarnished Brass Faucet & Shower + Crimson Bath Mat
-        addBox(-11.24f, 0.002f, -8.74f, -9.42f, 0.14f, -5.96f, TextureAtlasBuilder.TILE_WHITE_SOLID, TINT_PORCELAIN, collide = false)
-        addBox(-11.15f, 0.136f, -8.62f, -9.52f, 0.155f, -6.08f, TextureAtlasBuilder.TILE_BATHROOM, TINT_MARBLE_IVORY, collide = false)
+        addBox(-11.216f, 0.002f, -8.716f, -9.444f, 0.138f, -5.984f, TextureAtlasBuilder.TILE_WHITE_SOLID, TINT_PORCELAIN, collide = false)
+        addBox(-11.15f, 0.144f, -8.62f, -9.52f, 0.162f, -6.08f, TextureAtlasBuilder.TILE_BATHROOM, TINT_MARBLE_IVORY, collide = false)
         addBox(-11.36f, 0.002f, -8.86f, -11.22f, 0.58f, -5.84f, TextureAtlasBuilder.TILE_WHITE_SOLID, TINT_PORCELAIN, collide = false)
         addBox(-9.44f, 0.002f, -8.86f, -9.30f, 0.58f, -5.84f, TextureAtlasBuilder.TILE_WHITE_SOLID, TINT_PORCELAIN, collide = false)
-        addBox(-11.222f, 0.002f, -8.86f, -9.438f, 0.576f, -8.72f, TextureAtlasBuilder.TILE_WHITE_SOLID, TINT_PORCELAIN, collide = false)
-        addBox(-11.222f, 0.002f, -5.98f, -9.438f, 0.576f, -5.84f, TextureAtlasBuilder.TILE_WHITE_SOLID, TINT_PORCELAIN, collide = false)
+        addBox(-11.216f, 0.002f, -8.86f, -9.444f, 0.58f, -8.72f, TextureAtlasBuilder.TILE_WHITE_SOLID, TINT_PORCELAIN, collide = false)
+        addBox(-11.216f, 0.002f, -5.98f, -9.444f, 0.58f, -5.84f, TextureAtlasBuilder.TILE_WHITE_SOLID, TINT_PORCELAIN, collide = false)
         colliders.add(Aabb(-11.38f, 0.0f, -8.88f, -9.28f, 0.62f, -5.82f))
         mesh.addCylinder(-10.33f, 0.15f, -8.35f, 0.055f, 0.015f, 10, TINT_BRASS.first, TINT_BRASS.second, TINT_BRASS.third, TextureAtlasBuilder.TILE_METAL)
         mesh.addCylinder(-10.33f, 0.62f, -8.78f, 0.028f, 0.24f, 8, TINT_BRASS.first, TINT_BRASS.second, TINT_BRASS.third, TextureAtlasBuilder.TILE_METAL)
@@ -1206,8 +1301,10 @@ object HouseLayoutBuilder {
         mesh.addCylinder(-6.1f, 1.58f, -8.65f, 0.055f, 0.16f, 8, 0.68f, 0.48f, 0.30f, TextureAtlasBuilder.TILE_LAMP_GLOW)
         mesh.addCylinder(-5.88f, 1.58f, -8.65f, 0.042f, 0.13f, 8, 0.24f, 0.48f, 0.36f, TextureAtlasBuilder.TILE_METAL)
 
-        // Deep Recessed Vanity Drawer + Twin Oak Cabinet Doors
-        drawers.add(DrawerEntity("drawer_bath_vanity", "Vanity Drawer", Vec3(-10.59f, 0.66f, -0.55f), 0.62f, 0.19f, 0.95f, Vec3(1f, 0f, 0f), maxSlide = 0.38f, woodColor = TINT_OAK_WOOD))
+        // Deep Recessed Vanity Drawer (inside fitted bay!) + Twin Oak Cabinet Doors
+        val vanityDrawer = DrawerEntity("drawer_bath_vanity", "Vanity Drawer", Vec3(-10.59f, 0.66f, -0.55f), 0.62f, 0.19f, 0.95f, Vec3(1f, 0f, 0f), maxSlide = 0.38f, woodColor = TINT_OAK_WOOD)
+        drawers.add(vanityDrawer)
+        addDrawerBaySupport(vanityDrawer, -11.334f, 0.0f, -1.75f, -10.28f, 0.82f, 0.65f, TextureAtlasBuilder.MAT_OAK_FURNITURE, TINT_DARK_WOOD, TINT_OAK_WOOD)
         cabinets.add(DoorEntity("cab_bath_vanity_l", "Vanity Door L", Vec3(-10.28f, 0.05f, -1.66f), 1.06f, 0.48f, 0.045f, -90f, 20f, woodColor = TINT_OAK_WOOD))
         cabinets.add(DoorEntity("cab_bath_vanity_r", "Vanity Door R", Vec3(-10.28f, 0.05f, 0.56f), 1.06f, 0.48f, 0.045f, 90f, -20f, woodColor = TINT_OAK_WOOD))
 
@@ -1215,13 +1312,38 @@ object HouseLayoutBuilder {
         addRug(5.2f, 0.0f, -6.5f, 9.6f, -2.2f)
         addCeilingPendantLamp(7.30f, 2.78f, -4.50f)
         addWallSconce(11.38f, 2.20f, -2.35f, "WEST")
-        // Executive Desk with real hollowed pedestal chest, leather desk blotter & brass inkwell
-        addHollowCabinetUnit(7.80f, 0.0f, -6.75f, 8.65f, 0.70f, -4.85f, openFace = "WEST", bodyTint = TINT_DARK_WOOD, midShelfY = 0.36f)
-        addTableWithChairs(8.5f, 0.0f, -5.8f, 1.4f, 2.2f, chairsCount = 2)
-        addBox(8.05f, 0.756f, -6.12f, 8.55f, 0.775f, -5.42f, TextureAtlasBuilder.TILE_FABRIC_SOFA, TINT_SOFA_EMERALD, collide = false)
-        mesh.addCylinder(8.20f, 0.775f, -5.98f, 0.045f, 0.055f, 8, TINT_BRASS.first, TINT_BRASS.second, TINT_BRASS.third, TextureAtlasBuilder.TILE_METAL)
-        addBox(8.18f, 0.756f, -5.36f, 8.58f, 0.85f, -5.06f, TextureAtlasBuilder.TILE_RUG_RED, collide = false)
-        drawers.add(DrawerEntity("drawer_study_desk", "Study Desk Drawer", Vec3(8.12f, 0.56f, -5.8f), 0.60f, 0.20f, 0.85f, Vec3(-1f, 0f, 0f), maxSlide = 0.38f))
+        // Executive Mahogany Pedestal Desk (zero overlapping table!) with fitted West drawer bay, East legs, blotter & brass inkwell
+        addHollowCabinetUnit(7.80f, 0.0f, -6.75f, 8.65f, 0.70f, -4.85f, openFace = "WEST", bodyTile = TextureAtlasBuilder.TILE_MAHOGANY, bodyTint = TINT_DARK_WOOD, midShelfY = 0.36f)
+        val studyDeskDrawer = DrawerEntity("drawer_study_desk", "Study Desk Drawer", Vec3(8.12f, 0.56f, -5.8f), 0.60f, 0.20f, 0.85f, Vec3(-1f, 0f, 0f), maxSlide = 0.38f)
+        drawers.add(studyDeskDrawer)
+        addDrawerBaySupport(studyDeskDrawer, 7.80f, 0.0f, -6.75f, 8.65f, 0.70f, -4.85f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, TINT_WARM_WOOD)
+        // Extended writing desktop surface flush above pedestal + East leg apron + knee-space modesty panel
+        mesh.addChamferedBox(7.76f, 0.702f, -6.92f, 9.24f, 0.758f, -4.68f, bevel = 0.012f, r = TINT_DARK_WOOD.first, g = TINT_DARK_WOOD.second, b = TINT_DARK_WOOD.third, materialId = TextureAtlasBuilder.TILE_MAHOGANY)
+        addBox(8.66f, 0.08f, -6.72f, 9.10f, 0.70f, -6.64f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
+        addBox(8.66f, 0.08f, -4.96f, 9.10f, 0.70f, -4.88f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
+        for (lx in listOf(9.08f)) {
+            for (lz in listOf(-6.68f, -4.92f)) {
+                mesh.addTaperedCylinder(lx, 0.0f, lz, 0.036f, 0.050f, 0.702f, 8, TINT_DARK_WOOD.first, TINT_DARK_WOOD.second, TINT_DARK_WOOD.third, TextureAtlasBuilder.TILE_MAHOGANY)
+            }
+        }
+        colliders.add(Aabb(8.65f, 0.0f, -6.90f, 9.22f, 0.76f, -4.70f))
+        // Two matching upholstered study chairs flanking East & West edges
+        for (side in listOf(-1f, 1f)) {
+            val chX = 8.50f + side * 1.06f
+            mesh.addChamferedBox(chX - 0.22f, 0.41f, -6.02f, chX + 0.22f, 0.47f, -5.58f, bevel = 0.014f, r = TINT_OAK_WOOD.first, g = TINT_OAK_WOOD.second, b = TINT_OAK_WOOD.third, materialId = TextureAtlasBuilder.MAT_OAK_FURNITURE)
+            mesh.addChamferedBox(chX - 0.18f, 0.468f, -5.98f, chX + 0.18f, 0.506f, -5.62f, bevel = 0.014f, r = TINT_SOFA_CRIMSON.first, g = TINT_SOFA_CRIMSON.second, b = TINT_SOFA_CRIMSON.third, materialId = TextureAtlasBuilder.TILE_FABRIC_SOFA)
+            for (fx in listOf(-0.16f, 0.16f)) {
+                for (fz in listOf(-0.16f, 0.16f)) {
+                    mesh.addCylinder(chX + fx, 0.0f, -5.80f + fz, 0.025f, 0.415f, 6, TINT_DARK_WOOD.first, TINT_DARK_WOOD.second, TINT_DARK_WOOD.third, TextureAtlasBuilder.TILE_MAHOGANY)
+                }
+            }
+            val backX = chX + side * 0.182f
+            addBox(backX - 0.035f, 0.466f, -6.00f, backX + 0.035f, 0.98f, -5.60f, TextureAtlasBuilder.MAT_OAK_FURNITURE, TINT_OAK_WOOD, collide = false)
+            colliders.add(Aabb(chX - 0.23f, 0.0f, -6.03f, chX + 0.23f, 0.55f, -5.57f))
+        }
+        addBox(8.05f, 0.762f, -6.12f, 8.55f, 0.780f, -5.42f, TextureAtlasBuilder.TILE_FABRIC_SOFA, TINT_SOFA_EMERALD, collide = false)
+        mesh.addCylinder(8.20f, 0.782f, -5.98f, 0.045f, 0.055f, 8, TINT_BRASS.first, TINT_BRASS.second, TINT_BRASS.third, TextureAtlasBuilder.TILE_METAL)
+        addBox(8.18f, 0.762f, -5.36f, 8.58f, 0.855f, -5.06f, TextureAtlasBuilder.TILE_RUG_RED, collide = false)
 
         // Tall Library Bookcase + Books + Crown Trim + Lower Paneled Cabinets
         addHollowCabinetUnit(3.45f, 0.0f, -8.85f, 6.20f, 2.30f, -8.15f, openFace = "SOUTH", bodyTint = TINT_DARK_WOOD, midShelfY = 0.90f)
@@ -1345,7 +1467,9 @@ object HouseLayoutBuilder {
         )
         // Hollow Master Nightstand with Deep Recessed Drawer + Cabinet Door (Lamp spawned as pickable WorldItem)
         addHollowCabinetUnit(-11.3f, 3.0f, 3.6f, -10.35f, 3.7f, 4.6f, openFace = "EAST", midShelfY = 3.34f)
-        drawers.add(DrawerEntity("drawer_master_nightstand", "Nightstand Drawer", Vec3(-10.65f, 3.50f, 4.1f), 0.60f, 0.18f, 0.78f, Vec3(1f, 0f, 0f), maxSlide = 0.38f))
+        val masterNightstandDrawer = DrawerEntity("drawer_master_nightstand", "Nightstand Drawer", Vec3(-10.65f, 3.50f, 4.1f), 0.60f, 0.18f, 0.78f, Vec3(1f, 0f, 0f), maxSlide = 0.38f)
+        drawers.add(masterNightstandDrawer)
+        addDrawerBaySupport(masterNightstandDrawer, -11.3f, 3.0f, 3.6f, -10.35f, 3.7f, 4.6f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, TINT_WARM_WOOD)
         cabinets.add(DoorEntity("cab_master_nightstand", "Nightstand Cabinet", Vec3(-10.35f, 3.04f, 3.68f), 0.84f, 0.30f, 0.04f, -90f, 20f, woodColor = TINT_WARM_WOOD))
 
         // Properly oriented Bedroom Sofa + Writing Desk + Tall Armoire + Wall Portrait
@@ -1390,7 +1514,9 @@ object HouseLayoutBuilder {
         )
         // Hollow Guest Dresser with Deep Recessed Drawer + Doors + Mirror + Strapped Luggage Trunk + Armchair
         addHollowCabinetUnit(5.8f, 3.0f, 8.4f, 8.2f, 3.95f, 9.35f, openFace = "NORTH", bodyTile = TextureAtlasBuilder.MAT_OAK_FURNITURE, bodyTint = TINT_OAK_WOOD, midShelfY = 3.46f)
-        drawers.add(DrawerEntity("drawer_guest_dresser", "Guest Dresser Drawer", Vec3(7.0f, 3.68f, 8.71f), 1.48f, 0.20f, 0.62f, Vec3(0f, 0f, -1f), maxSlide = 0.40f, woodColor = TINT_OAK_WOOD))
+        val guestDresserDrawer = DrawerEntity("drawer_guest_dresser", "Guest Dresser Drawer", Vec3(7.0f, 3.68f, 8.71f), 1.48f, 0.20f, 0.62f, Vec3(0f, 0f, -1f), maxSlide = 0.40f, woodColor = TINT_OAK_WOOD)
+        drawers.add(guestDresserDrawer)
+        addDrawerBaySupport(guestDresserDrawer, 5.8f, 3.0f, 8.4f, 8.2f, 3.95f, 9.35f, TextureAtlasBuilder.MAT_OAK_FURNITURE, TINT_DARK_WOOD, TINT_OAK_WOOD)
         cabinets.add(DoorEntity("cab_guest_dresser_l", "Guest Dresser Cabinet L", Vec3(5.88f, 3.04f, 8.40f), 1.08f, 0.42f, 0.045f, 0f, 108f, woodColor = TINT_OAK_WOOD))
         cabinets.add(DoorEntity("cab_guest_dresser_r", "Guest Dresser Cabinet R", Vec3(8.12f, 3.04f, 8.40f), 1.08f, 0.42f, 0.045f, 180f, 72f, woodColor = TINT_OAK_WOOD))
         addBox(6.35f, 4.15f, 9.30f, 7.65f, 5.15f, 9.375f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
@@ -1446,7 +1572,9 @@ object HouseLayoutBuilder {
         // --- ATTIC WORKSHOP (X 4.6..11.5, Z -9.0..-1.0, Y=3.0) ---
         addCeilingPendantLamp(8.00f, 6.03f, -5.00f)
         addHollowCabinetUnit(8.8f, 3.0f, -8.7f, 11.3f, 3.88f, -6.5f, openFace = "SOUTH", bodyTile = TextureAtlasBuilder.MAT_OAK_FURNITURE, bodyTint = TINT_OAK_WOOD, midShelfY = 3.44f)
-        drawers.add(DrawerEntity("drawer_attic_bench", "Workshop Drawer", Vec3(9.45f, 3.64f, -6.82f), 1.06f, 0.20f, 0.64f, Vec3(0f, 0f, 1f), maxSlide = 0.40f, woodColor = TINT_OAK_WOOD))
+        val atticBenchDrawer = DrawerEntity("drawer_attic_bench", "Workshop Drawer", Vec3(9.45f, 3.64f, -6.82f), 1.06f, 0.20f, 0.64f, Vec3(0f, 0f, 1f), maxSlide = 0.40f, woodColor = TINT_OAK_WOOD)
+        drawers.add(atticBenchDrawer)
+        addDrawerBaySupport(atticBenchDrawer, 8.8f, 3.0f, -8.7f, 11.3f, 3.88f, -6.5f, TextureAtlasBuilder.MAT_OAK_FURNITURE, TINT_DARK_WOOD, TINT_OAK_WOOD)
         cabinets.add(DoorEntity("cab_attic_bench", "Workshop Cabinet", Vec3(10.12f, 3.04f, -6.50f), 1.08f, 0.74f, 0.045f, 0f, -108f, woodColor = TINT_OAK_WOOD))
         // Workshop Vise + Iron Anvil + Pegboard Tool Wall + Storage Shelving + Barrels & Braced Crates
         addBox(10.4f, 3.876f, -6.65f, 10.68f, 4.08f, -6.48f, TextureAtlasBuilder.TILE_METAL, TINT_CHROME, collide = false)
@@ -1506,127 +1634,239 @@ object HouseLayoutBuilder {
         mesh.addTaperedCylinder(-2.05f, lampGroundY + 2.54f, -11.8f, 0.03f, 0.005f, 0.10f, 6, 0.78f, 0.64f, 0.26f, TextureAtlasBuilder.TILE_METAL)
         colliders.add(Aabb(-2.19f, 0.0f, -11.94f, -1.91f, 2.65f, -11.66f))
 
-        // Backyard Tool Shed (with Shingled Gable Roof + Deep Toolbox Drawer & Workbench + Threshold)
+        // Backyard Tool Shed (extended South to -12.0f for the underground Basement-to-Shed cellar hatch bay!)
         addWallX(-10.52f, -6.08f, -17.4f, 0.0f, 2.55f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD)
-        addWallX(-10.52f, -6.08f, -13.4f, 0.0f, 2.55f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD)
-        addWallZ(-10.4f, -17.4f, -13.4f, 0.0f, 2.55f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD)
-        addWallZ(-6.2f, -17.4f, -13.4f, 0.0f, 2.55f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, doorMinZ = -15.9f, doorMaxZ = -14.5f, doorTopY = 2.20f)
+        addWallX(-10.52f, -6.08f, -12.0f, 0.0f, 2.55f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD)
+        addWallZ(-10.4f, -17.4f, -12.0f, 0.0f, 2.55f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD)
+        addWallZ(-6.2f, -17.4f, -12.0f, 0.0f, 2.55f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, doorMinZ = -15.9f, doorMaxZ = -14.5f, doorTopY = 2.20f)
         mesh.addThreshold(-6.34f, -6.06f, -15.9f, -14.5f, 0.0f, materialId = TextureAtlasBuilder.TILE_MAHOGANY)
         mesh.addPitchedGableRoof(
-            cx = -8.3f, eaveY = 2.55f, cz = -15.4f,
-            halfW = 2.45f, halfD = 2.30f, ridgeHeight = 0.85f,
+            cx = -8.3f, eaveY = 2.55f, cz = -14.7f,
+            halfW = 2.45f, halfD = 3.00f, ridgeHeight = 0.85f,
             roofMatId = TextureAtlasBuilder.MAT_ROOF_SHINGLE, gableMatId = TextureAtlasBuilder.TILE_MAHOGANY
         )
         addHollowCabinetUnit(-10.2f, 0.0f, -17.2f, -9.1f, 0.84f, -14.0f, openFace = "EAST", bodyTile = TextureAtlasBuilder.MAT_OAK_FURNITURE, bodyTint = TINT_OAK_WOOD, midShelfY = 0.42f)
-        drawers.add(DrawerEntity("drawer_shed_toolbox", "Shed Toolbox Drawer", Vec3(-9.41f, 0.62f, -14.9f), 0.62f, 0.20f, 1.15f, Vec3(1f, 0f, 0f), maxSlide = 0.40f, woodColor = TINT_OAK_WOOD))
+        val shedToolboxDrawer = DrawerEntity("drawer_shed_toolbox", "Shed Toolbox Drawer", Vec3(-9.41f, 0.62f, -14.9f), 0.62f, 0.20f, 1.15f, Vec3(1f, 0f, 0f), maxSlide = 0.40f, woodColor = TINT_OAK_WOOD)
+        drawers.add(shedToolboxDrawer)
+        addDrawerBaySupport(shedToolboxDrawer, -10.2f, 0.0f, -17.2f, -9.1f, 0.84f, -14.0f, TextureAtlasBuilder.MAT_OAK_FURNITURE, TINT_DARK_WOOD, TINT_OAK_WOOD)
         cabinets.add(DoorEntity("cab_shed_bench", "Shed Storage Cabinet", Vec3(-9.10f, 0.05f, -17.0f), 1.18f, 0.72f, 0.045f, -90f, 20f, woodColor = TINT_OAK_WOOD))
         addBox(-10.28f, 2.48f, -15.54f, -6.32f, 2.60f, -15.26f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
         addCeilingPendantLamp(-8.30f, 2.48f, -15.40f)
 
-        // Well (X: 5.5, Z: -14.5) — Deep Circular Cut-Stone Masonry Shaft descending to -3.8m, Knee Braces & Gable Roof
-        val wellSegs = 14
-        val innerShaftR = 0.65f
-        val shaftTopY = 0.90f
-        val shaftBottomY = -3.80f
-        val stoneShaftBucket = mesh.bucket(TextureAtlasBuilder.TILE_BASEMENT_STONE)
-        for (seg in 0 until wellSegs) {
-            val a0 = (2.0 * Math.PI * seg / wellSegs).toFloat()
-            val a1 = (2.0 * Math.PI * (seg + 1) / wellSegs).toFloat()
-            val x0 = 5.5f + kotlin.math.cos(a0) * innerShaftR
-            val z0 = -14.5f + kotlin.math.sin(a0) * innerShaftR
-            val x1 = 5.5f + kotlin.math.cos(a1) * innerShaftR
-            val z1 = -14.5f + kotlin.math.sin(a1) * innerShaftR
-            val midA = 0.5f * (a0 + a1)
-            val inNx = -kotlin.math.cos(midA)
-            val inNz = -kotlin.math.sin(midA)
-            // Inward-facing dark stone shaft wall (upper damp -> lower pitch shadow)
-            val ringSteps = 3
-            for (rs in 0 until ringSteps) {
-                val yTop = shaftTopY - (shaftTopY - shaftBottomY) * (rs.toFloat() / ringSteps)
-                val yBot = shaftTopY - (shaftTopY - shaftBottomY) * ((rs + 1).toFloat() / ringSteps)
-                val shadeTop = (0.62f - rs * 0.18f).coerceAtLeast(0.14f)
-                val shadeBot = (0.44f - rs * 0.18f).coerceAtLeast(0.08f)
-                val v0 = rs * 1.4f
-                val v1 = (rs + 1) * 1.4f
-                stoneShaftBucket.addQuadWithNormals(
-                    x0, yTop, z0, inNx, 0f, inNz, 0f, v0, shadeTop * 0.92f, shadeTop * 0.95f, shadeTop * 1.02f,
-                    x1, yTop, z1, inNx, 0f, inNz, 1f, v0, shadeTop * 0.92f, shadeTop * 0.95f, shadeTop * 1.02f,
-                    x1, yBot, z1, inNx, 0f, inNz, 1f, v1, shadeBot * 0.88f, shadeBot * 0.92f, shadeBot * 1.00f,
-                    x0, yBot, z0, inNx, 0f, inNz, 0f, v1, shadeBot * 0.88f, shadeBot * 0.92f, shadeBot * 1.00f
-                )
+        // =========================================================================
+        // 6B. BASEMENT → TOOL SHED CROUCH-ONLY UNDERGROUND TUNNEL
+        // =========================================================================
+        // Low damp stone corridor leaving Basement West wall (x=-6.0, z=-6.45..-5.35, y=-3.0..-1.72),
+        // turning North under backyard earth (stays below y=0.0 until entering the Tool Shed hatch!).
+        val tunMinX = -8.24f
+        val tunMaxX = -7.16f
+        val tunMinZFlat = -9.20f
+        val tunBendMinZ = -6.45f
+        val tunBendMaxZ = -5.35f
+        val tunFloorY = -3.00f
+        val tunCeilY = -1.72f // 1.28m crawl clearance (blocks standing 1.85m, fits crouching 1.05m)
+
+        // Floor supports for flat lower tunnel bend & straight North run
+        floors.add(FloorSupport(tunMinX - 0.08f, -5.90f, tunBendMinZ - 0.06f, tunBendMaxZ + 0.06f, tunFloorY))
+        floors.add(FloorSupport(tunMinX - 0.08f, tunMaxX + 0.08f, tunMinZFlat - 0.08f, tunBendMinZ + 0.08f, tunFloorY))
+        // Floor slabs (visual stone bed)
+        addBox(tunMinX - 0.14f, tunFloorY - 0.16f, tunBendMinZ - 0.14f, -6.00f, tunFloorY, tunBendMaxZ + 0.14f, TextureAtlasBuilder.TILE_BASEMENT_STONE, Triple(0.68f, 0.70f, 0.74f), collide = false)
+        addBox(tunMinX - 0.14f, tunFloorY - 0.16f, tunMinZFlat, tunMaxX + 0.14f, tunFloorY, tunBendMinZ - 0.14f, TextureAtlasBuilder.TILE_BASEMENT_STONE, Triple(0.68f, 0.70f, 0.74f), collide = false)
+        // Side stone walls & end caps around flat L-bend (stopped cleanly at x=-6.12f to avoid casing z-fighting)
+        addBox(tunMinX - 0.16f, tunFloorY, tunMinZFlat, tunMinX, tunCeilY + 0.16f, tunBendMaxZ + 0.16f, TextureAtlasBuilder.TILE_BASEMENT_STONE, Triple(0.62f, 0.64f, 0.68f), collide = true, blocksLos = true)
+        addBox(tunMinX, tunFloorY, tunBendMaxZ, -6.12f, tunCeilY + 0.16f, tunBendMaxZ + 0.16f, TextureAtlasBuilder.TILE_BASEMENT_STONE, Triple(0.62f, 0.64f, 0.68f), collide = true, blocksLos = true)
+        addBox(tunMaxX, tunFloorY, tunBendMinZ - 0.16f, -6.12f, tunCeilY + 0.16f, tunBendMinZ, TextureAtlasBuilder.TILE_BASEMENT_STONE, Triple(0.62f, 0.64f, 0.68f), collide = true, blocksLos = true)
+        addBox(tunMaxX, tunFloorY, tunMinZFlat, tunMaxX + 0.16f, tunCeilY + 0.16f, tunBendMinZ - 0.16f, TextureAtlasBuilder.TILE_BASEMENT_STONE, Triple(0.62f, 0.64f, 0.68f), collide = true, blocksLos = true)
+        // Flat low ceilings (strictly 1.28m above -3.00f floor)
+        addBox(tunMinX, tunCeilY, tunBendMinZ, -6.12f, tunCeilY + 0.16f, tunBendMaxZ, TextureAtlasBuilder.TILE_BASEMENT_STONE, Triple(0.56f, 0.58f, 0.62f), collide = true, blocksLos = true)
+        addBox(tunMinX, tunCeilY, tunMinZFlat, tunMaxX, tunCeilY + 0.16f, tunBendMinZ, TextureAtlasBuilder.TILE_BASEMENT_STONE, Triple(0.56f, 0.58f, 0.62f), collide = true, blocksLos = true)
+
+        // Segment B: Gentle underground ramp z=-9.20 (y=-3.00) -> z=-12.05 (y=-1.62) — 100% UNDERGROUND below backyard slab (-0.24f)!
+        val rampMidZ = -12.05f
+        val rampMidY = -1.62f
+        val rampTopZ = -13.85f
+        val hatchEdgeZ = -14.15f
+        val rampTopY = 0.00f
+        stairs.add(
+            StairRamp(
+                minX = tunMinX - 0.06f, maxX = tunMaxX + 0.06f,
+                zSouth = tunMinZFlat, yAtSouth = tunFloorY,
+                zNorth = rampMidZ, yAtNorth = rampMidY,
+                containMinZ = rampMidZ, containMaxZ = tunMinZFlat + 0.12f
+            )
+        )
+        // Segment C: Upper shed cellar ramp z=-12.05 (y=-1.62) -> z=-13.85 (y=0.00) inside Tool Shed South bay hatch cutout
+        // Leaves a 0.30m level stone landing (-14.15..-13.85) at y=0.00 so crouching feet clear the backyard slab edge at -14.20.
+        stairs.add(
+            StairRamp(
+                minX = tunMinX - 0.06f, maxX = tunMaxX + 0.06f,
+                zSouth = rampMidZ, yAtSouth = rampMidY,
+                zNorth = rampTopZ, yAtNorth = rampTopY,
+                containMinZ = rampTopZ - 0.10f, containMaxZ = rampMidZ
+            )
+        )
+        // Stepped damp cut-stone ramp & strictly crouch-height ceiling slabs for Segment B (10 steps)
+        val segBCount = 10
+        for (i in 0 until segBCount) {
+            val t0 = i.toFloat() / segBCount
+            val t1 = (i + 1).toFloat() / segBCount
+            val z0 = tunMinZFlat + (rampMidZ - tunMinZFlat) * t0
+            val z1 = tunMinZFlat + (rampMidZ - tunMinZFlat) * t1
+            val y0 = tunFloorY + (rampMidY - tunFloorY) * t0
+            val y1 = tunFloorY + (rampMidY - tunFloorY) * t1
+            val stepTop = 0.5f * (y0 + y1)
+            val stepBot = minOf(y0, y1) - 0.20f
+            mesh.addChamferedBox(tunMinX, stepBot, z1, tunMaxX, stepTop, z0, bevel = 0.012f, r = 0.68f, g = 0.70f, b = 0.74f, materialId = TextureAtlasBuilder.TILE_BASEMENT_STONE)
+            // Side masonry cheeks & low ceiling cap (y1 + 1.36m clears crouching radius on slope while blocking standing 1.85m!)
+            val ceilBot = y1 + 1.36f
+            addBox(tunMinX - 0.16f, stepBot, z1, tunMinX, ceilBot + 0.16f, z0, TextureAtlasBuilder.TILE_BASEMENT_STONE, Triple(0.60f, 0.62f, 0.66f), collide = true, blocksLos = true)
+            addBox(tunMaxX, stepBot, z1, tunMaxX + 0.16f, ceilBot + 0.16f, z0, TextureAtlasBuilder.TILE_BASEMENT_STONE, Triple(0.60f, 0.62f, 0.66f), collide = true, blocksLos = true)
+            addBox(tunMinX, ceilBot, z1, tunMaxX, ceilBot + 0.16f, z0, TextureAtlasBuilder.TILE_BASEMENT_STONE, Triple(0.54f, 0.56f, 0.60f), collide = true, blocksLos = true)
+        }
+        // Stepped stone cellar stairs & timber bulkhead hood inside Tool Shed for Segment C (8 steps)
+        val segCCount = 8
+        for (i in 0 until segCCount) {
+            val t0 = i.toFloat() / segCCount
+            val t1 = (i + 1).toFloat() / segCCount
+            val z0 = rampMidZ + (rampTopZ - rampMidZ) * t0
+            val z1 = rampMidZ + (rampTopZ - rampMidZ) * t1
+            val y0 = rampMidY + (rampTopY - rampMidY) * t0
+            val y1 = rampMidY + (rampTopY - rampMidY) * t1
+            val stepTop = 0.5f * (y0 + y1)
+            val stepBot = minOf(y0, y1) - 0.22f
+            mesh.addChamferedBox(tunMinX, stepBot, z1, tunMaxX, stepTop, z0, bevel = 0.012f, r = 0.72f, g = 0.72f, b = 0.75f, materialId = TextureAtlasBuilder.TILE_BASEMENT_STONE)
+            // 1.40m slope-adjusted ceiling capped at 1.38m blocks standing (1.85m) everywhere while clearing crouching player radius
+            val ceilBot = (y1 + 1.40f).coerceAtMost(1.38f)
+            addBox(tunMinX - 0.14f, stepBot, z1, tunMinX, 1.48f, z0, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = true, blocksLos = true)
+            addBox(tunMaxX, stepBot, z1, tunMaxX + 0.14f, 1.48f, z0, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = true, blocksLos = true)
+            addBox(tunMinX, ceilBot, z1, tunMaxX, ceilBot + 0.10f, z0, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = true, blocksLos = true)
+        }
+        // Flat stone landing slab & continuous timber bulkhead hood from ramp top (-13.85) to lintel (-14.15)
+        addBox(tunMinX, -0.22f, hatchEdgeZ, tunMaxX, 0.00f, rampTopZ, TextureAtlasBuilder.TILE_BASEMENT_STONE, Triple(0.72f, 0.72f, 0.75f), collide = false)
+        addBox(tunMinX - 0.14f, 0.00f, hatchEdgeZ, tunMinX, 1.48f, rampTopZ, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = true, blocksLos = true)
+        addBox(tunMaxX, 0.00f, hatchEdgeZ, tunMaxX + 0.14f, 1.48f, rampTopZ, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = true, blocksLos = true)
+        addBox(tunMinX, 1.36f, hatchEdgeZ, tunMaxX, 1.48f, rampTopZ, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = true, blocksLos = true)
+        // Rustic dark-timber bulkhead hatch collar & crouch-height entry lintel beam (non-overlapping with step caps!)
+        addBox(tunMinX - 0.16f, 0.004f, hatchEdgeZ - 0.12f, tunMaxX + 0.16f, 0.06f, hatchEdgeZ - 0.004f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
+        addBox(tunMinX - 0.14f, 0.062f, hatchEdgeZ - 0.12f, tunMinX, 1.48f, hatchEdgeZ - 0.004f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = true, blocksLos = true)
+        addBox(tunMaxX, 0.062f, hatchEdgeZ - 0.12f, tunMaxX + 0.14f, 1.48f, hatchEdgeZ - 0.004f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = true, blocksLos = true)
+        addBox(tunMinX - 0.16f, 1.36f, hatchEdgeZ - 0.12f, tunMaxX + 0.16f, 1.48f, hatchEdgeZ - 0.004f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = true, blocksLos = true)
+        // Subtle glowing caged amber bulkhead bulbs lighting the tunnel bend and mid-ramp
+        mesh.addRoundedDome(-7.70f, tunCeilY - 0.04f, -5.90f, 0.065f, 0.045f, 0.065f, 3, 8, 1.0f, 0.90f, 0.72f, TextureAtlasBuilder.TILE_LAMP_GLOW)
+        mesh.addRoundedDome(-7.70f, -1.00f, -10.65f, 0.065f, 0.045f, 0.065f, 3, 8, 1.0f, 0.90f, 0.72f, TextureAtlasBuilder.TILE_LAMP_GLOW)
+
+        // Well (X: 5.5, Z: -14.5) — Seamless Watertight Cut-Stone Masonry Shaft (ZERO overlapping blocks / zero z-fighting!)
+        val wellCx = 5.5f
+        val wellCz = -14.5f
+        val wellSegs = 16
+        val stoneWellBucket = mesh.bucket(TextureAtlasBuilder.TILE_BASEMENT_STONE)
+
+        fun emitWellRingWall(
+            rBot: Float, yBot: Float,
+            rTop: Float, yTop: Float,
+            shadeBot: Float, shadeTop: Float,
+            inward: Boolean,
+            vBot: Float, vTop: Float
+        ) {
+            for (seg in 0 until wellSegs) {
+                val a0 = (2.0 * Math.PI * seg / wellSegs).toFloat()
+                val a1 = (2.0 * Math.PI * (seg + 1) / wellSegs).toFloat()
+                val c0 = kotlin.math.cos(a0); val s0 = kotlin.math.sin(a0)
+                val c1 = kotlin.math.cos(a1); val s1 = kotlin.math.sin(a1)
+                val x0b = wellCx + c0 * rBot; val z0b = wellCz + s0 * rBot
+                val x1b = wellCx + c1 * rBot; val z1b = wellCz + s1 * rBot
+                val x0t = wellCx + c0 * rTop; val z0t = wellCz + s0 * rTop
+                val x1t = wellCx + c1 * rTop; val z1t = wellCz + s1 * rTop
+                val nx0 = if (inward) -c0 else c0; val nz0 = if (inward) -s0 else s0
+                val nx1 = if (inward) -c1 else c1; val nz1 = if (inward) -s1 else s1
+                val u0 = seg.toFloat() / wellSegs * 4f
+                val u1 = (seg + 1).toFloat() / wellSegs * 4f
+                if (inward) {
+                    stoneWellBucket.addQuadWithNormals(
+                        x0t, yTop, z0t, nx0, 0f, nz0, u0, vTop, shadeTop * 0.92f, shadeTop * 0.95f, shadeTop * 1.02f,
+                        x1t, yTop, z1t, nx1, 0f, nz1, u1, vTop, shadeTop * 0.92f, shadeTop * 0.95f, shadeTop * 1.02f,
+                        x1b, yBot, z1b, nx1, 0f, nz1, u1, vBot, shadeBot * 0.88f, shadeBot * 0.92f, shadeBot * 1.00f,
+                        x0b, yBot, z0b, nx0, 0f, nz0, u0, vBot, shadeBot * 0.88f, shadeBot * 0.92f, shadeBot * 1.00f
+                    )
+                } else {
+                    stoneWellBucket.addQuadWithNormals(
+                        x0b, yBot, z0b, nx0, 0f, nz0, u0, vBot, shadeBot * 0.94f, shadeBot * 0.94f, shadeBot * 0.98f,
+                        x1b, yBot, z1b, nx1, 0f, nz1, u1, vBot, shadeBot * 0.94f, shadeBot * 0.94f, shadeBot * 0.98f,
+                        x1t, yTop, z1t, nx1, 0f, nz1, u1, vTop, shadeTop * 0.96f, shadeTop * 0.96f, shadeTop * 1.00f,
+                        x0t, yTop, z0t, nx0, 0f, nz0, u0, vTop, shadeTop * 0.96f, shadeTop * 0.96f, shadeTop * 1.00f
+                    )
+                }
             }
         }
-        // Hollow outer ground plinth ring collar around the well base (keeps mouth open!)
-        for (seg in 0 until wellSegs) {
-            val aDegPlinth = (360f * seg / wellSegs)
-            val aRadPlinth = Math.toRadians(aDegPlinth.toDouble()).toFloat()
-            val plinthR = 0.83f
-            mesh.addOrientedBox(
-                5.5f + kotlin.math.cos(aRadPlinth) * plinthR, 0.08f, -14.5f + kotlin.math.sin(aRadPlinth) * plinthR,
-                hx = 0.21f, hy = 0.09f, hz = 0.14f,
-                yawDeg = 90f - aDegPlinth,
-                r = 0.70f, g = 0.72f, b = 0.76f,
-                materialId = TextureAtlasBuilder.TILE_BASEMENT_STONE
-            )
-        }
-        // Deep dark water disc far below ground inside the well shaft
-        mesh.addCylinder(5.5f, -3.55f, -14.5f, 0.67f, 0.06f, 16, 0.04f, 0.08f, 0.13f, TextureAtlasBuilder.TILE_WHITE_SOLID)
-        for (seg in 0 until wellSegs) {
-            val aDegLower = (360f * seg / wellSegs)
-            val aRadLower = Math.toRadians(aDegLower.toDouble()).toFloat()
-            val ringR = 0.775f
-            val sx0 = 5.5f + kotlin.math.cos(aRadLower) * ringR
-            val sz0 = -14.5f + kotlin.math.sin(aRadLower) * ringR
-            // Lower stone masonry course (y = 0.15..0.52) tangentially oriented
-            mesh.addOrientedBox(
-                sx0, 0.335f, sz0,
-                hx = 0.175f, hy = 0.185f, hz = 0.132f,
-                yawDeg = 90f - aDegLower,
-                r = 0.80f, g = 0.81f, b = 0.85f,
-                materialId = TextureAtlasBuilder.TILE_BASEMENT_STONE
-            )
 
-            // Upper staggered stone masonry course (y = 0.52..0.89)
-            val aDegUpper = aDegLower + (180f / wellSegs)
-            val aRadUpper = Math.toRadians(aDegUpper.toDouble()).toFloat()
-            val sx1 = 5.5f + kotlin.math.cos(aRadUpper) * ringR
-            val sz1 = -14.5f + kotlin.math.sin(aRadUpper) * ringR
-            mesh.addOrientedBox(
-                sx1, 0.705f, sz1,
-                hx = 0.175f, hy = 0.185f, hz = 0.132f,
-                yawDeg = 90f - aDegUpper,
-                r = 0.86f, g = 0.87f, b = 0.90f,
-                materialId = TextureAtlasBuilder.TILE_BASEMENT_STONE
-            )
-
-            // Stone coping rim blocks (y = 0.885..0.985)
-            mesh.addOrientedBox(
-                sx0, 0.935f, sz0,
-                hx = 0.195f, hy = 0.050f, hz = 0.162f,
-                yawDeg = 90f - aDegLower,
-                r = 0.93f, g = 0.93f, b = 0.96f,
-                materialId = TextureAtlasBuilder.TILE_BASEMENT_STONE
-            )
+        fun emitWellAnnulus(rInner: Float, rOuter: Float, y: Float, shade: Float, upward: Boolean) {
+            val ny = if (upward) 1f else -1f
+            for (seg in 0 until wellSegs) {
+                val a0 = (2.0 * Math.PI * seg / wellSegs).toFloat()
+                val a1 = (2.0 * Math.PI * (seg + 1) / wellSegs).toFloat()
+                val c0 = kotlin.math.cos(a0); val s0 = kotlin.math.sin(a0)
+                val c1 = kotlin.math.cos(a1); val s1 = kotlin.math.sin(a1)
+                val xi0 = wellCx + c0 * rInner; val zi0 = wellCz + s0 * rInner
+                val xi1 = wellCx + c1 * rInner; val zi1 = wellCz + s1 * rInner
+                val xo0 = wellCx + c0 * rOuter; val zo0 = wellCz + s0 * rOuter
+                val xo1 = wellCx + c1 * rOuter; val zo1 = wellCz + s1 * rOuter
+                val u0 = seg.toFloat() / wellSegs * 4f
+                val u1 = (seg + 1).toFloat() / wellSegs * 4f
+                if (upward) {
+                    stoneWellBucket.addQuadWithNormals(
+                        xi0, y, zi0, 0f, ny, 0f, u0, 0f, shade * 0.96f, shade * 0.96f, shade,
+                        xo0, y, zo0, 0f, ny, 0f, u0, 0.45f, shade * 0.96f, shade * 0.96f, shade,
+                        xo1, y, zo1, 0f, ny, 0f, u1, 0.45f, shade * 0.96f, shade * 0.96f, shade,
+                        xi1, y, zi1, 0f, ny, 0f, u1, 0f, shade * 0.96f, shade * 0.96f, shade
+                    )
+                } else {
+                    stoneWellBucket.addQuadWithNormals(
+                        xo0, y, zo0, 0f, ny, 0f, u0, 0.45f, shade * 0.72f, shade * 0.72f, shade * 0.76f,
+                        xi0, y, zi0, 0f, ny, 0f, u0, 0f, shade * 0.72f, shade * 0.72f, shade * 0.76f,
+                        xi1, y, zi1, 0f, ny, 0f, u1, 0f, shade * 0.72f, shade * 0.72f, shade * 0.76f,
+                        xo1, y, zo1, 0f, ny, 0f, u1, 0.45f, shade * 0.72f, shade * 0.72f, shade * 0.76f
+                    )
+                }
+            }
         }
-        // Chamfered upright oak posts + true 45-degree diagonal knee braces + iron windlass bearings + crossbeam + shingled gable roof
-        mesh.addChamferedBox(4.68f, 0.97f, -14.57f, 4.82f, 2.28f, -14.43f, bevel = 0.014f, r = TINT_DARK_WOOD.first, g = TINT_DARK_WOOD.second, b = TINT_DARK_WOOD.third, materialId = TextureAtlasBuilder.TILE_MAHOGANY)
-        mesh.addChamferedBox(6.18f, 0.97f, -14.57f, 6.32f, 2.28f, -14.43f, bevel = 0.014f, r = TINT_DARK_WOOD.first, g = TINT_DARK_WOOD.second, b = TINT_DARK_WOOD.third, materialId = TextureAtlasBuilder.TILE_MAHOGANY)
-        mesh.addOrientedBox(4.95f, 2.04f, -14.50f, hx = 0.042f, hy = 0.27f, hz = 0.042f, rollDeg = -45f, r = TINT_OAK_WOOD.first, g = TINT_OAK_WOOD.second, b = TINT_OAK_WOOD.third, materialId = TextureAtlasBuilder.MAT_OAK_FURNITURE)
-        mesh.addOrientedBox(6.05f, 2.04f, -14.50f, hx = 0.042f, hy = 0.27f, hz = 0.042f, rollDeg = 45f, r = TINT_OAK_WOOD.first, g = TINT_OAK_WOOD.second, b = TINT_OAK_WOOD.third, materialId = TextureAtlasBuilder.MAT_OAK_FURNITURE)
-        addBox(4.81f, 1.92f, -14.55f, 4.86f, 2.04f, -14.45f, TextureAtlasBuilder.TILE_METAL, TINT_CHROME, collide = false)
-        addBox(6.14f, 1.92f, -14.55f, 6.19f, 2.04f, -14.45f, TextureAtlasBuilder.TILE_METAL, TINT_CHROME, collide = false)
-        addBox(4.62f, 2.22f, -14.59f, 6.38f, 2.32f, -14.41f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
+
+        // Inner shaft descending smoothly to -3.80m (3 clean stacked courses, shared seams, zero overlap)
+        emitWellRingWall(0.65f, -3.80f, 0.65f, -2.20f, 0.12f, 0.24f, inward = true, vBot = 3.6f, vTop = 2.4f)
+        emitWellRingWall(0.65f, -2.20f, 0.65f, -0.60f, 0.24f, 0.44f, inward = true, vBot = 2.4f, vTop = 1.2f)
+        emitWellRingWall(0.65f, -0.60f, 0.65f, 0.99f, 0.44f, 0.68f, inward = true, vBot = 1.2f, vTop = 0.0f)
+        // Outer plinth collar (-0.04..0.16), beveled main stone drum with recessed mortar groove (0.16..0.88), overhanging coping rim (0.88..0.99)
+        emitWellRingWall(0.95f, -0.04f, 0.94f, 0.16f, 0.68f, 0.74f, inward = false, vBot = 0.0f, vTop = 0.35f)
+        emitWellAnnulus(0.86f, 0.94f, 0.16f, 0.76f, upward = true)
+        emitWellRingWall(0.86f, 0.16f, 0.86f, 0.50f, 0.78f, 0.83f, inward = false, vBot = 0.35f, vTop = 0.90f)
+        emitWellRingWall(0.86f, 0.50f, 0.83f, 0.515f, 0.62f, 0.56f, inward = false, vBot = 0.90f, vTop = 0.95f)
+        emitWellRingWall(0.83f, 0.515f, 0.83f, 0.535f, 0.54f, 0.54f, inward = false, vBot = 0.95f, vTop = 1.00f)
+        emitWellRingWall(0.83f, 0.535f, 0.86f, 0.55f, 0.56f, 0.66f, inward = false, vBot = 1.00f, vTop = 1.05f)
+        emitWellRingWall(0.86f, 0.55f, 0.86f, 0.88f, 0.84f, 0.88f, inward = false, vBot = 1.05f, vTop = 1.65f)
+        emitWellAnnulus(0.86f, 0.94f, 0.88f, 0.74f, upward = false)
+        emitWellRingWall(0.94f, 0.88f, 0.94f, 0.99f, 0.90f, 0.94f, inward = false, vBot = 0.0f, vTop = 0.25f)
+        emitWellAnnulus(0.65f, 0.94f, 0.99f, 0.94f, upward = true)
+        // Deep dark water disc strictly inside shaft radius (0.642 < 0.65)
+        mesh.addCylinder(wellCx, -3.55f, wellCz, 0.642f, 0.06f, 16, 0.04f, 0.08f, 0.13f, TextureAtlasBuilder.TILE_WHITE_SOLID)
+
+        // Chamfered upright oak posts seated cleanly on coping top (y=0.99f) + knee braces + iron windlass bearings + crossbeam + shingled gable roof
+        mesh.addChamferedBox(4.68f, 0.992f, -14.57f, 4.82f, 2.18f, -14.43f, bevel = 0.014f, r = TINT_DARK_WOOD.first, g = TINT_DARK_WOOD.second, b = TINT_DARK_WOOD.third, materialId = TextureAtlasBuilder.TILE_MAHOGANY)
+        mesh.addChamferedBox(6.18f, 0.992f, -14.57f, 6.32f, 2.18f, -14.43f, bevel = 0.014f, r = TINT_DARK_WOOD.first, g = TINT_DARK_WOOD.second, b = TINT_DARK_WOOD.third, materialId = TextureAtlasBuilder.TILE_MAHOGANY)
+        mesh.addOrientedBox(4.97f, 2.00f, -14.50f, hx = 0.042f, hy = 0.25f, hz = 0.042f, rollDeg = -45f, r = TINT_OAK_WOOD.first, g = TINT_OAK_WOOD.second, b = TINT_OAK_WOOD.third, materialId = TextureAtlasBuilder.MAT_OAK_FURNITURE)
+        mesh.addOrientedBox(6.03f, 2.00f, -14.50f, hx = 0.042f, hy = 0.25f, hz = 0.042f, rollDeg = 45f, r = TINT_OAK_WOOD.first, g = TINT_OAK_WOOD.second, b = TINT_OAK_WOOD.third, materialId = TextureAtlasBuilder.MAT_OAK_FURNITURE)
+        addBox(4.822f, 1.92f, -14.55f, 4.864f, 2.04f, -14.45f, TextureAtlasBuilder.TILE_METAL, TINT_CHROME, collide = false)
+        addBox(6.136f, 1.92f, -14.55f, 6.178f, 2.04f, -14.45f, TextureAtlasBuilder.TILE_METAL, TINT_CHROME, collide = false)
+        addBox(4.62f, 2.182f, -14.59f, 6.38f, 2.276f, -14.41f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
         mesh.addPitchedGableRoof(
-            cx = 5.5f, eaveY = 2.28f, cz = -14.5f,
+            cx = wellCx, eaveY = 2.28f, cz = wellCz,
             halfW = 1.06f, halfD = 0.78f, ridgeHeight = 0.58f,
             roofMatId = TextureAtlasBuilder.MAT_ROOF_SHINGLE, gableMatId = TextureAtlasBuilder.TILE_MAHOGANY
         )
         // Ring collider capped at stone coping height (0.99f) so downward raycasts into the raised bucket never get occluded
-        colliders.add(Aabb(4.60f, 0.0f, -15.40f, 6.40f, 0.99f, -13.60f))
-        colliders.add(Aabb(4.66f, 0.99f, -14.60f, 4.85f, 2.32f, -14.40f))
-        colliders.add(Aabb(6.15f, 0.99f, -14.60f, 6.34f, 2.32f, -14.40f))
+        colliders.add(Aabb(4.56f, 0.0f, -15.44f, 6.44f, 0.99f, -13.56f))
+        colliders.add(Aabb(4.66f, 0.99f, -14.60f, 4.85f, 2.30f, -14.40f))
+        colliders.add(Aabb(6.15f, 0.99f, -14.60f, 6.34f, 2.30f, -14.40f))
         val well = WellEntity(
-            interactBox = Aabb(4.56f, 0.0f, -15.44f, 6.44f, 2.35f, -13.56f),
+            interactBox = Aabb(4.52f, 0.0f, -15.48f, 6.48f, 2.35f, -13.52f),
             bucketItemSpot = Vec3(5.5f, 1.024f, -14.50f)
         )
 
@@ -2184,7 +2424,7 @@ object HouseLayoutBuilder {
             WaypointNode(26, Vec3(0.0f, 0.0f, -14.8f), listOf(25, 27, 28, 33, 95)),
             WaypointNode(27, Vec3(3.5f, 0.0f, -14.5f), listOf(26, 41, 95)),
             WaypointNode(28, Vec3(-4.8f, 0.0f, -15.2f), listOf(26, 40, 86, 89, 90)),
-            WaypointNode(29, Vec3(-7.6f, 0.0f, -15.2f), listOf(40)),
+            WaypointNode(29, Vec3(-6.75f, 0.0f, -15.2f), listOf(40)),
             WaypointNode(30, Vec3(4.5f, 0.0f, 2.2f), listOf(5, 20)),
             WaypointNode(31, Vec3(2.04f, -3.0f, -7.3f), listOf(17, 32, 80)),
             WaypointNode(32, Vec3(-1.5f, -3.0f, -7.3f), listOf(18, 31)),
@@ -2243,7 +2483,7 @@ object HouseLayoutBuilder {
             WaypointNode(85, Vec3(0.0f, 0.0f, -9.0f), listOf(39, 25)),
             // Backyard loop nodes around Well, Shed, Bench & Trees (preventing dead-ends & collisions)
             WaypointNode(86, Vec3(-4.2f, 0.0f, -11.2f), listOf(25, 28, 87, 90)),
-            WaypointNode(87, Vec3(-8.0f, 0.0f, -11.8f), listOf(86, 90)),
+            WaypointNode(87, Vec3(-8.0f, 0.0f, -11.1f), listOf(86, 90)),
             WaypointNode(88, Vec3(-2.2f, 0.0f, -17.6f), listOf(33, 89)),
             WaypointNode(89, Vec3(-5.2f, 0.0f, -17.8f), listOf(28, 88)),
             WaypointNode(90, Vec3(-5.2f, 0.0f, -12.4f), listOf(28, 86, 87)),
@@ -2288,10 +2528,13 @@ object HouseLayoutBuilder {
     }
 
     fun getRoomAndFloorName(pos: Vec3): Pair<String, String> {
+        if (pos.x in -8.35f..-7.05f && pos.z in -14.25f..-5.20f && pos.y < -0.10f) {
+            return "Basement Tunnel" to "Underground"
+        }
         if (pos.y < -1.1f) return "Dark Cellar" to "Basement"
         if (pos.z > 9.6f && pos.y >= 2.3f) return "Upper Balcony" to "2nd Floor"
         if (pos.z > 9.6f) return "Front Porch" to "Outside"
-        if (pos.z < -9.05f && pos.x < -6.2f && pos.z < -13.4f) return "Tool Shed" to "Backyard"
+        if (pos.z < -9.05f && pos.x < -6.2f && pos.z < -12.0f) return "Tool Shed" to "Backyard"
         if (pos.z < -9.05f) return "Backyard" to "Outside"
         if (pos.y >= 2.3f) {
             val room = when {
@@ -2315,6 +2558,7 @@ object HouseLayoutBuilder {
     }
 
     fun getFootstepSurface(pos: Vec3): FootstepSurface {
+        if (pos.x in -8.35f..-7.05f && pos.z in -14.25f..-5.20f && pos.y < -0.10f) return FootstepSurface.STONE
         if (pos.y < -1.1f) return FootstepSurface.STONE
         if (pos.z > 9.6f) return FootstepSurface.STONE
         if (pos.z < -9.05f && pos.y < 2.3f) return FootstepSurface.GRAVEL

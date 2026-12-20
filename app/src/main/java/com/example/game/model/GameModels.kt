@@ -687,6 +687,8 @@ data class HudUiState(
     val stunFlashAlpha: Float = 0f,
     val isWakingUp: Boolean = false,
     val wakeEyelidOpen: Float = 1f,
+    val isDay1PleaActive: Boolean = false,
+    val day1PleaSubtitle: String? = null,
     val balconyCutsceneCaption: String? = null,
     val escapeRouteLabel: String = "Front Exit",
     val hasSavedRun: Boolean = false,

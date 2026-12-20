@@ -212,6 +212,7 @@ class HaseebAiController(
 
     // Catch & stun state
     private var caughtTriggered = false
+    private var holdBeforeKnockoutSwing = false
     private var stunRemainingSec = 0f
     private var haseebStepAcc = 0f
 
@@ -355,6 +356,7 @@ class HaseebAiController(
         hasDisappointedLook = false
 
         caughtTriggered = false
+        holdBeforeKnockoutSwing = false
         stunRemainingSec = 0f
         haseebStepAcc = 0f
 
@@ -386,6 +388,26 @@ class HaseebAiController(
 
         pickRandomPatrolPath()
         updateSnapshot(-7.4f, 3f, 5.2f, hasLos = false)
+    }
+
+    override fun beginCatchStareHold() {
+        holdBeforeKnockoutSwing = true
+        stateTimer = 0f
+        snapshot = snapshot.copy(
+            isActive = true,
+            position = Vec3(posX, posY, posZ),
+            yawDeg = yawDeg,
+            knockoutSwingDeg = 0f,
+            headShakeDeg = 0f,
+            bodyLeanDeg = 6f,
+            aiState = HaseebAiState.KNOCKING_OUT_PLAYER,
+            alertLabel = null
+        )
+    }
+
+    override fun releaseCatchStareToSwing() {
+        holdBeforeKnockoutSwing = false
+        stateTimer = 0f
     }
 
     override fun reset() {
@@ -495,6 +517,7 @@ class HaseebAiController(
         }
         this.stunRemainingSec = if (this.state == HaseebAiState.STUNNED) stunRemainingSec.coerceAtLeast(0.5f) else 0f
         this.caughtTriggered = false
+        this.holdBeforeKnockoutSwing = false
         this.isFirstDayPatrolLoop = false
         this.twitchTimer = 1.6f
         this.headTwitchDeg = 0f
@@ -662,6 +685,23 @@ class HaseebAiController(
         hasLastPlayerPos = true
 
         if (state == HaseebAiState.KNOCKING_OUT_PLAYER) {
+            val targetYaw = atan2((playerPos.x - posX).toDouble(), (playerPos.z - posZ).toDouble()).toFloat() * RAD_TO_DEG
+            yawDeg = smoothAngleToward(yawDeg, targetYaw, 380f * dt)
+
+            if (holdBeforeKnockoutSwing) {
+                snapshot = snapshot.copy(
+                    isActive = true,
+                    position = Vec3(posX, posY, posZ),
+                    yawDeg = yawDeg,
+                    knockoutSwingDeg = 0f,
+                    headShakeDeg = 0f,
+                    bodyLeanDeg = 6f,
+                    aiState = HaseebAiState.KNOCKING_OUT_PLAYER,
+                    alertLabel = null
+                )
+                return
+            }
+
             stateTimer += dt
             val punchAngle = when {
                 stateTimer < 0.28f -> -118f * (stateTimer / 0.28f)
@@ -678,8 +718,6 @@ class HaseebAiController(
                 stateTimer < 0.62f -> 26f
                 else -> 14f
             }
-            val targetYaw = atan2((playerPos.x - posX).toDouble(), (playerPos.z - posZ).toDouble()).toFloat() * RAD_TO_DEG
-            yawDeg = smoothAngleToward(yawDeg, targetYaw, 380f * dt)
 
             snapshot = snapshot.copy(
                 isActive = true,
@@ -2976,7 +3014,6 @@ class HaseebAiController(
         stateTimer = 0f
         yawDeg = atan2((px - posX).toDouble(), (pz - posZ).toDouble()).toFloat() * RAD_TO_DEG
         audioEngine.setHuntMusicActive(false)
-        audioEngine.playKnockoutCatch(sourcePos = Vec3(posX, posY, posZ))
         onPlayerCaught()
     }
 

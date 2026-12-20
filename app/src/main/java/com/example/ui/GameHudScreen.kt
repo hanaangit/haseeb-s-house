@@ -546,9 +546,9 @@ fun GameHudScreen(
             }
         }
 
-        // 9. Caught Collapse Banner
+        // 9. Caught Collapse Banner (hidden during Day 1 eye-contact plea)
         AnimatedVisibility(
-            visible = uiState.screenState == GameScreenState.CAUGHT_COLLAPSE,
+            visible = uiState.screenState == GameScreenState.CAUGHT_COLLAPSE && !uiState.isDay1PleaActive,
             enter = fadeIn(tween(260)),
             exit = fadeOut(tween(220))
         ) {
@@ -567,6 +567,36 @@ fun GameHudScreen(
                         style = MaterialTheme.typography.headlineMedium,
                         color = WarningCrimson,
                         modifier = Modifier.padding(horizontal = 26.dp, vertical = 16.dp)
+                    )
+                }
+            }
+        }
+
+        // 9b. Day 1 Kashmiri Plea Subtitle
+        AnimatedVisibility(
+            visible = uiState.screenState == GameScreenState.CAUGHT_COLLAPSE && uiState.isDay1PleaActive,
+            enter = fadeIn(tween(200)),
+            exit = fadeOut(tween(180))
+        ) {
+            Box(
+                contentAlignment = Alignment.BottomCenter,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 28.dp, vertical = 30.dp)
+            ) {
+                Surface(
+                    color = Color.Black.copy(alpha = 0.72f),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, BoneParchment.copy(alpha = 0.28f)),
+                    modifier = Modifier.testTag("day1_plea_subtitle")
+                ) {
+                    Text(
+                        text = uiState.day1PleaSubtitle ?: "Haseeb, please forgive me",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = BoneParchment,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp)
                     )
                 }
             }
@@ -902,22 +932,6 @@ private fun WellCrankOverlay(
     onClose: () -> Unit
 ) {
     var wheelAngleDeg by remember { mutableStateOf(0f) }
-    var isHoldingCrank by remember { mutableStateOf(false) }
-
-    LaunchedEffect(isHoldingCrank) {
-        if (!isHoldingCrank) return@LaunchedEffect
-        var lastNs = System.nanoTime()
-        while (isHoldingCrank) {
-            kotlinx.coroutines.delay(32L)
-            val nowNs = System.nanoTime()
-            val dt = ((nowNs - lastNs) / 1_000_000_000f).coerceIn(0.01f, 0.12f)
-            lastNs = nowNs
-            // Full bucket raise takes ~4.0 seconds when holding
-            val delta = dt / 4.0f
-            wheelAngleDeg += delta * 1080f
-            onCrankDelta(delta)
-        }
-    }
 
     val clampedProgress = progress.coerceIn(0f, 1f)
     val pct = (clampedProgress * 100f).toInt()
@@ -938,14 +952,14 @@ private fun WellCrankOverlay(
                 color = BoneParchment
             )
             Text(
-                text = "Rotate wheel or hold button",
+                text = "Rotate wheel to raise bucket",
                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.5.sp),
                 color = AshGray
             )
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(116.dp)
+                    .size(124.dp)
                     .testTag("well_crank_wheel")
                     .pointerInput(Unit) {
                         awaitEachGesture {
@@ -965,8 +979,8 @@ private fun WellCrankOverlay(
                                     while (dA > PI.toFloat()) dA -= (2f * PI.toFloat())
                                     while (dA < -PI.toFloat()) dA += (2f * PI.toFloat())
                                     prevAngle = curAngle
-                                    val turnDelta = abs(dA) / (2f * PI.toFloat() * 3.0f)
-                                    if (turnDelta > 0.001f) {
+                                    val turnDelta = abs(dA) / (2f * PI.toFloat() * 8.0f)
+                                    if (turnDelta > 0.0005f) {
                                         wheelAngleDeg += Math.toDegrees(dA.toDouble()).toFloat()
                                         onCrankDelta(turnDelta)
                                     }
@@ -1023,51 +1037,16 @@ private fun WellCrankOverlay(
                     drawCircle(color = RivetBronze, radius = 6.dp.toPx())
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (isHoldingCrank) AmberLantern else ManorSurface,
-                    border = BorderStroke(1.dp, RivetBronze),
-                    modifier = Modifier
-                        .height(48.dp)
-                        .testTag("well_crank_hold_button")
-                        .pointerInput(Unit) {
-                            awaitEachGesture {
-                                awaitFirstDown(requireUnconsumed = false)
-                                isHoldingCrank = true
-                                try {
-                                    while (true) {
-                                        val ev = awaitPointerEvent()
-                                        if (ev.changes.none { it.pressed }) break
-                                    }
-                                } finally {
-                                    isHoldingCrank = false
-                                }
-                            }
-                        }
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.padding(horizontal = 16.dp)
-                    ) {
-                        Text(
-                            text = if (isHoldingCrank) "CRANKING..." else "HOLD",
-                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.5.sp),
-                            color = if (isHoldingCrank) ManorVoid else BoneParchment
-                        )
-                    }
-                }
-                ForgedActionButton(
-                    onClick = onClose,
-                    containerColor = ManorCharcoal,
-                    borderColor = OxidizedIronBorder,
-                    contentColor = BoneParchment,
-                    minHeight = 48.dp,
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                    modifier = Modifier.testTag("well_crank_close_button")
-                ) {
-                    Text("CLOSE", style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.5.sp))
-                }
+            ForgedActionButton(
+                onClick = onClose,
+                containerColor = ManorCharcoal,
+                borderColor = OxidizedIronBorder,
+                contentColor = BoneParchment,
+                minHeight = 48.dp,
+                contentPadding = PaddingValues(horizontal = 24.dp, vertical = 8.dp),
+                modifier = Modifier.testTag("well_crank_close_button")
+            ) {
+                Text("CLOSE", style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.5.sp))
             }
         }
     }

@@ -173,6 +173,17 @@ class HouseEngine(
         private set
     var wasPulledFromHiding = false
         private set
+    var isDay1PleaActive = false
+        private set
+    var day1PleaSubtitle: String? = null
+        private set
+    private var day1PleaPlayed = false
+    private var day1PleaTimer = 0f
+    private var day1PleaDurationSec = 2.95f
+    private var day1PleaAudioCompleted = false
+    private var day1PleaPendingAfterDrag = false
+    private var day1PleaFinishedToSwing = false
+    private var jumpscareCutTriggered = false
     private var hideCamBlending = false
     private var hideCamBlendTimer = 0f
     private val hideCamBlendDuration = 0.24f
@@ -310,6 +321,16 @@ class HouseEngine(
             isCollapsing = false
             collapseTimer = 0f
             wasPulledFromHiding = false
+            isDay1PleaActive = false
+            day1PleaSubtitle = null
+            day1PleaPlayed = false
+            day1PleaTimer = 0f
+            day1PleaDurationSec = 2.95f
+            day1PleaAudioCompleted = false
+            day1PleaPendingAfterDrag = false
+            day1PleaFinishedToSwing = false
+            jumpscareCutTriggered = false
+            audioEngine.resetHorrorEventState()
             trappedTimer = 0f
             isWellCrankOpen = false
             wellCrankCreakCooldown = 0f
@@ -357,6 +378,15 @@ class HouseEngine(
         isCollapsing = false
         collapseTimer = 0f
         wasPulledFromHiding = false
+        isDay1PleaActive = false
+        day1PleaSubtitle = null
+        day1PleaTimer = 0f
+        day1PleaAudioCompleted = false
+        day1PleaPendingAfterDrag = false
+        day1PleaFinishedToSwing = false
+        jumpscareCutTriggered = false
+        audioEngine.stopJumpscareScreamImmediate()
+        audioEngine.stopForgivePleaImmediate()
         trappedTimer = 0f
         knockoutFlashAlpha = 0f
         noiseLevel = 0f
@@ -413,13 +443,28 @@ class HouseEngine(
     fun toggleCrouch() {
         synchronized(lock) {
             if (isCollapsing || isBalconyCutscene || playerMode == PlayerMode.HIDING) return
-            playerMode = if (playerMode == PlayerMode.CROUCHING) {
-                PlayerMode.STANDING
+            if (playerMode == PlayerMode.CROUCHING) {
+                if (!canStandUpAt(playerPos.x, playerPos.z, playerPos.y)) {
+                    audioEngine.playUiClick()
+                    return
+                }
+                playerMode = PlayerMode.STANDING
             } else {
-                PlayerMode.CROUCHING
+                playerMode = PlayerMode.CROUCHING
             }
             audioEngine.playUiClick()
         }
+    }
+
+    private fun canStandUpAt(x: Float, z: Float, y: Float): Boolean {
+        return !collidesAt(
+            x = x,
+            z = z,
+            radius = 0.26f,
+            bottomY = y + 1.06f,
+            topY = y + 1.85f,
+            includeCharacterBarriers = false
+        )
     }
 
     fun toggleFlashlight() {
@@ -1033,6 +1078,39 @@ class HouseEngine(
                 while (diff > 180f) diff -= 360f
                 while (diff < -180f) diff += 360f
 
+                // After hiding pull-out finishes on Day 1, transition straight into eye-contact plea
+                if (day1PleaPendingAfterDrag && collapseTimer >= dragOffset) {
+                    day1PleaPendingAfterDrag = false
+                    startDay1PleaSequence()
+                }
+
+                if (isDay1PleaActive) {
+                    day1PleaTimer += dt
+                    eyeHeight = 1.62f
+                    val eyeToHaseebY = (hPos.y + 1.62f) - (playerPos.y + eyeHeight)
+                    val horizDist = sqrt(toH.x * toH.x + toH.z * toH.z).coerceAtLeast(0.05f)
+                    val targetPitch = Math.toDegrees(atan2(eyeToHaseebY.toDouble(), horizDist.toDouble())).toFloat().coerceIn(-35f, 35f)
+                    yawDeg = (yawDeg + diff * (dt * 22f).coerceAtMost(1f) + 360f) % 360f
+                    pitchDeg += (targetPitch - pitchDeg) * (dt * 20f).coerceAtMost(1f)
+                    cameraRollDeg = 0f
+                    knockoutFlashAlpha = 0f
+                    haseebController.onTick(dt, playerPos, false, false) {}
+
+                    val minPleaSec = 0.25f
+                    val audioDone = day1PleaAudioCompleted && day1PleaTimer >= minPleaSec
+                    val timedOut = day1PleaTimer >= day1PleaDurationSec + 0.35f
+                    if (audioDone || timedOut) {
+                        isDay1PleaActive = false
+                        day1PleaSubtitle = null
+                        day1PleaFinishedToSwing = true
+                        collapseTimer = dragOffset
+                        audioEngine.stopForgivePleaImmediate()
+                        haseebController.releaseCatchStareToSwing()
+                        audioEngine.playKnockoutCatch(sourcePos = hPos)
+                    }
+                    return
+                }
+
                 when {
                     // Phase 0 (if pulled out of hiding): yank player out from under bed/wardrobe toward Haseeb
                     wasPulledFromHiding && collapseTimer < dragOffset -> {
@@ -1077,12 +1155,20 @@ class HouseEngine(
                         cameraRollDeg = 36f + smoothFall * 36f
                         pitchDeg = -10f - smoothFall * 14f
                         knockoutFlashAlpha = maxOf(0.56f + fallT * 0.36f, 0.72f + blackT * 0.28f).coerceIn(0f, 1.0f)
+                        if (!jumpscareCutTriggered && knockoutFlashAlpha >= 0.92f) {
+                            jumpscareCutTriggered = true
+                            audioEngine.stopJumpscareScreamImmediate()
+                        }
                     }
                 }
 
                 haseebController.onTick(dt, playerPos, false, false) {}
 
                 if (collapseTimer >= 2.05f + dragOffset) {
+                    if (!jumpscareCutTriggered) {
+                        jumpscareCutTriggered = true
+                        audioEngine.stopJumpscareScreamImmediate()
+                    }
                     if (currentDay >= maxDays) {
                         beginBalconyCutscene(onBalconyCutsceneStarted)
                     } else {
@@ -1357,6 +1443,8 @@ class HouseEngine(
                         isPlayerCrouching = playerMode == PlayerMode.CROUCHING
                     ) {
                         if (modGhostMode) return@onTick
+                        // Stop ambient horror voices/noises immediately so catch audio never overlaps
+                        audioEngine.stopAllAmbientHorrorAudio()
                         // Haseeb caught player (pulled from hiding spot OR open catch)!
                         if (playerMode == PlayerMode.HIDING && activeHideSpot != null) {
                             val spot = activeHideSpot!!
@@ -1372,8 +1460,9 @@ class HouseEngine(
                             val hPos = haseebController.snapshot.position
                             val sep = playerPos - hPos
                             val dist = sep.horizontalDistTo(Vec3(0f, 0f, 0f))
-                            if (dist < 0.98f && dist > 0.02f) {
-                                val push = (1.05f - dist)
+                            val desiredDist = if (currentDay == 1 && !day1PleaPlayed) 1.22f else 1.05f
+                            if (dist < desiredDist - 0.06f && dist > 0.02f) {
+                                val push = (desiredDist - dist)
                                 moveWithCollision((sep.x / dist) * push, (sep.z / dist) * push)
                             }
                         }
@@ -1382,10 +1471,35 @@ class HouseEngine(
                         wakeEyelidOpen = 1f
                         isCollapsing = true
                         collapseTimer = 0f
-                        knockoutFlashAlpha = 0.25f
+                        jumpscareCutTriggered = false
+                        day1PleaFinishedToSwing = false
+                        day1PleaPendingAfterDrag = false
+
+                        if (currentDay == 1 && !day1PleaPlayed) {
+                            day1PleaPlayed = true
+                            haseebController.beginCatchStareHold()
+                            if (wasPulledFromHiding) {
+                                day1PleaPendingAfterDrag = true
+                                knockoutFlashAlpha = 0.25f
+                            } else {
+                                startDay1PleaSequence()
+                            }
+                        } else {
+                            knockoutFlashAlpha = 0.25f
+                            val screamed = audioEngine.tryPlayJumpscareScream(currentDay)
+                            if (!screamed) {
+                                audioEngine.playKnockoutCatch(sourcePos = haseebController.snapshot.position)
+                            }
+                        }
                     }
                 }
             }
+
+            // Random horror voices during calm active gameplay (never overlapping hunt/cutscene/wake-up)
+            audioEngine.tickRandomHorrorVoices(
+                dt = dt,
+                canTrigger = !isWakingUp && !isCollapsing && !isBalconyCutscene && !isDay1PleaActive && !isChasedByHaseeb
+            )
 
             tickBearTraps(dt)
             raycastTimer += dt
@@ -1401,14 +1515,36 @@ class HouseEngine(
                 isEscaped = true
                 audioEngine.setHuntMusicActive(false)
                 audioEngine.setGameplayRandomNoisesActive(false)
+                audioEngine.stopAllSpecialHorrorAudio()
                 audioEngine.playUnlock()
                 onEscaped()
             }
         }
     }
 
+    private fun startDay1PleaSequence() {
+        isDay1PleaActive = true
+        day1PleaSubtitle = "Haseeb, please forgive me"
+        day1PleaTimer = 0f
+        day1PleaAudioCompleted = false
+        knockoutFlashAlpha = 0f
+        cameraRollDeg = 0f
+        eyeHeight = 1.62f
+        haseebController.beginCatchStareHold()
+        val started = audioEngine.playDay1ForgivePlea {
+            day1PleaAudioCompleted = true
+        }
+        day1PleaDurationSec = audioEngine.getForgivePleaDurationSec().coerceAtLeast(2.4f)
+        if (!started) {
+            day1PleaAudioCompleted = false
+        }
+    }
+
     private fun beginBalconyCutscene(onBalconyCutsceneStarted: () -> Unit) {
         isCollapsing = false
+        isDay1PleaActive = false
+        day1PleaSubtitle = null
+        audioEngine.stopAllSpecialHorrorAudio()
         isBalconyCutscene = true
         balconyCutsceneTimer = 0f
         balconyShovePlayed = false
@@ -1505,18 +1641,29 @@ class HouseEngine(
             return
         }
         val radius = 0.34f
+        val bodyHeightOffset = if (playerMode == PlayerMode.CROUCHING) 1.05f else 1.85f
         val bodyBottom = playerPos.y + 0.15f
-        val bodyTop = playerPos.y + if (playerMode == PlayerMode.CROUCHING) 1.05f else 1.85f
+        val bodyTop = playerPos.y + bodyHeightOffset
 
         var nextX = playerPos.x + dx
         var nextZ = playerPos.z
 
         if (collidesAt(nextX, nextZ, radius, bodyBottom, bodyTop)) {
             nextX = playerPos.x
+        } else {
+            val probeYx = solveFloorY(nextX, nextZ, playerPos.y)
+            if (probeYx > playerPos.y + 0.05f && collidesAt(nextX, nextZ, radius * 0.85f, probeYx + 0.20f, probeYx + bodyHeightOffset)) {
+                nextX = playerPos.x
+            }
         }
         nextZ = playerPos.z + dz
         if (collidesAt(nextX, nextZ, radius, bodyBottom, bodyTop)) {
             nextZ = playerPos.z
+        } else {
+            val probeYz = solveFloorY(nextX, nextZ, playerPos.y)
+            if (probeYz > playerPos.y + 0.05f && collidesAt(nextX, nextZ, radius * 0.85f, probeYz + 0.20f, probeYz + bodyHeightOffset)) {
+                nextZ = playerPos.z
+            }
         }
 
         val nextY = solveFloorY(nextX, nextZ, playerPos.y)

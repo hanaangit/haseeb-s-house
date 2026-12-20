@@ -439,6 +439,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         persistCurrentRun()
         audioEngine.setHuntMusicActive(false)
         audioEngine.setGameplayRandomNoisesActive(false)
+        audioEngine.stopAllSpecialHorrorAudio()
         audioEngine.startMenuMusic(inGame = false)
         _crosshairState.value = CrosshairPromptState()
         _uiState.update {
@@ -496,6 +497,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                         knockoutFlashAlpha = 0f,
                         isChasedByHaseeb = false,
                         isAdrenalineSprinting = false,
+                        isDay1PleaActive = false,
+                        day1PleaSubtitle = null,
                         interactPrompt = null,
                         canInteract = false,
                         isTrappedInBearTrap = false
@@ -508,6 +511,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             },
             onGameOver = {
                 saveStore.clear()
+                audioEngine.stopAllSpecialHorrorAudio()
                 audioEngine.pauseAllMusic()
                 _uiState.update {
                     it.copy(
@@ -521,6 +525,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 saveStore.clear()
                 audioEngine.setHuntMusicActive(false)
                 audioEngine.setGameplayRandomNoisesActive(false)
+                audioEngine.stopAllSpecialHorrorAudio()
                 _uiState.update {
                     it.copy(
                         screenState = GameScreenState.ESCAPED,
@@ -799,6 +804,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 stunFlashAlpha = engine.stunFlashAlpha,
                 isWakingUp = engine.isWakingUp,
                 wakeEyelidOpen = engine.wakeEyelidOpen,
+                isDay1PleaActive = engine.isDay1PleaActive,
+                day1PleaSubtitle = engine.day1PleaSubtitle,
                 balconyCutsceneCaption = engine.balconyCutsceneCaption,
                 escapeRouteLabel = engine.escapeRouteLabel,
                 modNoClip = engine.modNoClip,

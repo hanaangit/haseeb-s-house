@@ -1232,7 +1232,7 @@ class HouseRenderer(
             }
             Matrix.setIdentityM(modelMatrix, 0)
             Matrix.translateM(modelMatrix, 0, 5.5f, 1.98f, -14.5f)
-            Matrix.rotateM(modelMatrix, 0, wellCrankP * 1080f, 1f, 0f, 0f)
+            Matrix.rotateM(modelMatrix, 0, wellCrankP * 2880f, 1f, 0f, 0f)
             setTint(0.92f, 0.86f, 0.78f)
             drawVbo(wellWindlassVbo.first, wellWindlassVbo.second, modelMatrix)
 
@@ -1838,48 +1838,48 @@ class HouseRenderer(
                     drawer.slideDir.x > 0.5f -> {
                         val fx = w * 0.5f - 0.006f
                         boxC(fx, 0f, 0f, frontThick, h + 0.018f, d + 0.022f, minOf(1f, cr * 1.06f), minOf(1f, cg * 1.05f), minOf(1f, cb * 1.04f))
-                        boxC(fx + 0.015f, h * 0.36f, 0f, 0.006f, 0.014f, d - 0.056f, trimR, trimG, trimB)
-                        boxC(fx + 0.015f, -h * 0.36f, 0f, 0.006f, 0.014f, d - 0.056f, trimR, trimG, trimB)
-                        boxC(fx + 0.015f, 0f, d * 0.40f, 0.006f, vertTrimH, 0.014f, trimR, trimG, trimB)
-                        boxC(fx + 0.015f, 0f, -d * 0.40f, 0.006f, vertTrimH, 0.014f, trimR, trimG, trimB)
+                        boxC(fx + 0.019f, h * 0.36f, 0f, 0.008f, 0.014f, d - 0.056f, trimR, trimG, trimB)
+                        boxC(fx + 0.019f, -h * 0.36f, 0f, 0.008f, 0.014f, d - 0.056f, trimR, trimG, trimB)
+                        boxC(fx + 0.019f, 0f, d * 0.40f, 0.008f, vertTrimH, 0.014f, trimR, trimG, trimB)
+                        boxC(fx + 0.019f, 0f, -d * 0.40f, 0.008f, vertTrimH, 0.014f, trimR, trimG, trimB)
                     }
                     drawer.slideDir.x < -0.5f -> {
                         val fx = -w * 0.5f + 0.006f
                         boxC(fx, 0f, 0f, frontThick, h + 0.018f, d + 0.022f, minOf(1f, cr * 1.06f), minOf(1f, cg * 1.05f), minOf(1f, cb * 1.04f))
-                        boxC(fx - 0.015f, h * 0.36f, 0f, 0.006f, 0.014f, d - 0.056f, trimR, trimG, trimB)
-                        boxC(fx - 0.015f, -h * 0.36f, 0f, 0.006f, 0.014f, d - 0.056f, trimR, trimG, trimB)
-                        boxC(fx - 0.015f, 0f, d * 0.40f, 0.006f, vertTrimH, 0.014f, trimR, trimG, trimB)
-                        boxC(fx - 0.015f, 0f, -d * 0.40f, 0.006f, vertTrimH, 0.014f, trimR, trimG, trimB)
+                        boxC(fx - 0.019f, h * 0.36f, 0f, 0.008f, 0.014f, d - 0.056f, trimR, trimG, trimB)
+                        boxC(fx - 0.019f, -h * 0.36f, 0f, 0.008f, 0.014f, d - 0.056f, trimR, trimG, trimB)
+                        boxC(fx - 0.019f, 0f, d * 0.40f, 0.008f, vertTrimH, 0.014f, trimR, trimG, trimB)
+                        boxC(fx - 0.019f, 0f, -d * 0.40f, 0.008f, vertTrimH, 0.014f, trimR, trimG, trimB)
                     }
                     drawer.slideDir.z > 0.5f -> {
                         val fz = d * 0.5f - 0.006f
                         boxC(0f, 0f, fz, w + 0.022f, h + 0.018f, frontThick, minOf(1f, cr * 1.06f), minOf(1f, cg * 1.05f), minOf(1f, cb * 1.04f))
-                        boxC(0f, h * 0.36f, fz + 0.015f, w - 0.056f, 0.014f, 0.006f, trimR, trimG, trimB)
-                        boxC(0f, -h * 0.36f, fz + 0.015f, w - 0.056f, 0.014f, 0.006f, trimR, trimG, trimB)
-                        boxC(w * 0.40f, 0f, fz + 0.015f, 0.014f, vertTrimH, 0.006f, trimR, trimG, trimB)
-                        boxC(-w * 0.40f, 0f, fz + 0.015f, 0.014f, vertTrimH, 0.006f, trimR, trimG, trimB)
+                        boxC(0f, h * 0.36f, fz + 0.019f, w - 0.056f, 0.014f, 0.008f, trimR, trimG, trimB)
+                        boxC(0f, -h * 0.36f, fz + 0.019f, w - 0.056f, 0.014f, 0.008f, trimR, trimG, trimB)
+                        boxC(w * 0.40f, 0f, fz + 0.019f, 0.014f, vertTrimH, 0.008f, trimR, trimG, trimB)
+                        boxC(-w * 0.40f, 0f, fz + 0.019f, 0.014f, vertTrimH, 0.008f, trimR, trimG, trimB)
                     }
                     else -> {
                         val fz = -d * 0.5f + 0.006f
                         boxC(0f, 0f, fz, w + 0.022f, h + 0.018f, frontThick, minOf(1f, cr * 1.06f), minOf(1f, cg * 1.05f), minOf(1f, cb * 1.04f))
-                        boxC(0f, h * 0.36f, fz - 0.015f, w - 0.056f, 0.014f, 0.006f, trimR, trimG, trimB)
-                        boxC(0f, -h * 0.36f, fz - 0.015f, w - 0.056f, 0.014f, 0.006f, trimR, trimG, trimB)
-                        boxC(w * 0.40f, 0f, fz - 0.015f, 0.014f, vertTrimH, 0.006f, trimR, trimG, trimB)
-                        boxC(-w * 0.40f, 0f, fz - 0.015f, 0.014f, vertTrimH, 0.006f, trimR, trimG, trimB)
+                        boxC(0f, h * 0.36f, fz - 0.019f, w - 0.056f, 0.014f, 0.008f, trimR, trimG, trimB)
+                        boxC(0f, -h * 0.36f, fz - 0.019f, w - 0.056f, 0.014f, 0.008f, trimR, trimG, trimB)
+                        boxC(w * 0.40f, 0f, fz - 0.019f, 0.014f, vertTrimH, 0.008f, trimR, trimG, trimB)
+                        boxC(-w * 0.40f, 0f, fz - 0.019f, 0.014f, vertTrimH, 0.008f, trimR, trimG, trimB)
                     }
                 }
             }
 
             val metalMesh = LowPolyMeshBuilder().apply {
-                val px = drawer.slideDir.x * (w * 0.5f + 0.015f)
-                val pz = drawer.slideDir.z * (d * 0.5f + 0.015f)
+                val px = drawer.slideDir.x * (w * 0.5f + 0.020f)
+                val pz = drawer.slideDir.z * (d * 0.5f + 0.020f)
                 if (abs(drawer.slideDir.x) > 0.5f) {
-                    addBox(px - 0.003f, -0.022f, -0.07f, px + 0.003f, 0.022f, 0.07f, 0.78f, 0.62f, 0.24f, TextureAtlasBuilder.TILE_METAL)
+                    addBox(px - 0.005f, -0.022f, -0.07f, px + 0.005f, 0.022f, 0.07f, 0.78f, 0.62f, 0.24f, TextureAtlasBuilder.TILE_METAL)
                 } else {
-                    addBox(-0.07f, -0.022f, pz - 0.003f, 0.07f, 0.022f, pz + 0.003f, 0.78f, 0.62f, 0.24f, TextureAtlasBuilder.TILE_METAL)
+                    addBox(-0.07f, -0.022f, pz - 0.005f, 0.07f, 0.022f, pz + 0.005f, 0.78f, 0.62f, 0.24f, TextureAtlasBuilder.TILE_METAL)
                 }
-                val kx = drawer.slideDir.x * (w * 0.5f + 0.016f)
-                val kz = drawer.slideDir.z * (d * 0.5f + 0.016f)
+                val kx = drawer.slideDir.x * (w * 0.5f + 0.021f)
+                val kz = drawer.slideDir.z * (d * 0.5f + 0.021f)
                 val outX = drawer.slideDir.x
                 val outZ = drawer.slideDir.z
                 // Stem + brass knob dome projecting outward along slideDir
