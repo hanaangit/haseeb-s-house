@@ -247,15 +247,15 @@ object HouseLayoutBuilder {
         fun addWainscotingX(minX: Float, maxX: Float, zFace: Float, bottomY: Float, outwardSignZ: Float, mat: Int = TextureAtlasBuilder.TILE_MAHOGANY, tint: Triple<Float, Float, Float> = TINT_DARK_WOOD) {
             val zA = if (outwardSignZ > 0f) zFace - 0.002f else zFace - 0.024f
             val zB = if (outwardSignZ > 0f) zFace + 0.024f else zFace + 0.002f
-            addBox(minX, bottomY + 0.004f, zA, maxX, bottomY + 0.14f, zB, mat, Triple(tint.first * 0.90f, tint.second * 0.90f, tint.third * 0.90f), collide = false)
-            mesh.addChamferedBox(minX, bottomY + 0.86f, zA, maxX, bottomY + 0.92f, zB, bevel = 0.008f, r = tint.first, g = tint.second, b = tint.third, materialId = mat, edgeWear = 0.075f)
+            addBox(minX, bottomY + 0.004f, zA, maxX, bottomY + 0.14f, zB, mat, tint, collide = false)
+            addBox(minX, bottomY + 0.86f, zA, maxX, bottomY + 0.92f, zB, mat, tint, collide = false)
         }
 
         fun addWainscotingZ(xFace: Float, minZ: Float, maxZ: Float, bottomY: Float, outwardSignX: Float, mat: Int = TextureAtlasBuilder.TILE_MAHOGANY, tint: Triple<Float, Float, Float> = TINT_DARK_WOOD) {
             val xA = if (outwardSignX > 0f) xFace - 0.002f else xFace - 0.024f
             val xB = if (outwardSignX > 0f) xFace + 0.024f else xFace + 0.002f
-            addBox(xA, bottomY + 0.004f, minZ, xB, bottomY + 0.14f, maxZ, mat, Triple(tint.first * 0.90f, tint.second * 0.90f, tint.third * 0.90f), collide = false)
-            mesh.addChamferedBox(xA, bottomY + 0.86f, minZ, xB, bottomY + 0.92f, maxZ, bevel = 0.008f, r = tint.first, g = tint.second, b = tint.third, materialId = mat, edgeWear = 0.075f)
+            addBox(xA, bottomY + 0.004f, minZ, xB, bottomY + 0.14f, maxZ, mat, tint, collide = false)
+            addBox(xA, bottomY + 0.86f, minZ, xB, bottomY + 0.92f, maxZ, mat, tint, collide = false)
         }
 
         fun addWallX(
@@ -295,11 +295,10 @@ object HouseLayoutBuilder {
             if (topY > doorTopY + 0.01f) {
                 emitSeg(doorMinX, doorTopY + 0.016f, doorMaxX, topY)
             }
-            // Non-overlapping recessed casing jambs & chamfered lintel header with zero coplanar z-fighting against walls, floor, or door leaves
+            // Non-overlapping recessed casing jambs & lintel header with zero coplanar z-fighting against walls, floor, or door leaves
             addBox(doorMinX - 0.072f, bottomY + 0.004f, z1 - 0.028f, doorMinX + 0.014f, doorTopY - 0.006f, z2 + 0.028f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false, blocksLos = true)
             addBox(doorMaxX - 0.014f, bottomY + 0.004f, z1 - 0.028f, doorMaxX + 0.072f, doorTopY - 0.006f, z2 + 0.028f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false, blocksLos = true)
-            mesh.addChamferedBox(doorMinX - 0.086f, doorTopY - 0.010f, z1 - 0.034f, doorMaxX + 0.086f, doorTopY + 0.074f, z2 + 0.034f, bevel = 0.012f, r = TINT_DARK_WOOD.first, g = TINT_DARK_WOOD.second, b = TINT_DARK_WOOD.third, materialId = TextureAtlasBuilder.TILE_MAHOGANY, edgeWear = 0.07f)
-            losBlockers.add(Aabb(doorMinX - 0.086f, doorTopY - 0.010f, z1 - 0.034f, doorMaxX + 0.086f, doorTopY + 0.074f, z2 + 0.034f))
+            addBox(doorMinX - 0.086f, doorTopY - 0.010f, z1 - 0.034f, doorMaxX + 0.086f, doorTopY + 0.074f, z2 + 0.034f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false, blocksLos = true)
         }
 
         fun addWallZ(
@@ -341,11 +340,10 @@ object HouseLayoutBuilder {
             if (topY > doorTopY + 0.01f) {
                 emitSeg(doorTopY + 0.016f, doorMinZ, topY, doorMaxZ)
             }
-            // Non-overlapping recessed casing jambs & chamfered lintel header with zero coplanar z-fighting against walls, floor, or door leaves
+            // Non-overlapping recessed casing jambs & lintel header with zero coplanar z-fighting against walls, floor, or door leaves
             addBox(x1 - 0.028f, bottomY + 0.004f, doorMinZ - 0.072f, x2 + 0.028f, doorTopY - 0.006f, doorMinZ + 0.014f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false, blocksLos = true)
             addBox(x1 - 0.028f, bottomY + 0.004f, doorMaxZ - 0.014f, x2 + 0.028f, doorTopY - 0.006f, doorMaxZ + 0.072f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false, blocksLos = true)
-            mesh.addChamferedBox(x1 - 0.034f, doorTopY - 0.010f, doorMinZ - 0.086f, x2 + 0.034f, doorTopY + 0.074f, doorMaxZ + 0.086f, bevel = 0.012f, r = TINT_DARK_WOOD.first, g = TINT_DARK_WOOD.second, b = TINT_DARK_WOOD.third, materialId = TextureAtlasBuilder.TILE_MAHOGANY, edgeWear = 0.07f)
-            losBlockers.add(Aabb(x1 - 0.034f, doorTopY - 0.010f, doorMinZ - 0.086f, x2 + 0.034f, doorTopY + 0.074f, doorMaxZ + 0.086f))
+            addBox(x1 - 0.034f, doorTopY - 0.010f, doorMinZ - 0.086f, x2 + 0.034f, doorTopY + 0.074f, doorMaxZ + 0.086f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false, blocksLos = true)
         }
 
         /**
@@ -449,40 +447,35 @@ object HouseLayoutBuilder {
             wallT: Float = 0.055f,
             midShelfY: Float? = null
         ) {
-            val innerBackTint = Triple(bodyTint.first * 0.68f, bodyTint.second * 0.68f, bodyTint.third * 0.70f)
-            val innerSideTint = Triple(bodyTint.first * 0.82f, bodyTint.second * 0.82f, bodyTint.third * 0.84f)
-            val innerFloorTint = Triple(bodyTint.first * 0.72f, bodyTint.second * 0.72f, bodyTint.third * 0.74f)
-            val shelfAoTint = Triple(TINT_DARK_WOOD.first * 0.82f, TINT_DARK_WOOD.second * 0.82f, TINT_DARK_WOOD.third * 0.84f)
-
-            mesh.addChamferedBox(minX - 0.02f, maxY - 0.055f, minZ - 0.02f, maxX + 0.02f, maxY, maxZ + 0.02f, bevel = 0.014f, r = topTint.first, g = topTint.second, b = topTint.third, materialId = topTile, edgeWear = 0.075f)
-            addBox(minX, minY + 0.002f, minZ, maxX, minY + 0.05f, maxZ, bodyTile, innerFloorTint, collide = false)
+            addBox(minX - 0.02f, maxY - 0.055f, minZ - 0.02f, maxX + 0.02f, maxY, maxZ + 0.02f, topTile, topTint, collide = false)
+            addBox(minX, minY + 0.002f, minZ, maxX, minY + 0.05f, maxZ, bodyTile, bodyTint, collide = false)
             val wallBot = minY + 0.044f
             val wallTop = maxY - 0.049f
 
             when (openFace) {
                 "WEST" -> {
-                    addBox(maxX - wallT, wallBot, minZ + 0.003f, maxX - 0.003f, wallTop, maxZ - 0.003f, bodyTile, innerBackTint, collide = false)
-                    addBox(minX + 0.003f, wallBot, minZ + 0.003f, maxX - wallT - 0.002f, wallTop, minZ + wallT, bodyTile, innerSideTint, collide = false)
-                    addBox(minX + 0.003f, wallBot, maxZ - wallT, maxX - wallT - 0.002f, wallTop, maxZ - 0.003f, bodyTile, innerSideTint, collide = false)
+                    addBox(maxX - wallT, wallBot, minZ + 0.003f, maxX - 0.003f, wallTop, maxZ - 0.003f, bodyTile, bodyTint, collide = false)
+                    addBox(minX + 0.003f, wallBot, minZ + 0.003f, maxX - wallT - 0.002f, wallTop, minZ + wallT, bodyTile, bodyTint, collide = false)
+                    addBox(minX + 0.003f, wallBot, maxZ - wallT, maxX - wallT - 0.002f, wallTop, maxZ - 0.003f, bodyTile, bodyTint, collide = false)
                 }
                 "EAST" -> {
-                    addBox(minX + 0.003f, wallBot, minZ + 0.003f, minX + wallT, wallTop, maxZ - 0.003f, bodyTile, innerBackTint, collide = false)
-                    addBox(minX + wallT + 0.002f, wallBot, minZ + 0.003f, maxX - 0.003f, wallTop, minZ + wallT, bodyTile, innerSideTint, collide = false)
-                    addBox(minX + wallT + 0.002f, wallBot, maxZ - wallT, maxX - 0.003f, wallTop, maxZ - 0.003f, bodyTile, innerSideTint, collide = false)
+                    addBox(minX + 0.003f, wallBot, minZ + 0.003f, minX + wallT, wallTop, maxZ - 0.003f, bodyTile, bodyTint, collide = false)
+                    addBox(minX + wallT + 0.002f, wallBot, minZ + 0.003f, maxX - 0.003f, wallTop, minZ + wallT, bodyTile, bodyTint, collide = false)
+                    addBox(minX + wallT + 0.002f, wallBot, maxZ - wallT, maxX - 0.003f, wallTop, maxZ - 0.003f, bodyTile, bodyTint, collide = false)
                 }
                 "SOUTH" -> {
-                    addBox(minX + 0.003f, wallBot, minZ + 0.003f, maxX - 0.003f, wallTop, minZ + wallT, bodyTile, innerBackTint, collide = false)
-                    addBox(minX + 0.003f, wallBot, minZ + wallT + 0.002f, minX + wallT, wallTop, maxZ - 0.003f, bodyTile, innerSideTint, collide = false)
-                    addBox(maxX - wallT, wallBot, minZ + wallT + 0.002f, maxX - 0.003f, wallTop, maxZ - 0.003f, bodyTile, innerSideTint, collide = false)
+                    addBox(minX + 0.003f, wallBot, minZ + 0.003f, maxX - 0.003f, wallTop, minZ + wallT, bodyTile, bodyTint, collide = false)
+                    addBox(minX + 0.003f, wallBot, minZ + wallT + 0.002f, minX + wallT, wallTop, maxZ - 0.003f, bodyTile, bodyTint, collide = false)
+                    addBox(maxX - wallT, wallBot, minZ + wallT + 0.002f, maxX - 0.003f, wallTop, maxZ - 0.003f, bodyTile, bodyTint, collide = false)
                 }
                 else -> { // "NORTH"
-                    addBox(minX + 0.003f, wallBot, maxZ - wallT, maxX - 0.003f, wallTop, maxZ - 0.003f, bodyTile, innerBackTint, collide = false)
-                    addBox(minX + 0.003f, wallBot, minZ + 0.003f, minX + wallT, wallTop, maxZ - wallT - 0.002f, bodyTile, innerSideTint, collide = false)
-                    addBox(maxX - wallT, wallBot, minZ + 0.003f, maxX - 0.003f, wallTop, maxZ - wallT - 0.002f, bodyTile, innerSideTint, collide = false)
+                    addBox(minX + 0.003f, wallBot, maxZ - wallT, maxX - 0.003f, wallTop, maxZ - 0.003f, bodyTile, bodyTint, collide = false)
+                    addBox(minX + 0.003f, wallBot, minZ + 0.003f, minX + wallT, wallTop, maxZ - wallT - 0.002f, bodyTile, bodyTint, collide = false)
+                    addBox(maxX - wallT, wallBot, minZ + 0.003f, maxX - 0.003f, wallTop, maxZ - wallT - 0.002f, bodyTile, bodyTint, collide = false)
                 }
             }
             if (midShelfY != null) {
-                addBox(minX + wallT + 0.003f, midShelfY - 0.02f, minZ + wallT + 0.003f, maxX - wallT - 0.003f, midShelfY + 0.02f, maxZ - wallT - 0.003f, bodyTile, shelfAoTint, collide = false)
+                addBox(minX + wallT + 0.003f, midShelfY - 0.02f, minZ + wallT + 0.003f, maxX - wallT - 0.003f, midShelfY + 0.02f, maxZ - wallT - 0.003f, bodyTile, TINT_DARK_WOOD, collide = false)
             }
             colliders.add(Aabb(minX, minY, minZ, maxX, maxY, maxZ))
         }
@@ -506,8 +499,6 @@ object HouseLayoutBuilder {
             bodyTint: Triple<Float, Float, Float> = TINT_DARK_WOOD,
             railTint: Triple<Float, Float, Float> = TINT_WARM_WOOD
         ) {
-            val pocketDivTint = Triple(bodyTint.first * 0.76f, bodyTint.second * 0.76f, bodyTint.third * 0.78f)
-            val pocketRailTint = Triple(railTint.first * 0.80f, railTint.second * 0.80f, railTint.third * 0.82f)
             val divT = 0.048f
             val sideClear = 0.014f
             val botClear = 0.005f
@@ -533,23 +524,23 @@ object HouseLayoutBuilder {
                 val zRight1 = (zRight0 + divT).coerceAtMost(cabMaxZ - 0.058f)
 
                 if (zLeft1 - zLeft0 > 0.015f) {
-                    addBox(xMin, plinthTopY + 0.002f, zLeft0, xMax, apronBotY, zLeft1, bodyTile, pocketDivTint, collide = false)
+                    addBox(xMin, plinthTopY + 0.002f, zLeft0, xMax, apronBotY, zLeft1, bodyTile, bodyTint, collide = false)
                 }
                 if (zRight1 - zRight0 > 0.015f) {
-                    addBox(xMin, plinthTopY + 0.002f, zRight0, xMax, apronBotY, zRight1, bodyTile, pocketDivTint, collide = false)
+                    addBox(xMin, plinthTopY + 0.002f, zRight0, xMax, apronBotY, zRight1, bodyTile, bodyTint, collide = false)
                 }
                 val innerZ0 = zLeft1 + 0.002f
                 val innerZ1 = zRight0 - 0.002f
                 if (innerZ1 > innerZ0 + 0.04f && railTop > railBot + 0.006f) {
                     // Solid horizontal support rail under the drawer + back stretcher
-                    addBox(xMin + 0.004f, railBot, innerZ0, xMax - 0.004f, railTop, innerZ1, bodyTile, pocketRailTint, collide = false)
+                    addBox(xMin + 0.004f, railBot, innerZ0, xMax - 0.004f, railTop, innerZ1, bodyTile, railTint, collide = false)
                     // Twin metal/hardwood runner cleats flanking the lower drawer sides
                     addBox(xMin + 0.01f, railTop + 0.002f, innerZ0, xMax - 0.036f, railTop + runnerH, innerZ0 + runnerT, TextureAtlasBuilder.TILE_METAL, TINT_CHROME, collide = false)
                     addBox(xMin + 0.01f, railTop + 0.002f, innerZ1 - runnerT, xMax - 0.036f, railTop + runnerH, innerZ1, TextureAtlasBuilder.TILE_METAL, TINT_CHROME, collide = false)
                 }
                 if (valanceTop > valanceBot + 0.008f && innerZ1 > innerZ0 + 0.04f) {
                     val frontX = if (drawer.slideDir.x > 0f) xMax - 0.032f else xMin + 0.004f
-                    addBox(frontX, valanceBot, innerZ0, frontX + 0.028f, valanceTop, innerZ1, bodyTile, pocketDivTint, collide = false)
+                    addBox(frontX, valanceBot, innerZ0, frontX + 0.028f, valanceTop, innerZ1, bodyTile, bodyTint, collide = false)
                 }
             } else {
                 val zMin = cabMinZ + 0.058f
@@ -561,21 +552,21 @@ object HouseLayoutBuilder {
                 val xRight1 = (xRight0 + divT).coerceAtMost(cabMaxX - 0.058f)
 
                 if (xLeft1 - xLeft0 > 0.015f) {
-                    addBox(xLeft0, plinthTopY + 0.002f, zMin, xLeft1, apronBotY, zMax, bodyTile, pocketDivTint, collide = false)
+                    addBox(xLeft0, plinthTopY + 0.002f, zMin, xLeft1, apronBotY, zMax, bodyTile, bodyTint, collide = false)
                 }
                 if (xRight1 - xRight0 > 0.015f) {
-                    addBox(xRight0, plinthTopY + 0.002f, zMin, xRight1, apronBotY, zMax, bodyTile, pocketDivTint, collide = false)
+                    addBox(xRight0, plinthTopY + 0.002f, zMin, xRight1, apronBotY, zMax, bodyTile, bodyTint, collide = false)
                 }
                 val innerX0 = xLeft1 + 0.002f
                 val innerX1 = xRight0 - 0.002f
                 if (innerX1 > innerX0 + 0.04f && railTop > railBot + 0.006f) {
-                    addBox(innerX0, railBot, zMin + 0.004f, innerX1, railTop, zMax - 0.004f, bodyTile, pocketRailTint, collide = false)
+                    addBox(innerX0, railBot, zMin + 0.004f, innerX1, railTop, zMax - 0.004f, bodyTile, railTint, collide = false)
                     addBox(innerX0, railTop + 0.002f, zMin + 0.01f, innerX0 + runnerT, railTop + runnerH, zMax - 0.036f, TextureAtlasBuilder.TILE_METAL, TINT_CHROME, collide = false)
                     addBox(innerX1 - runnerT, railTop + 0.002f, zMin + 0.01f, innerX1, railTop + runnerH, zMax - 0.036f, TextureAtlasBuilder.TILE_METAL, TINT_CHROME, collide = false)
                 }
                 if (valanceTop > valanceBot + 0.008f && innerX1 > innerX0 + 0.04f) {
                     val frontZ = if (drawer.slideDir.z > 0f) zMax - 0.032f else zMin + 0.004f
-                    addBox(innerX0, valanceBot, frontZ, innerX1, valanceTop, frontZ + 0.028f, bodyTile, pocketDivTint, collide = false)
+                    addBox(innerX0, valanceBot, frontZ, innerX1, valanceTop, frontZ + 0.028f, bodyTile, bodyTint, collide = false)
                 }
             }
         }
@@ -666,10 +657,10 @@ object HouseLayoutBuilder {
         }
 
         fun addGrandfatherClock(cx: Float, floorY: Float, cz: Float, facing: String) {
-            mesh.addChamferedBox(cx - 0.32f, floorY + 0.002f, cz - 0.28f, cx + 0.32f, floorY + 0.39f, cz + 0.28f, bevel = 0.014f, r = TINT_DARK_WOOD.first, g = TINT_DARK_WOOD.second, b = TINT_DARK_WOOD.third, materialId = TextureAtlasBuilder.TILE_MAHOGANY, edgeWear = 0.075f)
-            mesh.addChamferedBox(cx - 0.26f, floorY + 0.38f, cz - 0.24f, cx + 0.26f, floorY + 1.63f, cz + 0.24f, bevel = 0.012f, r = TINT_DARK_WOOD.first * 0.94f, g = TINT_DARK_WOOD.second * 0.94f, b = TINT_DARK_WOOD.third * 0.94f, materialId = TextureAtlasBuilder.TILE_MAHOGANY, edgeWear = 0.07f)
-            mesh.addChamferedBox(cx - 0.31f, floorY + 1.61f, cz - 0.27f, cx + 0.31f, floorY + 2.18f, cz + 0.27f, bevel = 0.014f, r = TINT_DARK_WOOD.first, g = TINT_DARK_WOOD.second, b = TINT_DARK_WOOD.third, materialId = TextureAtlasBuilder.TILE_MAHOGANY, edgeWear = 0.08f)
-            mesh.addChamferedBox(cx - 0.34f, floorY + 2.15f, cz - 0.30f, cx + 0.34f, floorY + 2.24f, cz + 0.30f, bevel = 0.016f, r = TINT_DARK_WOOD.first, g = TINT_DARK_WOOD.second, b = TINT_DARK_WOOD.third, materialId = TextureAtlasBuilder.TILE_MAHOGANY, edgeWear = 0.085f)
+            addBox(cx - 0.32f, floorY + 0.002f, cz - 0.28f, cx + 0.32f, floorY + 0.39f, cz + 0.28f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
+            addBox(cx - 0.26f, floorY + 0.38f, cz - 0.24f, cx + 0.26f, floorY + 1.63f, cz + 0.24f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
+            addBox(cx - 0.31f, floorY + 1.61f, cz - 0.27f, cx + 0.31f, floorY + 2.18f, cz + 0.27f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
+            addBox(cx - 0.34f, floorY + 2.15f, cz - 0.30f, cx + 0.34f, floorY + 2.24f, cz + 0.30f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
             // Clock face + brass bezel + hands + brass pendulum rod & bob disc
             when (facing) {
                 "EAST" -> {
@@ -787,13 +778,13 @@ object HouseLayoutBuilder {
                     val frontMinX = if (facing == "WEST") minX + 0.04f else minX + backT + 0.005f
                     val frontMaxX = if (facing == "WEST") maxX - backT - 0.005f else maxX - 0.04f
                     // Backrest + rounded top bolster (overlaps seat deck cleanly, inset 0.01f from ends)
-                    mesh.addChamferedBox(backMinX, floorY + 0.39f, minZ + 0.01f, backMaxX, floorY + 0.90f, maxZ - 0.01f, bevel = 0.022f, r = tint.first, g = tint.second, b = tint.third, materialId = TextureAtlasBuilder.TILE_FABRIC_SOFA, edgeWear = 0.06f)
+                    addBox(backMinX, floorY + 0.39f, minZ + 0.01f, backMaxX, floorY + 0.90f, maxZ - 0.01f, TextureAtlasBuilder.TILE_FABRIC_SOFA, tint, collide = false)
                     mesh.addRoundedDome((backMinX + backMaxX) * 0.5f, floorY + 0.88f, cz, backT * 0.48f, 0.08f, sz * 0.48f, 3, 10, tint.first, tint.second, tint.third, TextureAtlasBuilder.TILE_FABRIC_SOFA)
                     // Left & Right rolled armrests (clear of backrest & recessed 4mm into deck)
                     val armStartX = if (facing == "WEST") minX else backMaxX + 0.004f
                     val armEndX = if (facing == "WEST") backMinX - 0.004f else maxX
-                    mesh.addChamferedBox(armStartX, floorY + 0.264f, minZ, armEndX, floorY + 0.62f, minZ + armW, bevel = 0.018f, r = tint.first, g = tint.second, b = tint.third, materialId = TextureAtlasBuilder.TILE_FABRIC_SOFA, edgeWear = 0.06f)
-                    mesh.addChamferedBox(armStartX, floorY + 0.264f, maxZ - armW, armEndX, floorY + 0.62f, maxZ, bevel = 0.018f, r = tint.first, g = tint.second, b = tint.third, materialId = TextureAtlasBuilder.TILE_FABRIC_SOFA, edgeWear = 0.06f)
+                    addBox(armStartX, floorY + 0.264f, minZ, armEndX, floorY + 0.62f, minZ + armW, TextureAtlasBuilder.TILE_FABRIC_SOFA, tint, collide = false)
+                    addBox(armStartX, floorY + 0.264f, maxZ - armW, armEndX, floorY + 0.62f, maxZ, TextureAtlasBuilder.TILE_FABRIC_SOFA, tint, collide = false)
                     mesh.addRoundedDome((armStartX + armEndX) * 0.5f, floorY + 0.60f, minZ + armW * 0.5f, (armEndX - armStartX) * 0.48f, 0.07f, armW * 0.5f, 3, 8, tint.first, tint.second, tint.third, TextureAtlasBuilder.TILE_FABRIC_SOFA)
                     mesh.addRoundedDome((armStartX + armEndX) * 0.5f, floorY + 0.60f, maxZ - armW * 0.5f, (armEndX - armStartX) * 0.48f, 0.07f, armW * 0.5f, 3, 8, tint.first, tint.second, tint.third, TextureAtlasBuilder.TILE_FABRIC_SOFA)
                     // Individual chamfered cushions
@@ -813,13 +804,13 @@ object HouseLayoutBuilder {
                     val frontMinZ = if (facing == "NORTH") minZ + 0.04f else minZ + backT + 0.005f
                     val frontMaxZ = if (facing == "NORTH") maxZ - backT - 0.005f else maxZ - 0.04f
                     // Backrest + rounded top bolster
-                    mesh.addChamferedBox(minX + 0.01f, floorY + 0.39f, backMinZ, maxX - 0.01f, floorY + 0.90f, backMaxZ, bevel = 0.022f, r = tint.first, g = tint.second, b = tint.third, materialId = TextureAtlasBuilder.TILE_FABRIC_SOFA, edgeWear = 0.06f)
+                    addBox(minX + 0.01f, floorY + 0.39f, backMinZ, maxX - 0.01f, floorY + 0.90f, backMaxZ, TextureAtlasBuilder.TILE_FABRIC_SOFA, tint, collide = false)
                     mesh.addRoundedDome(cx, floorY + 0.88f, (backMinZ + backMaxZ) * 0.5f, sx * 0.48f, 0.08f, backT * 0.48f, 3, 10, tint.first, tint.second, tint.third, TextureAtlasBuilder.TILE_FABRIC_SOFA)
                     // Left & Right rolled armrests
                     val armStartZ = if (facing == "NORTH") minZ else backMaxZ + 0.004f
                     val armEndZ = if (facing == "NORTH") backMinZ - 0.004f else maxZ
-                    mesh.addChamferedBox(minX, floorY + 0.264f, armStartZ, minX + armW, floorY + 0.62f, armEndZ, bevel = 0.018f, r = tint.first, g = tint.second, b = tint.third, materialId = TextureAtlasBuilder.TILE_FABRIC_SOFA, edgeWear = 0.06f)
-                    mesh.addChamferedBox(maxX - armW, floorY + 0.264f, armStartZ, maxX, floorY + 0.62f, armEndZ, bevel = 0.018f, r = tint.first, g = tint.second, b = tint.third, materialId = TextureAtlasBuilder.TILE_FABRIC_SOFA, edgeWear = 0.06f)
+                    addBox(minX, floorY + 0.264f, armStartZ, minX + armW, floorY + 0.62f, armEndZ, TextureAtlasBuilder.TILE_FABRIC_SOFA, tint, collide = false)
+                    addBox(maxX - armW, floorY + 0.264f, armStartZ, maxX, floorY + 0.62f, armEndZ, TextureAtlasBuilder.TILE_FABRIC_SOFA, tint, collide = false)
                     mesh.addRoundedDome(minX + armW * 0.5f, floorY + 0.60f, (armStartZ + armEndZ) * 0.5f, armW * 0.5f, 0.07f, (armEndZ - armStartZ) * 0.48f, 3, 8, tint.first, tint.second, tint.third, TextureAtlasBuilder.TILE_FABRIC_SOFA)
                     mesh.addRoundedDome(maxX - armW * 0.5f, floorY + 0.60f, (armStartZ + armEndZ) * 0.5f, armW * 0.5f, 0.07f, (armEndZ - armStartZ) * 0.48f, 3, 8, tint.first, tint.second, tint.third, TextureAtlasBuilder.TILE_FABRIC_SOFA)
                     // Individual chamfered cushions
@@ -2502,9 +2493,6 @@ object HouseLayoutBuilder {
             WaypointNode(94, Vec3(5.6f, 0.0f, -17.2f), listOf(42, 95)),
             WaypointNode(95, Vec3(3.5f, 0.0f, -16.0f), listOf(26, 27, 94))
         )
-
-        // Bake spatial corner crevice & under-furniture overhang ambient occlusion into static world geometry
-        mesh.bakeWorldAmbientOcclusion(colliders)
 
         return BuiltHouseWorld(
             staticBatches = mesh.toBatchMap(),

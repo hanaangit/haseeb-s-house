@@ -51,8 +51,7 @@ object HaseebCharacterMesh {
         val rx: Float,
         val rz: Float,
         val zOffset: Float = 0f,
-        val nosePinch: Float = 0f,
-        val shade: Float = 1f
+        val nosePinch: Float = 0f
     )
 
     /**
@@ -88,14 +87,6 @@ object HaseebCharacterMesh {
             val r1 = rings[rIdx + 1]
             val vT0 = rIdx.toFloat() / (nRings - 1)
             val vT1 = (rIdx + 1).toFloat() / (nRings - 1)
-            val s0 = r0.shade
-            val s1 = r1.shade
-            val c0r = (tintR * s0).coerceIn(0f, 1f)
-            val c0g = (tintG * s0).coerceIn(0f, 1f)
-            val c0b = (tintB * s0).coerceIn(0f, 1f)
-            val c1r = (tintR * s1).coerceIn(0f, 1f)
-            val c1g = (tintG * s1).coerceIn(0f, 1f)
-            val c1b = (tintB * s1).coerceIn(0f, 1f)
 
             for (s in 0 until segments) {
                 val a0 = (2.0 * PI * s / segments).toFloat()
@@ -132,19 +123,20 @@ object HaseebCharacterMesh {
                 val fv0 = uv[3] - vT0 * (uv[3] - uv[1])
                 val fv1 = uv[3] - vT1 * (uv[3] - uv[1])
 
-                // Outward CCW winding with smooth ring-to-ring crevice AO shade interpolation
-                addQuadWithNormals(
-                    x10, y10, z10, nx, 0.08f, nz, fu1, fv0, c0r, c0g, c0b,
-                    x00, y00, z00, nx, 0.08f, nz, fu0, fv0, c0r, c0g, c0b,
-                    x01, y01, z01, nx, 0.08f, nz, fu0, fv1, c1r, c1g, c1b,
-                    x11, y11, z11, nx, 0.08f, nz, fu1, fv1, c1r, c1g, c1b
+                // Outward CCW winding: (a1, bottom) -> (a0, bottom) -> (a0, top) -> (a1, top)
+                addQuad(
+                    x10, y10, z10, fu1, fv0,
+                    x00, y00, z00, fu0, fv0,
+                    x01, y01, z01, fu0, fv1,
+                    x11, y11, z11, fu1, fv1,
+                    nx, 0.08f, nz,
+                    tintR, tintG, tintB
                 )
             }
         }
 
         // Bottom cap (outward -Y normal)
         val bot = rings.first()
-        val bs = bot.shade * 0.84f
         for (s in 0 until segments) {
             val a0 = (2.0 * PI * s / segments).toFloat()
             val a1 = (2.0 * PI * (s + 1) / segments).toFloat()
@@ -154,12 +146,11 @@ object HaseebCharacterMesh {
                 0f, bot.y, bot.zOffset, uvSide[0], uvSide[1],
                 x0, bot.y, z0, uvSide[2], uvSide[1],
                 x1, bot.y, z1, uvSide[0], uvSide[3],
-                0f, -1f, 0f, tintR * bs, tintG * bs, tintB * bs
+                0f, -1f, 0f, tintR * 0.85f, tintG * 0.85f, tintB * 0.85f
             )
         }
         // Top cap (outward +Y normal)
         val top = rings.last()
-        val ts = top.shade
         for (s in 0 until segments) {
             val a0 = (2.0 * PI * s / segments).toFloat()
             val a1 = (2.0 * PI * (s + 1) / segments).toFloat()
@@ -169,7 +160,7 @@ object HaseebCharacterMesh {
                 0f, top.y, top.zOffset, uvBack[0], uvBack[1],
                 x1, top.y, z1, uvBack[2], uvBack[1],
                 x0, top.y, z0, uvBack[0], uvBack[3],
-                0f, 1f, 0f, tintR * ts, tintG * ts, tintB * ts
+                0f, 1f, 0f, tintR, tintG, tintB
             )
         }
     }
@@ -179,13 +170,13 @@ object HaseebCharacterMesh {
         val head = LowPolyMeshBuilder().apply {
             addOrganicRings(
                 rings = listOf(
-                    Ring(y = -0.07f, rx = 0.056f, rz = 0.058f, zOffset = -0.010f, shade = 0.76f),                    // sinewy neck base (crevice AO)
-                    Ring(y = -0.01f, rx = 0.060f, rz = 0.070f, zOffset = 0.010f, shade = 0.86f),                     // narrow chin / jaw under-shadow
-                    Ring(y = 0.075f, rx = 0.095f, rz = 0.114f, zOffset = 0.018f, nosePinch = 0.016f, shade = 1.0f),  // gaunt cheeks / nose tip
-                    Ring(y = 0.148f, rx = 0.112f, rz = 0.122f, zOffset = 0.014f, nosePinch = 0.025f, shade = 1.0f),  // cheekbones / nose bridge
-                    Ring(y = 0.215f, rx = 0.115f, rz = 0.128f, zOffset = 0.012f, nosePinch = 0.014f, shade = 0.98f), // overhanging brow ridge
-                    Ring(y = 0.278f, rx = 0.096f, rz = 0.108f, zOffset = -0.004f, shade = 0.95f),                    // upper skull
-                    Ring(y = 0.328f, rx = 0.048f, rz = 0.056f, zOffset = -0.010f, shade = 0.92f)                     // crown
+                    Ring(y = -0.07f, rx = 0.056f, rz = 0.058f, zOffset = -0.010f),                     // sinewy neck base
+                    Ring(y = -0.01f, rx = 0.060f, rz = 0.070f, zOffset = 0.010f),                      // narrow chin / jaw
+                    Ring(y = 0.075f, rx = 0.095f, rz = 0.114f, zOffset = 0.018f, nosePinch = 0.016f),  // gaunt cheeks / nose tip
+                    Ring(y = 0.148f, rx = 0.112f, rz = 0.122f, zOffset = 0.014f, nosePinch = 0.025f),  // cheekbones / nose bridge
+                    Ring(y = 0.215f, rx = 0.115f, rz = 0.128f, zOffset = 0.012f, nosePinch = 0.014f),  // overhanging brow ridge
+                    Ring(y = 0.278f, rx = 0.096f, rz = 0.108f, zOffset = -0.004f),                     // upper skull
+                    Ring(y = 0.328f, rx = 0.048f, rz = 0.056f, zOffset = -0.010f)                      // crown
                 ),
                 segments = 16,
                 uvFront = UV_FACE_FRONT,
@@ -209,8 +200,8 @@ object HaseebCharacterMesh {
             // Fitted sweatpant pelvis/hip bridge matching thigh fabric (no black rectangle over crotch)
             addOrganicRings(
                 rings = listOf(
-                    Ring(y = -0.075f, rx = 0.162f, rz = 0.098f, zOffset = 0.000f, shade = 0.88f),
-                    Ring(y = -0.015f, rx = 0.170f, rz = 0.106f, zOffset = 0.000f, shade = 0.78f)
+                    Ring(y = -0.075f, rx = 0.162f, rz = 0.098f, zOffset = 0.000f),
+                    Ring(y = -0.015f, rx = 0.170f, rz = 0.106f, zOffset = 0.000f)
                 ),
                 segments = 14,
                 uvFront = UV_PANTS_PLAIN,
@@ -220,8 +211,8 @@ object HaseebCharacterMesh {
             // Subtle fitted hoodie bottom hem band matching belly/back charcoal shade
             addOrganicRings(
                 rings = listOf(
-                    Ring(y = -0.022f, rx = 0.174f, rz = 0.110f, zOffset = 0.000f, shade = 0.84f),
-                    Ring(y = 0.018f, rx = 0.176f, rz = 0.112f, zOffset = 0.001f, shade = 0.94f)
+                    Ring(y = -0.022f, rx = 0.174f, rz = 0.110f, zOffset = 0.000f),
+                    Ring(y = 0.018f, rx = 0.176f, rz = 0.112f, zOffset = 0.001f)
                 ),
                 segments = 14,
                 uvFront = UV_TORSO_HEM_FRONT,
@@ -231,11 +222,11 @@ object HaseebCharacterMesh {
             // Broad shouldered coat torso
             addOrganicRings(
                 rings = listOf(
-                    Ring(y = 0.00f, rx = 0.174f, rz = 0.110f, zOffset = 0.00f, shade = 0.88f),
-                    Ring(y = 0.16f, rx = 0.156f, rz = 0.105f, zOffset = 0.012f, shade = 0.96f),
-                    Ring(y = 0.38f, rx = 0.212f, rz = 0.134f, zOffset = 0.028f, shade = 1.00f),
-                    Ring(y = 0.56f, rx = 0.244f, rz = 0.128f, zOffset = 0.038f, shade = 1.00f),
-                    Ring(y = 0.65f, rx = 0.118f, rz = 0.092f, zOffset = 0.030f, shade = 0.82f)
+                    Ring(y = 0.00f, rx = 0.174f, rz = 0.110f, zOffset = 0.00f),
+                    Ring(y = 0.16f, rx = 0.156f, rz = 0.105f, zOffset = 0.012f),
+                    Ring(y = 0.38f, rx = 0.212f, rz = 0.134f, zOffset = 0.028f),
+                    Ring(y = 0.56f, rx = 0.244f, rz = 0.128f, zOffset = 0.038f),
+                    Ring(y = 0.65f, rx = 0.118f, rz = 0.092f, zOffset = 0.030f)
                 ),
                 segments = 14,
                 uvFront = UV_TORSO_FRONT,
@@ -314,10 +305,10 @@ object HaseebCharacterMesh {
         fun buildUpperArm(): FloatArray = LowPolyMeshBuilder().apply {
             addOrganicRings(
                 rings = listOf(
-                    Ring(y = -0.29f, rx = 0.056f, rz = 0.058f, shade = 0.88f),
-                    Ring(y = -0.15f, rx = 0.065f, rz = 0.066f, shade = 0.98f),
-                    Ring(y = -0.02f, rx = 0.072f, rz = 0.072f, shade = 1.00f),
-                    Ring(y = 0.05f, rx = 0.078f, rz = 0.074f, shade = 0.84f)
+                    Ring(y = -0.29f, rx = 0.056f, rz = 0.058f),
+                    Ring(y = -0.15f, rx = 0.065f, rz = 0.066f),
+                    Ring(y = -0.02f, rx = 0.072f, rz = 0.072f),
+                    Ring(y = 0.05f, rx = 0.078f, rz = 0.074f)
                 ),
                 segments = 12,
                 uvFront = UV_SLEEVE,
@@ -330,20 +321,20 @@ object HaseebCharacterMesh {
             // Forearm sleeve
             addOrganicRings(
                 rings = listOf(
-                    Ring(y = -0.23f, rx = 0.042f, rz = 0.042f, shade = 0.86f),
-                    Ring(y = -0.11f, rx = 0.049f, rz = 0.050f, shade = 0.98f),
-                    Ring(y = 0.02f, rx = 0.056f, rz = 0.056f, shade = 0.86f)
+                    Ring(y = -0.23f, rx = 0.042f, rz = 0.042f),
+                    Ring(y = -0.11f, rx = 0.049f, rz = 0.050f),
+                    Ring(y = 0.02f, rx = 0.056f, rz = 0.056f)
                 ),
                 segments = 10,
                 uvFront = UV_SLEEVE,
                 uvBack = UV_HOODIE_SIDE,
                 uvSide = UV_SLEEVE
             )
-            // Rolled wrist cuff band (deeper crease shadow under forearm fold)
+            // Rolled wrist cuff band
             addOrganicRings(
                 rings = listOf(
-                    Ring(y = -0.255f, rx = 0.046f, rz = 0.046f, shade = 0.86f),
-                    Ring(y = -0.220f, rx = 0.047f, rz = 0.047f, shade = 0.78f)
+                    Ring(y = -0.255f, rx = 0.046f, rz = 0.046f),
+                    Ring(y = -0.220f, rx = 0.047f, rz = 0.047f)
                 ),
                 segments = 10,
                 uvFront = UV_HOODIE_DARK,
@@ -354,9 +345,9 @@ object HaseebCharacterMesh {
             // Bony palm + tapered clutching fingers
             addOrganicRings(
                 rings = listOf(
-                    Ring(y = -0.41f, rx = 0.018f, rz = 0.036f, zOffset = 0.024f, shade = 0.94f),
-                    Ring(y = -0.34f, rx = 0.030f, rz = 0.054f, zOffset = 0.014f, shade = 1.00f),
-                    Ring(y = -0.25f, rx = 0.038f, rz = 0.042f, zOffset = 0.0f, shade = 0.82f)
+                    Ring(y = -0.41f, rx = 0.018f, rz = 0.036f, zOffset = 0.024f),
+                    Ring(y = -0.34f, rx = 0.030f, rz = 0.054f, zOffset = 0.014f),
+                    Ring(y = -0.25f, rx = 0.038f, rz = 0.042f, zOffset = 0.0f)
                 ),
                 segments = 10,
                 uvFront = UV_SKIN,
@@ -368,9 +359,9 @@ object HaseebCharacterMesh {
         fun buildThigh(): FloatArray = LowPolyMeshBuilder().apply {
             addOrganicRings(
                 rings = listOf(
-                    Ring(y = -0.41f, rx = 0.076f, rz = 0.080f, shade = 0.90f),
-                    Ring(y = -0.22f, rx = 0.090f, rz = 0.094f, shade = 1.00f),
-                    Ring(y = 0.02f, rx = 0.098f, rz = 0.100f, shade = 0.80f)
+                    Ring(y = -0.41f, rx = 0.076f, rz = 0.080f),
+                    Ring(y = -0.22f, rx = 0.090f, rz = 0.094f),
+                    Ring(y = 0.02f, rx = 0.098f, rz = 0.100f)
                 ),
                 segments = 12,
                 uvFront = UV_PANTS_THIGH,
@@ -383,21 +374,21 @@ object HaseebCharacterMesh {
             // Trouser shin + cuff flare (clean matching dark sweatpant cloth, no duplicate stripes)
             addOrganicRings(
                 rings = listOf(
-                    Ring(y = -0.31f, rx = 0.060f, rz = 0.064f, shade = 0.82f),
-                    Ring(y = -0.16f, rx = 0.069f, rz = 0.073f, shade = 0.98f),
-                    Ring(y = 0.02f, rx = 0.076f, rz = 0.078f, shade = 0.90f)
+                    Ring(y = -0.31f, rx = 0.060f, rz = 0.064f),
+                    Ring(y = -0.16f, rx = 0.069f, rz = 0.073f),
+                    Ring(y = 0.02f, rx = 0.076f, rz = 0.078f)
                 ),
                 segments = 12,
                 uvFront = UV_PANTS_PLAIN,
                 uvBack = UV_PANTS_PLAIN,
                 uvSide = UV_PANTS_PLAIN
             )
-            // Heavy boot shaft, ankle & rounded toe box (floor contact AO near sole)
+            // Heavy boot shaft, ankle & rounded toe box
             addOrganicRings(
                 rings = listOf(
-                    Ring(y = -0.405f, rx = 0.060f, rz = 0.118f, zOffset = 0.048f, shade = 0.74f),
-                    Ring(y = -0.355f, rx = 0.057f, rz = 0.110f, zOffset = 0.042f, shade = 0.96f),
-                    Ring(y = -0.295f, rx = 0.054f, rz = 0.068f, zOffset = 0.012f, shade = 0.84f)
+                    Ring(y = -0.405f, rx = 0.060f, rz = 0.118f, zOffset = 0.048f),
+                    Ring(y = -0.355f, rx = 0.057f, rz = 0.110f, zOffset = 0.042f),
+                    Ring(y = -0.295f, rx = 0.054f, rz = 0.068f, zOffset = 0.012f)
                 ),
                 segments = 10,
                 uvFront = UV_PANTS_DARK,

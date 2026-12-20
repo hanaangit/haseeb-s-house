@@ -1828,20 +1828,16 @@ class HouseRenderer(
                 fun boxC(bx: Float, by: Float, bz: Float, sx: Float, sy: Float, sz: Float, r: Float, g: Float, b: Float) {
                     addBox(bx - sx * 0.5f, by - sy * 0.5f, bz - sz * 0.5f, bx + sx * 0.5f, by + sy * 0.5f, bz + sz * 0.5f, r, g, b, TextureAtlasBuilder.MAT_OAK_FURNITURE, 0.06f)
                 }
-                fun chamferFrontC(bx: Float, by: Float, bz: Float, sx: Float, sy: Float, sz: Float, r: Float, g: Float, b: Float) {
-                    addChamferedBox(bx - sx * 0.5f, by - sy * 0.5f, bz - sz * 0.5f, bx + sx * 0.5f, by + sy * 0.5f, bz + sz * 0.5f, bevel = 0.006f, r = r, g = g, b = b, tileIndex = TextureAtlasBuilder.MAT_OAK_FURNITURE, faceShade = 0.05f, bevelBottom = true, edgeWear = 0.08f)
-                }
-                boxC(0f, -h * 0.5f + botT * 0.5f, 0f, w - 0.008f, botT, d - 0.008f, cr * 0.84f, cg * 0.82f, cb * 0.80f)
-                // Deepened recessed interior drawer floor liner for convincing inside-box AO
-                boxC(0f, -h * 0.5f + botT + 0.002f, 0f, w - wallT * 2.15f, 0.010f, d - wallT * 2.15f, cr * 0.32f, cg * 0.27f, cb * 0.24f)
-                boxC(-w * 0.5f + wallT * 0.5f, sideCenterY, 0f, wallT, sideH + 0.004f, d, cr * 0.88f, cg * 0.86f, cb * 0.84f)
-                boxC(w * 0.5f - wallT * 0.5f, sideCenterY, 0f, wallT, sideH + 0.004f, d, cr * 0.88f, cg * 0.86f, cb * 0.84f)
-                boxC(0f, sideCenterY, -d * 0.5f + wallT * 0.5f, w - wallT * 2.04f, sideH + 0.004f, wallT, cr * 0.94f, cg * 0.92f, cb * 0.90f)
-                boxC(0f, sideCenterY, d * 0.5f - wallT * 0.5f, w - wallT * 2.04f, sideH + 0.004f, wallT, cr * 0.94f, cg * 0.92f, cb * 0.90f)
+                boxC(0f, -h * 0.5f + botT * 0.5f, 0f, w - 0.008f, botT, d - 0.008f, cr * 0.88f, cg * 0.86f, cb * 0.84f)
+                boxC(0f, -h * 0.5f + botT + 0.002f, 0f, w - wallT * 2.15f, 0.010f, d - wallT * 2.15f, cr * 0.42f, cg * 0.36f, cb * 0.32f)
+                boxC(-w * 0.5f + wallT * 0.5f, sideCenterY, 0f, wallT, sideH + 0.004f, d, cr * 0.94f, cg * 0.92f, cb * 0.90f)
+                boxC(w * 0.5f - wallT * 0.5f, sideCenterY, 0f, wallT, sideH + 0.004f, d, cr * 0.94f, cg * 0.92f, cb * 0.90f)
+                boxC(0f, sideCenterY, -d * 0.5f + wallT * 0.5f, w - wallT * 2.04f, sideH + 0.004f, wallT, cr, cg, cb)
+                boxC(0f, sideCenterY, d * 0.5f - wallT * 0.5f, w - wallT * 2.04f, sideH + 0.004f, wallT, cr, cg, cb)
                 when {
                     drawer.slideDir.x > 0.5f -> {
                         val fx = w * 0.5f - 0.006f
-                        chamferFrontC(fx, 0f, 0f, frontThick, h + 0.018f, d + 0.022f, minOf(1f, cr * 1.06f), minOf(1f, cg * 1.05f), minOf(1f, cb * 1.04f))
+                        boxC(fx, 0f, 0f, frontThick, h + 0.018f, d + 0.022f, minOf(1f, cr * 1.06f), minOf(1f, cg * 1.05f), minOf(1f, cb * 1.04f))
                         boxC(fx + 0.019f, h * 0.36f, 0f, 0.008f, 0.014f, d - 0.056f, trimR, trimG, trimB)
                         boxC(fx + 0.019f, -h * 0.36f, 0f, 0.008f, 0.014f, d - 0.056f, trimR, trimG, trimB)
                         boxC(fx + 0.019f, 0f, d * 0.40f, 0.008f, vertTrimH, 0.014f, trimR, trimG, trimB)
@@ -1849,7 +1845,7 @@ class HouseRenderer(
                     }
                     drawer.slideDir.x < -0.5f -> {
                         val fx = -w * 0.5f + 0.006f
-                        chamferFrontC(fx, 0f, 0f, frontThick, h + 0.018f, d + 0.022f, minOf(1f, cr * 1.06f), minOf(1f, cg * 1.05f), minOf(1f, cb * 1.04f))
+                        boxC(fx, 0f, 0f, frontThick, h + 0.018f, d + 0.022f, minOf(1f, cr * 1.06f), minOf(1f, cg * 1.05f), minOf(1f, cb * 1.04f))
                         boxC(fx - 0.019f, h * 0.36f, 0f, 0.008f, 0.014f, d - 0.056f, trimR, trimG, trimB)
                         boxC(fx - 0.019f, -h * 0.36f, 0f, 0.008f, 0.014f, d - 0.056f, trimR, trimG, trimB)
                         boxC(fx - 0.019f, 0f, d * 0.40f, 0.008f, vertTrimH, 0.014f, trimR, trimG, trimB)
@@ -1857,7 +1853,7 @@ class HouseRenderer(
                     }
                     drawer.slideDir.z > 0.5f -> {
                         val fz = d * 0.5f - 0.006f
-                        chamferFrontC(0f, 0f, fz, w + 0.022f, h + 0.018f, frontThick, minOf(1f, cr * 1.06f), minOf(1f, cg * 1.05f), minOf(1f, cb * 1.04f))
+                        boxC(0f, 0f, fz, w + 0.022f, h + 0.018f, frontThick, minOf(1f, cr * 1.06f), minOf(1f, cg * 1.05f), minOf(1f, cb * 1.04f))
                         boxC(0f, h * 0.36f, fz + 0.019f, w - 0.056f, 0.014f, 0.008f, trimR, trimG, trimB)
                         boxC(0f, -h * 0.36f, fz + 0.019f, w - 0.056f, 0.014f, 0.008f, trimR, trimG, trimB)
                         boxC(w * 0.40f, 0f, fz + 0.019f, 0.014f, vertTrimH, 0.008f, trimR, trimG, trimB)
@@ -1865,7 +1861,7 @@ class HouseRenderer(
                     }
                     else -> {
                         val fz = -d * 0.5f + 0.006f
-                        chamferFrontC(0f, 0f, fz, w + 0.022f, h + 0.018f, frontThick, minOf(1f, cr * 1.06f), minOf(1f, cg * 1.05f), minOf(1f, cb * 1.04f))
+                        boxC(0f, 0f, fz, w + 0.022f, h + 0.018f, frontThick, minOf(1f, cr * 1.06f), minOf(1f, cg * 1.05f), minOf(1f, cb * 1.04f))
                         boxC(0f, h * 0.36f, fz - 0.019f, w - 0.056f, 0.014f, 0.008f, trimR, trimG, trimB)
                         boxC(0f, -h * 0.36f, fz - 0.019f, w - 0.056f, 0.014f, 0.008f, trimR, trimG, trimB)
                         boxC(w * 0.40f, 0f, fz - 0.019f, 0.014f, vertTrimH, 0.008f, trimR, trimG, trimB)

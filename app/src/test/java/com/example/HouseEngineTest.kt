@@ -17,8 +17,6 @@ import com.example.game.model.TargetFps
 import com.example.game.model.Vec3
 import com.example.game.model.WaypointNode
 import com.example.game.model.physicsSpec
-import com.example.game.render.HaseebCharacterMesh
-import com.example.game.render.HouseShader
 import com.example.game.render.MeshShapes
 import com.example.game.render.ObjMeshLoader
 import com.example.game.render.TextureAtlasBuilder
@@ -2905,101 +2903,6 @@ class HouseEngineTest {
         assertFalse(engine.isDay1PleaActive)
 
         audio.release()
-    }
-
-    @Test
-    fun edgeWearAndAmbientOcclusionBakeValidlyWithoutCorruptingTerrainOrShaders() {
-        // Verify GLES 2.0 shader safety & edge wear / AO uniforms & varyings
-        assertTrue(HouseShader.VERTEX_SHADER.contains("vLocalPos"))
-        assertTrue(HouseShader.FRAGMENT_SHADER.contains("vLocalPos"))
-        assertTrue(HouseShader.FRAGMENT_SHADER.contains("bevelEdge"))
-        assertTrue(HouseShader.FRAGMENT_SHADER.contains("contactAo"))
-        assertFalse("GLES 2.0 shader must not rely on dFdx/dFdy", HouseShader.FRAGMENT_SHADER.contains("dFdx"))
-        assertFalse("GLES 2.0 shader must not rely on dFdx/dFdy", HouseShader.FRAGMENT_SHADER.contains("dFdy"))
-
-        val world = HouseLayoutBuilder.build(seed = 42L)
-        assertTrue("World should contain static batches", world.staticBatches.isNotEmpty())
-
-        for ((matId, verts) in world.staticBatches) {
-            assertEquals("Static batch $matId must align to 11 floats/vertex", 0, verts.size % 11)
-            for (i in verts.indices step 11) {
-                val r = verts[i + 8]
-                val g = verts[i + 9]
-                val b = verts[i + 10]
-                assertTrue("Vertex colors must be finite in [0,1] for mat $matId", r.isFinite() && g.isFinite() && b.isFinite() && r in 0f..1f && g in 0f..1f && b in 0f..1f)
-            }
-        }
-
-        // Oak floors should exhibit baked AO contrast near walls/furniture vs open center floor
-        val oakFloorVerts = world.staticBatches[TextureAtlasBuilder.TILE_OAK_FLOOR]!!
-        var minFloorShade = 1f
-        var maxFloorShade = 0f
-        for (i in oakFloorVerts.indices step 11) {
-            val lum = (oakFloorVerts[i + 8] + oakFloorVerts[i + 9] + oakFloorVerts[i + 10]) / 3f
-            if (lum < minFloorShade) minFloorShade = lum
-            if (lum > maxFloorShade) maxFloorShade = lum
-        }
-        assertTrue("Floor vertices near walls/furniture must show baked AO darkening ($minFloorShade)", minFloorShade < 0.90f)
-        assertTrue("Open center floor vertices must stay bright ($maxFloorShade)", maxFloorShade > 0.95f)
-
-        // Emissive lamps must NOT be darkened by AO baking (verify both world batch peak and isolated AO skip)
-        val lampVerts = world.staticBatches[TextureAtlasBuilder.TILE_LAMP_GLOW]!!
-        val lampMaxR = (0 until lampVerts.size step 11).maxOf { lampVerts[it + 8] }
-        assertTrue("Lamp glow peak R must stay unshaded ($lampMaxR)", lampMaxR >= 0.99f)
-        val isoAoMesh = com.example.game.render.MultiMaterialMeshBuilder().apply {
-            addBox(0f, 0f, 0f, 1f, 0.2f, 1f, 1f, 1f, 1f, TextureAtlasBuilder.TILE_OAK_FLOOR, faceShade = 0f)
-            addBox(0f, 0f, 0f, 1f, 0.2f, 1f, 1f, 1f, 1f, TextureAtlasBuilder.TILE_LAMP_GLOW, faceShade = 0f)
-            bakeWorldAmbientOcclusion(listOf(Aabb(-0.2f, 0.1f, -0.2f, 1.2f, 1.5f, 1.2f)))
-        }.toBatchMap()
-        val floorTestR = isoAoMesh[TextureAtlasBuilder.TILE_OAK_FLOOR]!![8]
-        val lampTestR = isoAoMesh[TextureAtlasBuilder.TILE_LAMP_GLOW]!![8]
-        assertTrue("Isolated floor inside occluder should darken ($floorTestR)", floorTestR < 0.92f)
-        assertEquals("Isolated emissive lamp must remain untouched by AO", 1f, lampTestR, 0.0001f)
-
-        // Terrain splat vertex colors must stay intact (some vertices have pure grass (r > 0.5, g == 0, b == 0))
-        val terrainVerts = world.staticBatches[TextureAtlasBuilder.MAT_BACKYARD_TERRAIN]!!
-        var hasPureGrassVertex = false
-        for (i in terrainVerts.indices step 11) {
-            if (terrainVerts[i + 8] > 0.5f && terrainVerts[i + 9] == 0f && terrainVerts[i + 10] == 0f) {
-                hasPureGrassVertex = true
-                break
-            }
-        }
-        assertTrue("MAT_BACKYARD_TERRAIN splat weights must be excluded from AO RGB scaling", hasPureGrassVertex)
-
-        // Validate sculpted doors/props & Haseeb character parts for stride, finite values, and crevice shading contrast
-        val propMeshes = listOf(
-            MeshShapes.buildSculptedWoodDoorLeaf(),
-            MeshShapes.buildSculptedIronGateLeaf(),
-            MeshShapes.buildSculptedSafeDoorLeaf(),
-            MeshShapes.buildDoorLeverHandle(),
-            MeshShapes.buildKeyMesh(0.92f, 0.76f, 0.30f, 0),
-            MeshShapes.buildTableLamp(),
-            MeshShapes.buildBrassCandlestick(),
-            MeshShapes.buildMetalKettle(),
-            MeshShapes.buildVintageRadio(),
-            MeshShapes.buildPorcelainMug()
-        )
-        for (m in propMeshes) {
-            assertTrue(m.isNotEmpty())
-            assertEquals(0, m.size % 11)
-            for (v in m) assertTrue(v.isFinite())
-        }
-
-        val haseebParts = HaseebCharacterMesh.buildAllParts()
-        val partArrays = listOf(
-            haseebParts.head, haseebParts.torso,
-            haseebParts.leftUpperArm, haseebParts.leftForearm,
-            haseebParts.rightUpperArm, haseebParts.rightForearm,
-            haseebParts.leftThigh, haseebParts.leftShin,
-            haseebParts.rightThigh, haseebParts.rightShin,
-            HaseebCharacterMesh.buildGrannyBat()
-        )
-        for (p in partArrays) {
-            assertTrue(p.isNotEmpty())
-            assertEquals(0, p.size % 11)
-            for (v in p) assertTrue(v.isFinite())
-        }
     }
 }
 

@@ -22,25 +22,25 @@ object MeshShapes {
         val topRailBot = 0.87f
         val botRailTop = 0.12f
 
-        // Core recessed central panel slab (deepened for natural panel-pocket AO around stiles & rails)
+        // Core recessed central panel slab (thinner than outer stiles/rails for 3D depth)
         b.addChamferedBox(
             stileW - 0.01f, botRailTop - 0.01f, 0.24f,
             1f - stileW + 0.01f, topRailBot + 0.01f, 0.76f,
-            bevel = 0.018f, r = 0.72f, g = 0.69f, b = 0.66f, faceShade = 0.04f, edgeWear = 0.04f
+            bevel = 0.018f, r = 0.88f, g = 0.85f, b = 0.82f, faceShade = 0.04f
         )
 
         // Outer vertical stiles (hinge + latch)
-        b.addChamferedBox(0f, 0f, 0f, stileW, 1f, 1f, bevel = 0.022f, r = 0.96f, g = 0.94f, b = 0.92f, edgeWear = 0.08f)
-        b.addChamferedBox(1f - stileW, 0f, 0f, 1f, 1f, 1f, bevel = 0.022f, r = 0.96f, g = 0.94f, b = 0.92f, edgeWear = 0.08f)
+        b.addChamferedBox(0f, 0f, 0f, stileW, 1f, 1f, bevel = 0.022f, r = 0.96f, g = 0.94f, b = 0.92f)
+        b.addChamferedBox(1f - stileW, 0f, 0f, 1f, 1f, 1f, bevel = 0.022f, r = 0.96f, g = 0.94f, b = 0.92f)
         // Center mullion stile
-        b.addChamferedBox(0.455f, botRailTop, 0.04f, 0.545f, topRailBot, 0.96f, bevel = 0.02f, r = 0.95f, g = 0.93f, b = 0.91f, edgeWear = 0.075f)
+        b.addChamferedBox(0.455f, botRailTop, 0.04f, 0.545f, topRailBot, 0.96f, bevel = 0.02f, r = 0.95f, g = 0.93f, b = 0.91f)
 
-        // Horizontal rails (bottom kick slightly weathered, mid lock rail, top rail)
-        b.addChamferedBox(stileW - 0.005f, 0f, 0f, 1f - stileW + 0.005f, botRailTop, 1f, bevel = 0.022f, r = 0.86f, g = 0.83f, b = 0.80f, edgeWear = 0.08f)
-        b.addChamferedBox(stileW - 0.005f, lockRailBot, 0.02f, 1f - stileW + 0.005f, lockRailTop, 0.98f, bevel = 0.02f, r = 0.95f, g = 0.93f, b = 0.91f, edgeWear = 0.08f)
-        b.addChamferedBox(stileW - 0.005f, topRailBot, 0f, 1f - stileW + 0.005f, 1f, 1f, bevel = 0.022f, r = 0.94f, g = 0.92f, b = 0.90f, edgeWear = 0.075f)
+        // Horizontal rails (bottom kick, mid lock rail, top rail)
+        b.addChamferedBox(stileW - 0.005f, 0f, 0f, 1f - stileW + 0.005f, botRailTop, 1f, bevel = 0.022f, r = 0.94f, g = 0.92f, b = 0.90f)
+        b.addChamferedBox(stileW - 0.005f, lockRailBot, 0.02f, 1f - stileW + 0.005f, lockRailTop, 0.98f, bevel = 0.02f, r = 0.95f, g = 0.93f, b = 0.91f)
+        b.addChamferedBox(stileW - 0.005f, topRailBot, 0f, 1f - stileW + 0.005f, 1f, 1f, bevel = 0.022f, r = 0.95f, g = 0.93f, b = 0.91f)
 
-        // 4 raised beveled relief panels (2 upper, 2 lower) on both faces with worn ridge highlights
+        // 4 raised beveled relief panels (2 upper, 2 lower) on both faces
         val panelCols = listOf(0.18f to 0.415f, 0.585f to 0.82f)
         val panelRows = listOf((botRailTop + 0.035f) to (lockRailBot - 0.035f), (lockRailTop + 0.035f) to (topRailBot - 0.035f))
         for ((px0, px1) in panelCols) {
@@ -49,17 +49,17 @@ object MeshShapes {
                     px0, py0, 0.08f,
                     px1, py1, 0.92f,
                     bevel = 0.035f, r = 1.0f, g = 0.97f, b = 0.94f,
-                    faceShade = 0.05f, bevelBottom = true, edgeWear = 0.085f
+                    faceShade = 0.05f, bevelBottom = true
                 )
             }
         }
 
         // Forged iron strap hinge plates on hinge stile (x = 0)
         for (hy in listOf(0.18f, 0.78f)) {
-            b.addChamferedBox(-0.012f, hy - 0.035f, -0.06f, 0.13f, hy + 0.035f, 1.06f, bevel = 0.01f, r = 0.25f, g = 0.24f, b = 0.26f, edgeWear = 0.09f)
+            b.addChamferedBox(-0.012f, hy - 0.035f, -0.06f, 0.13f, hy + 0.035f, 1.06f, bevel = 0.01f, r = 0.28f, g = 0.27f, b = 0.28f)
         }
         // Brass escutcheon backplate around lockset
-        b.addChamferedBox(0.83f, 0.405f, -0.045f, 0.92f, 0.515f, 1.045f, bevel = 0.012f, r = 0.92f, g = 0.75f, b = 0.30f, edgeWear = 0.085f)
+        b.addChamferedBox(0.83f, 0.405f, -0.045f, 0.92f, 0.515f, 1.045f, bevel = 0.012f, r = 0.92f, g = 0.75f, b = 0.30f)
 
         return b.toFloatArray()
     }
@@ -71,16 +71,16 @@ object MeshShapes {
     fun buildSculptedIronGateLeaf(): FloatArray {
         val b = LowPolyMeshBuilder(fullTextureUvMode = true)
         val frameR = 0.22f; val frameG = 0.24f; val frameB = 0.28f
-        val goldR = 0.80f; val goldG = 0.67f; val goldB = 0.34f
+        val goldR = 0.72f; val goldG = 0.60f; val goldB = 0.30f
 
-        // Heavy side stiles with worn bare-iron rim edge wear
-        b.addChamferedBox(0f, 0f, 0.05f, 0.055f, 0.94f, 0.95f, bevel = 0.012f, r = frameR, g = frameG, b = frameB, edgeWear = 0.085f)
-        b.addChamferedBox(0.945f, 0f, 0.05f, 1.0f, 0.94f, 0.95f, bevel = 0.012f, r = frameR, g = frameG, b = frameB, edgeWear = 0.085f)
+        // Heavy side stiles
+        b.addChamferedBox(0f, 0f, 0.05f, 0.055f, 0.94f, 0.95f, bevel = 0.012f, r = frameR, g = frameG, b = frameB)
+        b.addChamferedBox(0.945f, 0f, 0.05f, 1.0f, 0.94f, 0.95f, bevel = 0.012f, r = frameR, g = frameG, b = frameB)
 
         // Bottom solid kick plate + mid rail + top rail
-        b.addChamferedBox(0.05f, 0.01f, 0.08f, 0.95f, 0.11f, 0.92f, bevel = 0.015f, r = frameR * 0.82f, g = frameG * 0.82f, b = frameB * 0.84f, edgeWear = 0.08f)
-        b.addChamferedBox(0.05f, 0.43f, 0.14f, 0.95f, 0.49f, 0.86f, bevel = 0.012f, r = frameR, g = frameG, b = frameB, edgeWear = 0.08f)
-        b.addChamferedBox(0.05f, 0.86f, 0.12f, 0.95f, 0.92f, 0.88f, bevel = 0.012f, r = frameR, g = frameG, b = frameB, edgeWear = 0.08f)
+        b.addChamferedBox(0.05f, 0.01f, 0.08f, 0.95f, 0.11f, 0.92f, bevel = 0.015f, r = frameR * 0.92f, g = frameG * 0.92f, b = frameB * 0.92f)
+        b.addChamferedBox(0.05f, 0.43f, 0.14f, 0.95f, 0.49f, 0.86f, bevel = 0.012f, r = frameR, g = frameG, b = frameB)
+        b.addChamferedBox(0.05f, 0.86f, 0.12f, 0.95f, 0.92f, 0.88f, bevel = 0.012f, r = frameR, g = frameG, b = frameB)
 
         // 8 open-gap vertical forged wrought-iron pickets with arched top height & spear finials
         val count = 8
@@ -103,7 +103,7 @@ object MeshShapes {
         }
 
         // Riveted iron lockbox plate near latch side
-        b.addChamferedBox(0.79f, 0.39f, 0.02f, 0.95f, 0.53f, 0.98f, bevel = 0.012f, r = 0.16f, g = 0.17f, b = 0.20f, edgeWear = 0.085f)
+        b.addChamferedBox(0.79f, 0.39f, 0.02f, 0.95f, 0.53f, 0.98f, bevel = 0.012f, r = 0.18f, g = 0.19f, b = 0.22f)
         return b.toFloatArray()
     }
 
@@ -113,16 +113,16 @@ object MeshShapes {
      */
     fun buildSculptedSafeDoorLeaf(): FloatArray {
         val b = LowPolyMeshBuilder(fullTextureUvMode = true)
-        val steelR = 0.42f; val steelG = 0.45f; val steelB = 0.50f
-        val chromeR = 0.84f; val chromeG = 0.87f; val chromeB = 0.90f
+        val steelR = 0.44f; val steelG = 0.47f; val steelB = 0.52f
+        val chromeR = 0.82f; val chromeG = 0.85f; val chromeB = 0.88f
 
-        // Heavy beveled main vault slab with worn steel edge sheen
-        b.addChamferedBox(0f, 0f, 0.05f, 1.0f, 1.0f, 0.92f, bevel = 0.032f, r = steelR, g = steelG, b = steelB, bevelBottom = true, edgeWear = 0.095f)
-        // Recessed inner reinforcement plate on front (+Z) darkened slightly for crevice AO
-        b.addChamferedBox(0.10f, 0.10f, 0.82f, 0.90f, 0.90f, 1.0f, bevel = 0.024f, r = 0.29f, g = 0.32f, b = 0.37f, edgeWear = 0.085f)
+        // Heavy beveled main vault slab
+        b.addChamferedBox(0f, 0f, 0.05f, 1.0f, 1.0f, 0.92f, bevel = 0.032f, r = steelR, g = steelG, b = steelB, bevelBottom = true)
+        // Raised inner reinforcement plate on front (+Z)
+        b.addChamferedBox(0.10f, 0.10f, 0.82f, 0.90f, 0.90f, 1.0f, bevel = 0.024f, r = 0.36f, g = 0.39f, b = 0.44f)
 
         // Combination dial housing (upper center)
-        b.addOrientedBox(0.50f, 0.72f, 1.04f, 0.085f, 0.085f, 0.055f, r = 0.18f, g = 0.20f, b = 0.24f)
+        b.addOrientedBox(0.50f, 0.72f, 1.04f, 0.085f, 0.085f, 0.055f, r = 0.22f, g = 0.24f, b = 0.28f)
         b.addOrientedBox(0.50f, 0.72f, 1.09f, 0.055f, 0.055f, 0.035f, r = chromeR, g = chromeG, b = chromeB)
 
         // 4-spoke vault handwheel on front (+Z)
@@ -131,13 +131,13 @@ object MeshShapes {
             b.addOrientedBox(0.50f, 0.44f, 1.15f, 0.17f, 0.024f, 0.032f, rollDeg = aDeg, r = chromeR, g = chromeG, b = chromeB)
         }
         // Brass keyhole plate + hinge barrels
-        b.addChamferedBox(0.70f, 0.41f, 0.96f, 0.79f, 0.50f, 1.03f, bevel = 0.008f, r = 0.88f, g = 0.72f, b = 0.26f, edgeWear = 0.085f)
+        b.addChamferedBox(0.70f, 0.41f, 0.96f, 0.79f, 0.50f, 1.03f, bevel = 0.008f, r = 0.88f, g = 0.72f, b = 0.26f)
         for (hy in listOf(0.20f, 0.80f)) {
-            b.addCylinder(0.02f, hy - 0.06f, 0.96f, radius = 0.032f, height = 0.12f, segments = 8, r = 0.24f, g = 0.26f, b = 0.30f)
+            b.addCylinder(0.02f, hy - 0.06f, 0.96f, radius = 0.032f, height = 0.12f, segments = 8, r = 0.28f, g = 0.30f, b = 0.34f)
         }
         // Protruding chrome locking bolts on latch edge
         for (by in listOf(0.22f, 0.50f, 0.78f)) {
-            b.addChamferedBox(0.96f, by - 0.035f, 0.36f, 1.07f, by + 0.035f, 0.64f, bevel = 0.012f, r = chromeR, g = chromeG, b = chromeB, edgeWear = 0.095f)
+            b.addChamferedBox(0.96f, by - 0.035f, 0.36f, 1.07f, by + 0.035f, 0.64f, bevel = 0.012f, r = chromeR, g = chromeG, b = chromeB)
         }
         return b.toFloatArray()
     }
@@ -148,20 +148,20 @@ object MeshShapes {
      */
     fun buildDoorLeverHandle(): FloatArray {
         val b = LowPolyMeshBuilder()
-        // Long Georgian chamfered backplate with subtle patina darkening + worn rim
-        b.addChamferedBox(-0.025f, -0.078f, 0f, 0.025f, 0.056f, 0.011f, bevel = 0.005f, r = 0.80f, g = 0.63f, b = 0.23f, edgeWear = 0.085f)
+        // Long Georgian chamfered backplate
+        b.addChamferedBox(-0.025f, -0.078f, 0f, 0.025f, 0.056f, 0.011f, bevel = 0.005f, r = 0.88f, g = 0.70f, b = 0.26f)
         // Top & bottom brass mounting screws
-        b.addCylinder(0f, 0.042f, 0.008f, 0.0045f, 0.006f, 6, 0.58f, 0.44f, 0.16f)
-        b.addCylinder(0f, -0.064f, 0.008f, 0.0045f, 0.006f, 6, 0.58f, 0.44f, 0.16f)
+        b.addCylinder(0f, 0.042f, 0.008f, 0.0045f, 0.006f, 6, 0.65f, 0.50f, 0.18f)
+        b.addCylinder(0f, -0.064f, 0.008f, 0.0045f, 0.006f, 6, 0.65f, 0.50f, 0.18f)
         // Dark recessed keyhole escutcheon below handle
-        b.addChamferedBox(-0.007f, -0.052f, 0.008f, 0.007f, -0.024f, 0.013f, bevel = 0.002f, r = 0.11f, g = 0.10f, b = 0.09f)
-        // Turned circular rosette & stepped neck shank (crevice shadow between collar & plate)
-        b.addOrientedBox(0f, 0f, 0.015f, 0.019f, 0.019f, 0.006f, r = 0.86f, g = 0.70f, b = 0.28f)
-        b.addChamferedBox(-0.010f, -0.010f, 0.018f, 0.010f, 0.010f, 0.046f, bevel = 0.004f, r = 0.92f, g = 0.77f, b = 0.34f, edgeWear = 0.08f)
-        // Ergonomic stepped lever grip (brighter worn grip edge) + curved safety return tip
-        b.addChamferedBox(-0.098f, -0.011f, 0.038f, 0.012f, 0.011f, 0.057f, bevel = 0.005f, r = 0.96f, g = 0.82f, b = 0.38f, bevelBottom = true, edgeWear = 0.09f)
-        b.addChamferedBox(-0.072f, -0.013f, 0.040f, -0.024f, 0.013f, 0.059f, bevel = 0.004f, r = 0.98f, g = 0.85f, b = 0.44f, bevelBottom = true, edgeWear = 0.09f)
-        b.addOrientedBox(-0.103f, -0.002f, 0.037f, 0.014f, 0.009f, 0.011f, yawDeg = 28f, r = 0.88f, g = 0.72f, b = 0.30f)
+        b.addChamferedBox(-0.007f, -0.052f, 0.008f, 0.007f, -0.024f, 0.013f, bevel = 0.002f, r = 0.14f, g = 0.12f, b = 0.10f)
+        // Turned circular rosette & stepped neck shank
+        b.addOrientedBox(0f, 0f, 0.015f, 0.019f, 0.019f, 0.006f, r = 0.94f, g = 0.78f, b = 0.34f)
+        b.addChamferedBox(-0.010f, -0.010f, 0.018f, 0.010f, 0.010f, 0.046f, bevel = 0.004f, r = 0.95f, g = 0.80f, b = 0.36f)
+        // Ergonomic stepped lever grip + curved safety return tip
+        b.addChamferedBox(-0.098f, -0.011f, 0.038f, 0.012f, 0.011f, 0.057f, bevel = 0.005f, r = 0.96f, g = 0.82f, b = 0.38f, bevelBottom = true)
+        b.addChamferedBox(-0.072f, -0.013f, 0.040f, -0.024f, 0.013f, 0.059f, bevel = 0.004f, r = 0.98f, g = 0.84f, b = 0.42f, bevelBottom = true)
+        b.addOrientedBox(-0.103f, -0.002f, 0.037f, 0.014f, 0.009f, 0.011f, yawDeg = 28f, r = 0.90f, g = 0.74f, b = 0.32f)
         return b.toFloatArray()
     }
 
@@ -367,10 +367,10 @@ object MeshShapes {
                 rollDeg = roll, r = r, g = g, b = bCol
             )
         }
-        // Decorative bow bridge & collar rings (crevice recess darkened in center ring for real metallic depth)
-        b.addChamferedBox(-0.008f, 0.043f, -0.0055f, 0.008f, 0.050f, 0.0055f, bevel = 0.002f, r = hiR, g = hiG, b = hiB, edgeWear = 0.085f)
+        // Decorative bow bridge & collar rings
+        b.addChamferedBox(-0.008f, 0.043f, -0.0055f, 0.008f, 0.050f, 0.0055f, bevel = 0.002f, r = hiR, g = hiG, b = hiB)
         b.addCylinder(0f, 0.049f, 0f, 0.013f, 0.0045f, 10, hiR, hiG, hiB)
-        b.addCylinder(0f, 0.054f, 0f, 0.009f, 0.0045f, 10, r * 0.72f, g * 0.72f, bCol * 0.72f)
+        b.addCylinder(0f, 0.054f, 0f, 0.009f, 0.0045f, 10, r * 0.85f, g * 0.85f, bCol * 0.85f)
         b.addCylinder(0f, 0.059f, 0f, 0.012f, 0.0045f, 10, hiR, hiG, hiB)
 
         // Tapered shaft & rounded tip
@@ -381,7 +381,7 @@ object MeshShapes {
         when (variant) {
             1 -> {
                 // SAFE_KEY: precision double-bitted vault blade
-                b.addChamferedBox(0.005f, 0.108f, -0.005f, 0.017f, 0.148f, 0.005f, bevel = 0.0015f, r = hiR, g = hiG, b = hiB, edgeWear = 0.085f)
+                b.addChamferedBox(0.005f, 0.108f, -0.005f, 0.017f, 0.148f, 0.005f, bevel = 0.0015f, r = hiR, g = hiG, b = hiB)
                 for (ty in listOf(0.111f, 0.123f, 0.135f, 0.144f)) {
                     b.addBox(0.016f, ty - 0.003f, -0.0045f, 0.030f, ty + 0.003f, 0.0045f, r * 0.92f, g * 0.92f, bCol * 0.92f)
                 }
@@ -396,7 +396,7 @@ object MeshShapes {
             }
             else -> {
                 // PADLOCK_KEY: heavy brass 3-tooth stepped ward bit
-                b.addChamferedBox(0.005f, 0.114f, -0.005f, 0.018f, 0.148f, 0.005f, bevel = 0.0015f, r = r, g = g, b = bCol, edgeWear = 0.08f)
+                b.addChamferedBox(0.005f, 0.114f, -0.005f, 0.018f, 0.148f, 0.005f, bevel = 0.0015f, r = r, g = g, b = bCol)
                 b.addBox(0.017f, 0.114f, -0.0045f, 0.030f, 0.122f, 0.0045f, hiR, hiG, hiB)
                 b.addBox(0.017f, 0.126f, -0.0045f, 0.026f, 0.134f, 0.0045f, hiR, hiG, hiB)
                 b.addBox(0.017f, 0.138f, -0.0045f, 0.030f, 0.147f, 0.0045f, hiR, hiG, hiB)
@@ -407,7 +407,7 @@ object MeshShapes {
 
     fun buildTableLamp(): FloatArray {
         val b = LowPolyMeshBuilder()
-        // Turned brass pedestal + urn column + bronze socket cup with under-lip AO darkening
+        // Turned brass pedestal + urn column + bronze socket cup
         val stemProfile = listOf(
             0.072f to 0.000f,
             0.072f to 0.012f,
@@ -423,13 +423,11 @@ object MeshShapes {
             0.026f to 0.194f,
             0.024f to 0.214f
         )
-        b.addLatheProfile(0f, 0f, 0f, stemProfile, segments = 16, r = 0.86f, g = 0.68f, b = 0.30f, capBottom = true, capTop = true) { ring, yNorm ->
+        b.addLatheProfile(0f, 0f, 0f, stemProfile, segments = 16, r = 0.86f, g = 0.68f, b = 0.30f, capBottom = true, capTop = true) { _, yNorm ->
             when {
-                ring == 0 -> Triple(0.64f, 0.48f, 0.20f)
-                ring == 4 || ring == 5 || ring == 8 -> Triple(0.68f, 0.52f, 0.22f)
                 yNorm < 0.12f -> Triple(0.76f, 0.58f, 0.24f)
-                yNorm > 0.84f -> Triple(0.42f, 0.30f, 0.16f)
-                else -> Triple(0.92f, 0.74f, 0.34f)
+                yNorm > 0.84f -> Triple(0.46f, 0.34f, 0.18f)
+                else -> Triple(0.90f, 0.72f, 0.32f)
             }
         }
         // Brass pull-chain switch key + glowing frosted bulb + harp struts + top finial spire
@@ -439,7 +437,7 @@ object MeshShapes {
         b.addOrientedBox(0.048f, 0.258f, 0f, 0.003f, 0.064f, 0.003f, rollDeg = -8f, r = 0.76f, g = 0.60f, b = 0.26f)
         b.addTaperedCylinder(0f, 0.322f, 0f, 0.012f, 0.003f, 0.022f, 8, 0.92f, 0.76f, 0.30f)
 
-        // Hollow double-sided pleated lampshade (outer linen + inner liner + dark bronze trim rings)
+        // Hollow double-sided pleated lampshade (outer linen + inner glowing liner + bronze trim rings)
         val outerShade = listOf(
             0.123f to 0.194f,
             0.121f to 0.202f,
@@ -447,15 +445,13 @@ object MeshShapes {
             0.080f to 0.324f
         )
         b.addLatheProfile(0f, 0f, 0f, outerShade, segments = 16, r = 0.94f, g = 0.86f, b = 0.68f, capBottom = false, capTop = false) { ring, _ ->
-            if (ring == 0 || ring == 3) Triple(0.32f, 0.24f, 0.15f) else Triple(0.96f, 0.88f, 0.68f)
+            if (ring == 0 || ring == 3) Triple(0.38f, 0.28f, 0.18f) else Triple(0.96f, 0.88f, 0.68f)
         }
         val innerShade = listOf(
             0.076f to 0.324f,
             0.118f to 0.194f
         )
-        b.addLatheProfile(0f, 0f, 0f, innerShade, segments = 16, r = 0.98f, g = 0.90f, b = 0.70f, capBottom = false, capTop = false) { ring, _ ->
-            if (ring == 0) Triple(0.84f, 0.76f, 0.58f) else Triple(1.0f, 0.92f, 0.72f)
-        }
+        b.addLatheProfile(0f, 0f, 0f, innerShade, segments = 16, r = 1.0f, g = 0.92f, b = 0.72f, capBottom = false, capTop = false)
         return b.toFloatArray()
     }
 
@@ -478,18 +474,16 @@ object MeshShapes {
             0.014f to 0.264f,
             0.003f to 0.281f
         )
-        b.addLatheProfile(0f, 0f, 0f, profile, segments = 16, r = 0.90f, g = 0.74f, b = 0.30f, capBottom = true, capTop = true) { ring, yNorm ->
+        b.addLatheProfile(0f, 0f, 0f, profile, segments = 16, r = 0.90f, g = 0.74f, b = 0.30f, capBottom = true, capTop = true) { _, yNorm ->
             when {
-                ring == 0 || ring == 4 || ring == 6 || ring == 8 -> Triple(0.68f, 0.54f, 0.20f)
-                ring == 9 -> Triple(0.95f, 0.80f, 0.36f)
                 yNorm < 0.615f -> Triple(0.90f, 0.73f, 0.28f)
                 yNorm < 0.935f -> Triple(0.96f, 0.92f, 0.82f)
-                else -> Triple(0.18f, 0.14f, 0.12f)
+                else -> Triple(0.20f, 0.16f, 0.14f)
             }
         }
         // Curved brass finger carry ring handle on saucer edge
         b.addOrientedBox(-0.046f, 0.026f, 0f, 0.008f, 0.004f, 0.005f, rollDeg = -25f, r = 0.88f, g = 0.70f, b = 0.26f)
-        b.addOrientedBox(-0.052f, 0.040f, 0f, 0.0035f, 0.012f, 0.005f, rollDeg = 8f, r = 0.94f, g = 0.78f, b = 0.32f)
+        b.addOrientedBox(-0.052f, 0.040f, 0f, 0.0035f, 0.012f, 0.005f, rollDeg = 8f, r = 0.92f, g = 0.76f, b = 0.30f)
         b.addOrientedBox(-0.040f, 0.052f, 0f, 0.012f, 0.0035f, 0.005f, rollDeg = 18f, r = 0.88f, g = 0.70f, b = 0.26f)
         // Sculpted melted wax drips down the taper shaft
         b.addCylinder(0.015f, 0.214f, 0.004f, 0.0045f, 0.042f, 6, 0.94f, 0.88f, 0.74f)
@@ -511,28 +505,26 @@ object MeshShapes {
             0.018f to 0.136f,
             0.018f to 0.148f
         )
-        b.addLatheProfile(0f, 0f, 0f, profile, segments = 16, r = 0.76f, g = 0.46f, b = 0.28f, capBottom = true, capTop = true) { ring, yNorm ->
+        b.addLatheProfile(0f, 0f, 0f, profile, segments = 16, r = 0.76f, g = 0.46f, b = 0.28f, capBottom = true, capTop = true) { _, yNorm ->
             when {
-                ring == 0 -> Triple(0.46f, 0.26f, 0.16f)
-                ring == 4 -> Triple(0.58f, 0.44f, 0.22f)
                 yNorm < 0.24f -> Triple(0.64f, 0.36f, 0.22f)
-                yNorm < 0.56f -> Triple(0.86f, 0.54f, 0.32f)
-                yNorm < 0.82f -> Triple(0.90f, 0.74f, 0.34f)
-                else -> Triple(0.18f, 0.18f, 0.20f)
+                yNorm < 0.56f -> Triple(0.84f, 0.52f, 0.30f)
+                yNorm < 0.82f -> Triple(0.88f, 0.72f, 0.32f)
+                else -> Triple(0.20f, 0.20f, 0.22f)
             }
         }
         // Multi-segment curved gooseneck spout + brass whistle cap on +X
-        b.addOrientedBox(0.094f, 0.054f, 0f, 0.014f, 0.022f, 0.014f, rollDeg = -52f, r = 0.76f, g = 0.46f, b = 0.26f)
-        b.addOrientedBox(0.112f, 0.088f, 0f, 0.011f, 0.024f, 0.011f, rollDeg = -22f, r = 0.86f, g = 0.56f, b = 0.32f)
-        b.addOrientedBox(0.121f, 0.118f, 0f, 0.012f, 0.009f, 0.012f, rollDeg = -10f, r = 0.92f, g = 0.76f, b = 0.30f)
+        b.addOrientedBox(0.094f, 0.054f, 0f, 0.014f, 0.022f, 0.014f, rollDeg = -52f, r = 0.78f, g = 0.48f, b = 0.28f)
+        b.addOrientedBox(0.112f, 0.088f, 0f, 0.011f, 0.024f, 0.011f, rollDeg = -22f, r = 0.84f, g = 0.54f, b = 0.32f)
+        b.addOrientedBox(0.121f, 0.118f, 0f, 0.012f, 0.009f, 0.012f, rollDeg = -10f, r = 0.90f, g = 0.74f, b = 0.28f)
         // Riveted brass side ears + 5-segment arched overhead carrying bail handle with dark Bakelite grip
         for (sz in floatArrayOf(-0.072f, 0.072f)) {
-            b.addBox(-0.012f, 0.106f, sz - 0.008f, 0.012f, 0.122f, sz + 0.008f, 0.86f, 0.70f, 0.26f)
+            b.addBox(-0.012f, 0.106f, sz - 0.008f, 0.012f, 0.122f, sz + 0.008f, 0.88f, 0.72f, 0.28f)
             val sSign = if (sz > 0f) 1f else -1f
-            b.addOrientedBox(0f, 0.142f, sz * 1.06f, 0.007f, 0.024f, 0.007f, pitchDeg = -sSign * 16f, r = 0.34f, g = 0.36f, b = 0.40f)
-            b.addOrientedBox(0f, 0.168f, sz * 0.64f, 0.007f, 0.007f, 0.030f, pitchDeg = sSign * 26f, r = 0.34f, g = 0.36f, b = 0.40f)
+            b.addOrientedBox(0f, 0.142f, sz * 1.06f, 0.007f, 0.024f, 0.007f, pitchDeg = -sSign * 16f, r = 0.32f, g = 0.34f, b = 0.38f)
+            b.addOrientedBox(0f, 0.168f, sz * 0.64f, 0.007f, 0.007f, 0.030f, pitchDeg = sSign * 26f, r = 0.32f, g = 0.34f, b = 0.38f)
         }
-        b.addChamferedBox(-0.012f, 0.168f, -0.044f, 0.012f, 0.181f, 0.044f, bevel = 0.004f, r = 0.16f, g = 0.15f, b = 0.16f, bevelBottom = true, edgeWear = 0.07f)
+        b.addChamferedBox(-0.012f, 0.168f, -0.044f, 0.012f, 0.181f, 0.044f, bevel = 0.004f, r = 0.16f, g = 0.15f, b = 0.16f, bevelBottom = true)
         return b.toFloatArray()
     }
 
@@ -541,17 +533,17 @@ object MeshShapes {
         // 4 turned brass cabinet feet
         for (fx in floatArrayOf(-0.108f, 0.108f)) {
             for (fz in floatArrayOf(-0.046f, 0.046f)) {
-                b.addCylinder(fx, 0f, fz, 0.011f, 0.010f, 8, 0.82f, 0.66f, 0.24f)
+                b.addCylinder(fx, 0f, fz, 0.011f, 0.010f, 8, 0.84f, 0.68f, 0.26f)
             }
         }
-        // Walnut cabinet with worn varnish corners + recessed dark front baffle frame
-        b.addChamferedBox(-0.128f, 0.009f, -0.062f, 0.128f, 0.156f, 0.062f, bevel = 0.012f, r = 0.44f, g = 0.28f, b = 0.18f, bevelBottom = true, edgeWear = 0.085f)
-        b.addBox(-0.114f, 0.022f, 0.059f, 0.114f, 0.142f, 0.063f, 0.18f, 0.12f, 0.09f)
+        // Walnut cabinet + recessed dark front baffle frame
+        b.addChamferedBox(-0.128f, 0.009f, -0.062f, 0.128f, 0.156f, 0.062f, bevel = 0.012f, r = 0.44f, g = 0.28f, b = 0.18f, bevelBottom = true)
+        b.addBox(-0.114f, 0.022f, 0.059f, 0.114f, 0.142f, 0.063f, 0.22f, 0.15f, 0.11f)
         // Acoustic speaker cloth + 5 horizontal louvered brass-trimmed slats
-        b.addBox(-0.104f, 0.032f, 0.062f, 0.002f, 0.132f, 0.065f, 0.16f, 0.13f, 0.10f)
+        b.addBox(-0.104f, 0.032f, 0.062f, 0.002f, 0.132f, 0.065f, 0.20f, 0.16f, 0.12f)
         for (s in 0 until 5) {
             val sy = 0.038f + s * 0.020f
-            b.addChamferedBox(-0.102f, sy, 0.063f, 0.000f, sy + 0.009f, 0.068f, bevel = 0.002f, r = 0.72f, g = 0.56f, b = 0.34f, edgeWear = 0.075f)
+            b.addChamferedBox(-0.102f, sy, 0.063f, 0.000f, sy + 0.009f, 0.068f, bevel = 0.002f, r = 0.72f, g = 0.56f, b = 0.34f)
         }
         // Warm-lit frequency dial window + crimson tuning needle + brass bezel
         b.addBox(0.016f, 0.082f, 0.061f, 0.108f, 0.132f, 0.066f, 0.78f, 0.64f, 0.26f)
@@ -563,7 +555,7 @@ object MeshShapes {
             b.addOrientedBox(kx, 0.048f, 0.069f, 0.006f, 0.006f, 0.003f, r = 0.90f, g = 0.74f, b = 0.28f)
         }
         // Top leather carry handle + 2-stage telescoping chrome antenna with ball tip
-        b.addChamferedBox(-0.056f, 0.155f, -0.010f, 0.056f, 0.168f, 0.010f, bevel = 0.003f, r = 0.24f, g = 0.14f, b = 0.10f, edgeWear = 0.07f)
+        b.addChamferedBox(-0.056f, 0.155f, -0.010f, 0.056f, 0.168f, 0.010f, bevel = 0.003f, r = 0.24f, g = 0.14f, b = 0.10f)
         b.addCylinder(-0.095f, 0.154f, -0.028f, 0.008f, 0.018f, 8, 0.72f, 0.75f, 0.80f)
         b.addCylinder(-0.095f, 0.172f, -0.028f, 0.0048f, 0.065f, 6, 0.84f, 0.86f, 0.90f)
         b.addCylinder(-0.095f, 0.236f, -0.028f, 0.0032f, 0.056f, 6, 0.90f, 0.92f, 0.96f)
@@ -586,20 +578,19 @@ object MeshShapes {
         )
         b.addLatheProfile(0f, 0f, 0f, profile, segments = 16, r = 0.94f, g = 0.91f, b = 0.85f, capBottom = true, capTop = false) { ring, _ ->
             when (ring) {
-                0 -> Triple(0.68f, 0.64f, 0.56f)
+                0 -> Triple(0.82f, 0.78f, 0.70f)
                 4, 5 -> Triple(0.24f, 0.36f, 0.62f)
-                7, 8 -> Triple(0.54f, 0.48f, 0.42f)
                 else -> Triple(0.95f, 0.92f, 0.86f)
             }
         }
         // Dark coffee meniscus inside mug
-        b.addCylinder(0f, 0.084f, 0f, 0.036f, 0.004f, 12, 0.16f, 0.10f, 0.06f)
+        b.addCylinder(0f, 0.084f, 0f, 0.036f, 0.004f, 12, 0.18f, 0.11f, 0.07f)
         // Curved 5-segment C-loop porcelain handle (x <= 0.067 <= halfX 0.068)
         b.addOrientedBox(0.052f, 0.084f, 0f, 0.011f, 0.005f, 0.006f, rollDeg = -14f, r = 0.94f, g = 0.91f, b = 0.85f)
-        b.addOrientedBox(0.061f, 0.070f, 0f, 0.005f, 0.013f, 0.006f, rollDeg = 18f, r = 0.96f, g = 0.93f, b = 0.87f)
+        b.addOrientedBox(0.061f, 0.070f, 0f, 0.005f, 0.013f, 0.006f, rollDeg = 18f, r = 0.94f, g = 0.91f, b = 0.85f)
         b.addOrientedBox(0.062f, 0.050f, 0f, 0.005f, 0.012f, 0.006f, rollDeg = 0f, r = 0.92f, g = 0.89f, b = 0.83f)
-        b.addOrientedBox(0.057f, 0.032f, 0f, 0.005f, 0.011f, 0.006f, rollDeg = -28f, r = 0.88f, g = 0.85f, b = 0.79f)
-        b.addOrientedBox(0.049f, 0.024f, 0f, 0.008f, 0.005f, 0.006f, rollDeg = 16f, r = 0.86f, g = 0.83f, b = 0.77f)
+        b.addOrientedBox(0.057f, 0.032f, 0f, 0.005f, 0.011f, 0.006f, rollDeg = -28f, r = 0.92f, g = 0.89f, b = 0.83f)
+        b.addOrientedBox(0.049f, 0.024f, 0f, 0.008f, 0.005f, 0.006f, rollDeg = 16f, r = 0.92f, g = 0.89f, b = 0.83f)
         return b.toFloatArray()
     }
 
