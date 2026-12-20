@@ -18,6 +18,8 @@ class LowPolyMeshBuilder(
 
     val vertexCount: Int get() = data.size / FLOATS_PER_VERTEX
 
+    internal fun rawData(): ArrayList<Float> = data
+
     fun toFloatArray(): FloatArray = data.toFloatArray()
 
     fun addVertex(
@@ -126,10 +128,10 @@ class LowPolyMeshBuilder(
         val uvFront = floatArrayOf(0f, 0f, wx, wy)
         val uvSide = floatArrayOf(0f, 0f, wz, wy)
 
-        // Subdivide large architectural surfaces (<= 1.6m per quad, capped at 8 segments) for smooth vertex lighting
-        val subX = if (sx > 1.7f) (sx / 1.6f).toInt().coerceIn(2, 8) else 1
-        val subY = if (sy > 1.7f) (sy / 1.6f).toInt().coerceIn(2, 6) else 1
-        val subZ = if (sz > 1.7f) (sz / 1.6f).toInt().coerceIn(2, 8) else 1
+        // Subdivide large architectural surfaces for smooth vertex lighting and corner ambient occlusion
+        val subX = if (sx > 1.7f) (sx / 1.35f).toInt().coerceIn(2, 10) else 1
+        val subY = if (sy > 1.7f) (sy / 1.05f).toInt().coerceIn(3, 6) else 1
+        val subZ = if (sz > 1.7f) (sz / 1.35f).toInt().coerceIn(2, 10) else 1
 
         if (subX == 1 && subY == 1 && subZ == 1) {
             addUvBox(
@@ -297,7 +299,8 @@ class LowPolyMeshBuilder(
         tileIndex: Int = TextureAtlasBuilder.TILE_WHITE_SOLID,
         tileScaleMeters: Float = 0f,
         faceShade: Float = 0.04f,
-        bevelBottom: Boolean = false
+        bevelBottom: Boolean = false,
+        edgeWear: Float = 0.065f
     ) {
         val sx = maxX - minX
         val sy = maxY - minY
@@ -331,9 +334,9 @@ class LowPolyMeshBuilder(
         val topR = (r + faceShade).coerceIn(0f, 1f)
         val topG = (g + faceShade).coerceIn(0f, 1f)
         val topB = (b + faceShade).coerceIn(0f, 1f)
-        val bevelR = (r + faceShade * 0.4f).coerceIn(0f, 1f)
-        val bevelG = (g + faceShade * 0.4f).coerceIn(0f, 1f)
-        val bevelB = (b + faceShade * 0.4f).coerceIn(0f, 1f)
+        val bevelR = (r + faceShade * 0.4f + edgeWear).coerceIn(0f, 1f)
+        val bevelG = (g + faceShade * 0.4f + edgeWear * 0.92f).coerceIn(0f, 1f)
+        val bevelB = (b + faceShade * 0.4f + edgeWear * 0.80f).coerceIn(0f, 1f)
         val sideR = (r - faceShade * 0.4f).coerceIn(0f, 1f)
         val sideG = (g - faceShade * 0.4f).coerceIn(0f, 1f)
         val sideB = (b - faceShade * 0.4f).coerceIn(0f, 1f)
@@ -467,30 +470,30 @@ class LowPolyMeshBuilder(
             -d, d, 0f, bevelR, bevelG, bevelB
         )
 
-        // 6. Four top corner chamfer triangles
+        // 6. Four top corner chamfer triangles (carry worn bevel highlight)
         addTri(
             ix1, topBevelY, maxZ, uFor(ix1, maxZ, false), vFor(topBevelY, maxZ, false),
             maxX, topBevelY, iz1, uFor(maxX, iz1, false), vFor(topBevelY, iz1, false),
             ix1, maxY, iz1, uFor(ix1, iz1, false), vFor(maxY, iz1, true),
-            c3, c3, c3, topR, topG, topB
+            c3, c3, c3, bevelR, bevelG, bevelB
         )
         addTri(
             maxX, topBevelY, iz0, uFor(maxX, iz0, false), vFor(topBevelY, iz0, false),
             ix1, topBevelY, minZ, uFor(ix1, minZ, false), vFor(topBevelY, minZ, false),
             ix1, maxY, iz0, uFor(ix1, iz0, false), vFor(maxY, iz0, true),
-            c3, c3, -c3, topR, topG, topB
+            c3, c3, -c3, bevelR, bevelG, bevelB
         )
         addTri(
             ix0, topBevelY, minZ, uFor(ix0, minZ, false), vFor(topBevelY, minZ, false),
             minX, topBevelY, iz0, uFor(minX, iz0, false), vFor(topBevelY, iz0, false),
             ix0, maxY, iz0, uFor(ix0, iz0, false), vFor(maxY, iz0, true),
-            -c3, c3, -c3, topR, topG, topB
+            -c3, c3, -c3, bevelR, bevelG, bevelB
         )
         addTri(
             minX, topBevelY, iz1, uFor(minX, iz1, false), vFor(topBevelY, iz1, false),
             ix0, topBevelY, maxZ, uFor(ix0, maxZ, false), vFor(topBevelY, maxZ, false),
             ix0, maxY, iz1, uFor(ix0, iz1, false), vFor(maxY, iz1, true),
-            -c3, c3, c3, topR, topG, topB
+            -c3, c3, c3, bevelR, bevelG, bevelB
         )
 
         // 7. Optional bottom bevel edges & corner triangles
@@ -1119,11 +1122,12 @@ class MultiMaterialMeshBuilder {
         r: Float, g: Float, b: Float,
         materialId: Int,
         faceShade: Float = 0.04f,
-        bevelBottom: Boolean = false
+        bevelBottom: Boolean = false,
+        edgeWear: Float = 0.065f
     ) {
         val builder = bucket(materialId)
         val scale = if (isClampedTexture(materialId)) 0f else defaultTileScaleMeters(materialId)
-        builder.addChamferedBox(minX, minY, minZ, maxX, maxY, maxZ, bevel, r, g, b, materialId, scale, faceShade, bevelBottom)
+        builder.addChamferedBox(minX, minY, minZ, maxX, maxY, maxZ, bevel, r, g, b, materialId, scale, faceShade, bevelBottom, edgeWear)
     }
 
     fun addThreshold(
@@ -1382,6 +1386,171 @@ class MultiMaterialMeshBuilder {
             minX + 0.03f, gBaseY, zS, 0f, 1f,
             cx, ridgeY - 0.02f, zS, 0.5f, 0f,
             0f, 0f, -1f, gr * 0.72f, gg * 0.72f, gbl * 0.72f
+        )
+    }
+
+    /**
+     * Bakes physically grounded static corner, crevice, and under-furniture Ambient Occlusion
+     * into architectural and prop vertex colors once at level build time (0.00 ms GPU cost per frame).
+     */
+    fun bakeWorldAmbientOcclusion(
+        occluders: List<Aabb>,
+        skipMaterialIds: Set<Int> = DEFAULT_AO_SKIP_MATERIALS
+    ) {
+        if (occluders.isEmpty()) return
+
+        val gridMinX = -15f
+        val gridMaxX = 15f
+        val gridMinZ = -22f
+        val gridMaxZ = 14f
+        val cellCols = 30
+        val cellRows = 36
+        val grid = arrayOfNulls<IntArray>(cellCols * cellRows)
+        val cellLists = HashMap<Int, ArrayList<Int>>(256)
+
+        val validIndices = ArrayList<Int>(occluders.size)
+        for (i in occluders.indices) {
+            val b = occluders[i]
+            // Ignore ultra-thin micro slabs and sky/horizon boxes
+            if ((b.maxY - b.minY) < 0.03f && (b.maxX - b.minX) < 0.05f && (b.maxZ - b.minZ) < 0.05f) continue
+            validIndices.add(i)
+            val c0 = ((b.minX - 0.50f - gridMinX)).toInt().coerceIn(0, cellCols - 1)
+            val c1 = ((b.maxX + 0.50f - gridMinX)).toInt().coerceIn(0, cellCols - 1)
+            val r0 = ((b.minZ - 0.50f - gridMinZ)).toInt().coerceIn(0, cellRows - 1)
+            val r1 = ((b.maxZ + 0.50f - gridMinZ)).toInt().coerceIn(0, cellRows - 1)
+            for (r in r0..r1) {
+                val rowOff = r * cellCols
+                for (c in c0..c1) {
+                    cellLists.getOrPut(rowOff + c) { ArrayList(8) }.add(i)
+                }
+            }
+        }
+        for ((cellIdx, list) in cellLists) {
+            grid[cellIdx] = list.toIntArray()
+        }
+        if (validIndices.isEmpty()) return
+
+        val visitedStamp = IntArray(occluders.size)
+        var stamp = 0
+        val radius = 0.48f
+        val radiusSq = radius * radius
+
+        for ((matId, builder) in buckets) {
+            if (matId in skipMaterialIds) continue
+            val data = builder.rawData()
+            val count = data.size
+            var idx = 0
+            while (idx + 10 < count) {
+                val vx = data[idx]
+                val vy = data[idx + 1]
+                val vz = data[idx + 2]
+                val nx = data[idx + 3]
+                val ny = data[idx + 4]
+                val nz = data[idx + 5]
+
+                // Outside main manor + backyard grid skips spatial AO
+                if (vx < gridMinX || vx > gridMaxX || vz < gridMinZ || vz > gridMaxZ) {
+                    idx += LowPolyMeshBuilder.FLOATS_PER_VERTEX
+                    continue
+                }
+
+                val c = (vx - gridMinX).toInt().coerceIn(0, cellCols - 1)
+                val r = (vz - gridMinZ).toInt().coerceIn(0, cellRows - 1)
+                val candidates = grid[r * cellCols + c]
+                if (candidates != null && candidates.isNotEmpty()) {
+                    stamp++
+                    if (stamp == Int.MAX_VALUE) {
+                        visitedStamp.fill(0)
+                        stamp = 1
+                    }
+
+                    val px = vx + nx * 0.075f
+                    val py = vy + ny * 0.075f
+                    val pz = vz + nz * 0.075f
+                    var cornerOcc = 0f
+                    var underOcc = 0f
+
+                    for (k in candidates.indices) {
+                        val bIdx = candidates[k]
+                        if (visitedStamp[bIdx] == stamp) continue
+                        visitedStamp[bIdx] = stamp
+
+                        val b = occluders[bIdx]
+                        if (vy < b.minY - 0.65f || vy > b.maxY + 0.48f) continue
+
+                        // Anti-self-occlusion check: box must extend strictly in front of vertex tangent plane
+                        val ex = if (nx >= 0f) b.maxX else b.minX
+                        val ey = if (ny >= 0f) b.maxY else b.minY
+                        val ez = if (nz >= 0f) b.maxZ else b.minZ
+                        val maxProj = (ex - vx) * nx + (ey - vy) * ny + (ez - vz) * nz
+                        if (maxProj <= 0.045f) continue
+
+                        // Under-furniture / overhang vertical contact shadow onto upward surfaces
+                        if (ny > 0.55f &&
+                            vx >= b.minX - 0.14f && vx <= b.maxX + 0.14f &&
+                            vz >= b.minZ - 0.14f && vz <= b.maxZ + 0.14f
+                        ) {
+                            val gap = b.minY - vy
+                            if (gap in 0.06f..0.85f && (b.maxY - b.minY) > 0.04f) {
+                                val wVert = 1f - ((gap - 0.06f) / 0.79f)
+                                underOcc = maxOf(underOcc, 0.34f * wVert)
+                            }
+                        }
+
+                        // Corner & wall-seam crevice proximity around lifted probe p
+                        val cx = px.coerceIn(b.minX, b.maxX)
+                        val cy = py.coerceIn(b.minY, b.maxY)
+                        val cz = pz.coerceIn(b.minZ, b.maxZ)
+                        val dx = cx - px
+                        val dy = cy - py
+                        val dz = cz - pz
+                        val dSq = dx * dx + dy * dy + dz * dz
+                        if (dSq < radiusSq) {
+                            val inFront = (cx - vx) * nx + (cy - vy) * ny + (cz - vz) * nz
+                            if (inFront >= -0.025f) {
+                                val occWeight = if (dSq < 1e-5f) {
+                                    0.72f
+                                } else {
+                                    val d = sqrt(dSq)
+                                    val wDist = 1f - (d / radius)
+                                    val nDot = ((dx * nx + dy * ny + dz * nz) / d).coerceIn(0f, 1f)
+                                    wDist * wDist * (0.45f + 0.55f * nDot)
+                                }
+                                cornerOcc = minOf(0.40f, cornerOcc + occWeight * 0.24f)
+                            }
+                        }
+                    }
+
+                    val totalOcc = minOf(0.46f, cornerOcc + underOcc)
+                    if (totalOcc > 0.002f) {
+                        val ao = (1f - totalOcc).coerceIn(0.54f, 1f)
+                        val aoR = ao * (1f - 0.04f * totalOcc)
+                        val aoG = ao * (1f - 0.02f * totalOcc)
+                        val aoB = ao
+                        data[idx + 8] = (data[idx + 8] * aoR).coerceIn(0f, 1f)
+                        data[idx + 9] = (data[idx + 9] * aoG).coerceIn(0f, 1f)
+                        data[idx + 10] = (data[idx + 10] * aoB).coerceIn(0f, 1f)
+                    }
+                }
+                idx += LowPolyMeshBuilder.FLOATS_PER_VERTEX
+            }
+        }
+    }
+
+    companion object {
+        val DEFAULT_AO_SKIP_MATERIALS: Set<Int> = setOf(
+            TextureAtlasBuilder.TILE_LAMP_GLOW,
+            TextureAtlasBuilder.MAT_EXT_WINDOW_GLOW,
+            TextureAtlasBuilder.MAT_NIGHT_SKY,
+            TextureAtlasBuilder.MAT_MOON_DISC,
+            TextureAtlasBuilder.MAT_BACKYARD_TERRAIN,
+            TextureAtlasBuilder.TILE_PAINTING,
+            TextureAtlasBuilder.MAT_PAINTING_ADAM,
+            TextureAtlasBuilder.MAT_PAINTING_MONA,
+            TextureAtlasBuilder.MAT_PAINTING_PEARL,
+            TextureAtlasBuilder.MAT_PAINTING_SCREAM,
+            TextureAtlasBuilder.MAT_PAINTING_STARRY,
+            TextureAtlasBuilder.MAT_PAINTING_NIGHT_WATCH
         )
     }
 }

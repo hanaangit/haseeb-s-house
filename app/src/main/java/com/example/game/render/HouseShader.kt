@@ -91,7 +91,7 @@ class HouseShader {
     companion object {
         const val MAX_ACTIVE_LIGHTS = 8
 
-        private const val VERTEX_SHADER = """
+        internal const val VERTEX_SHADER = """
             uniform mat4 uMvp;
             uniform mat4 uModel;
             uniform mediump float uDarkMode;
@@ -108,6 +108,7 @@ class HouseShader {
             attribute float aAlpha;
 
             varying vec3 vWorldPos;
+            varying vec3 vLocalPos;
             varying vec3 vNormal;
             varying vec2 vUv;
             varying vec3 vColor;
@@ -154,6 +155,7 @@ class HouseShader {
                 vec3 pos = worldPos.xyz;
                 vec3 n = normalize(mat3(uModel) * aNormal);
                 vWorldPos = pos;
+                vLocalPos = aPos;
                 vNormal = n;
                 vUv = aUv;
                 vColor = aColor;
@@ -193,7 +195,7 @@ class HouseShader {
             }
         """
 
-        private const val FRAGMENT_SHADER = """
+        internal const val FRAGMENT_SHADER = """
             precision mediump float;
             #ifdef GL_FRAGMENT_PRECISION_HIGH
             #define POS_HP highp
@@ -215,6 +217,7 @@ class HouseShader {
             uniform float uPickupGlow;
 
             varying POS_HP vec3 vWorldPos;
+            varying POS_HP vec3 vLocalPos;
             varying vec3 vNormal;
             varying vec2 vUv;
             varying vec3 vColor;
@@ -315,15 +318,58 @@ class HouseShader {
                 vec3 n = normalize(vNormal);
                 vec4 texSample4 = texture2D(uTexture, vUv);
                 vec3 baseColor;
+                float wearMask = 0.0;
+
                 if (uIsTerrain > 0.5) {
                     vec3 grassCol = texSample4.rgb * vec3(0.45, 0.57, 0.42) * vColor.r;
                     vec3 mudCol = texture2D(uTexMud, vUv * 1.15).rgb * vec3(0.74, 0.66, 0.58);
                     vec3 gravelCol = texture2D(uTexGravel, vUv * 1.25).rgb * vec3(0.88, 0.86, 0.84);
                     vec3 groundMix = mix(grassCol, mudCol, clamp(vColor.g, 0.0, 1.0));
                     groundMix = mix(groundMix, gravelCol, clamp(vColor.b, 0.0, 1.0));
-                    baseColor = groundMix * uTint;
+                    float slopeAo = mix(0.84, 1.0, clamp(n.y, 0.0, 1.0));
+                    baseColor = groundMix * uTint * slopeAo;
                 } else {
                     baseColor = texSample4.rgb * vColor * uTint;
+                    if (uEmissive < 0.05) {
+                        // 1. Micro-crevice AO from dark mortar/grain/plank seams
+                        float texLum = dot(texSample4.rgb, vec3(0.299, 0.587, 0.114));
+                        float microGroove = smoothstep(0.42, 0.12, texLum);
+                        float microAo = mix(1.0, 0.80, microGroove * (0.65 + 0.35 * (1.0 - max(n.y, 0.0))));
+
+                        // 2. Underside bounce occlusion (works in both Light & Dark Mode)
+                        float undersideAo = mix(0.85, 1.0, clamp(n.y * 0.5 + 0.5, 0.0, 1.0));
+
+                        // 3. Per-pixel architectural floor & ceiling contact AO on vertical surfaces
+                        float contactAo = 1.0;
+                        float vertWeight = smoothstep(0.78, 0.30, abs(n.y));
+                        if (vertWeight > 0.01) {
+                            float inHouse = step(abs(vWorldPos.x), 11.68) * step(-9.22, vWorldPos.z) * step(vWorldPos.z, 9.72);
+                            float inShed = step(-10.58, vWorldPos.x) * step(vWorldPos.x, -6.02) * step(-17.48, vWorldPos.z) * step(vWorldPos.z, -11.95);
+                            if (inHouse > 0.5 || inShed > 0.5) {
+                                float wy = float(vWorldPos.y);
+                                float dFloor = (wy < -0.15) ? (wy + 3.0) : ((wy < 2.90) ? wy : (wy - 3.0));
+                                float dCeil = (wy < -0.15) ? (-0.22 - wy) : ((wy < 2.90) ? (2.78 - wy) : (6.03 - wy));
+                                float fOcc = (dFloor >= -0.02 && dFloor < 0.32) ? (1.0 - 0.28 * smoothstep(0.30, 0.0, max(dFloor, 0.0))) : 1.0;
+                                float cOcc = (dCeil >= -0.02 && dCeil < 0.24) ? (1.0 - 0.22 * smoothstep(0.22, 0.0, max(dCeil, 0.0))) : 1.0;
+                                contactAo = mix(1.0, fOcc * cOcc, vertWeight);
+                            }
+                        }
+
+                        baseColor *= microAo * undersideAo * contactAo;
+
+                        // 4. Object-locked bevel & corner edge wear (no swimming on moving doors/items/Haseeb)
+                        vec3 absN = abs(n);
+                        float bevelEdge = clamp((absN.x + absN.y + absN.z - 1.07) * 2.4, 0.0, 1.0);
+                        if (bevelEdge > 0.01) {
+                            vec2 localUvMix = vec2(vLocalPos.xz) * 6.8 + vec2(vLocalPos.xy) * 5.2 + vUv * 3.7;
+                            float wearN1 = vnoise(localUvMix);
+                            float wearN2 = vnoise(vec2(vLocalPos.yz) * 18.5 + vUv * 10.7);
+                            float wearPat = smoothstep(0.25, 0.78, wearN1 * 0.65 + wearN2 * 0.35);
+                            wearMask = bevelEdge * wearPat;
+                            vec3 wornAlbedo = max(baseColor * 1.24 + vec3(0.055, 0.050, 0.042), vec3(0.18, 0.16, 0.14));
+                            baseColor = mix(baseColor, wornAlbedo, wearMask * 0.56);
+                        }
+                    }
                 }
 
                 vec3 lighting;
@@ -347,6 +393,19 @@ class HouseShader {
                 }
 
                 vec3 litColor = baseColor * lighting + baseColor * uEmissive;
+
+                // Subtle worn-bevel specular sheen under room lights or flashlight
+                if (uIsTerrain < 0.5 && uEmissive < 0.05) {
+                    if (uDarkMode < 0.5) {
+                        vec3 halfDir = normalize(viewDir + normalize(vec3(0.22, 0.78, 0.35)));
+                        float edgeSpec = pow(max(dot(n, halfDir), 0.0), 18.0) * (0.03 + 0.22 * wearMask);
+                        litColor += lighting * (0.52 * edgeSpec);
+                    } else if (flashSpot > 0.001) {
+                        float ndvFlash = max(dot(n, viewDir), 0.0);
+                        float edgeSpecDark = pow(ndvFlash, 14.0) * (0.04 + 0.28 * wearMask);
+                        litColor += vec3(1.18, 1.06, 0.86) * (edgeSpecDark * flashSpot * 0.42);
+                    }
+                }
 
                 if (uPickupGlow > 0.01) {
                     float ndv = abs(dot(n, viewDir));
