@@ -638,6 +638,11 @@ enum class PlayerMode {
     HIDING
 }
 
+data class CrosshairPromptState(
+    val prompt: String? = null,
+    val canInteract: Boolean = false
+)
+
 data class HudUiState(
     val screenState: GameScreenState = GameScreenState.STARTUP_LOADING,
     val difficulty: DifficultyLevel = DifficultyLevel.NORMAL,

@@ -192,7 +192,8 @@ class HaseebAiController(
     // Patrol & door closing state
     private var patrolPauseTimer = 0f
     private var patrolLookPhase = 0f
-    private var doorCloseCooldown = 8f
+    private var doorCloseCooldown = 0f
+    private var doorReopenGuard = FloatArray(0)
     private var disappointedLookYaw = 0f
     private var hasDisappointedLook = false
 
@@ -224,6 +225,7 @@ class HaseebAiController(
     ) {
         this.waypoints = waypoints
         this.doors = doors
+        this.doorReopenGuard = FloatArray(doors.size)
         this.colliders = colliders
         this.characterBarriers = characterBarriers
         this.floorSupports = floorSupports
@@ -319,7 +321,10 @@ class HaseebAiController(
 
         patrolPauseTimer = 0f
         patrolLookPhase = 0f
-        doorCloseCooldown = 10f
+        doorCloseCooldown = 0f
+        for (i in doorReopenGuard.indices) {
+            doorReopenGuard[i] = 0f
+        }
         hasDisappointedLook = false
 
         caughtTriggered = false
@@ -545,6 +550,11 @@ class HaseebAiController(
         aiClock += dt
         if (doorCloseCooldown > 0f) {
             doorCloseCooldown = (doorCloseCooldown - dt).coerceAtLeast(0f)
+        }
+        for (i in doorReopenGuard.indices) {
+            if (doorReopenGuard[i] > 0f) {
+                doorReopenGuard[i] = (doorReopenGuard[i] - dt).coerceAtLeast(0f)
+            }
         }
         if (doorPushTimer > 0f) {
             doorPushTimer = (doorPushTimer - dt).coerceAtLeast(0f)
@@ -900,6 +910,7 @@ class HaseebAiController(
 
             HaseebAiState.INVESTIGATING_NOISE -> {
                 audioEngine.setHuntMusicActive(false)
+                maybeClosePassedPatrolDoor()
                 if (hasTargetWorldPos) {
                     val tdx = targetWorldX - posX
                     val tdz = targetWorldZ - posZ
@@ -921,6 +932,7 @@ class HaseebAiController(
             }
 
             HaseebAiState.CHASING -> {
+                maybeClosePassedPatrolDoor()
                 val tx: Float
                 val ty: Float
                 val tz: Float
@@ -1347,7 +1359,9 @@ class HaseebAiController(
                 }
                 for (di in doors.indices) {
                     val door = doors[di]
-                    if (door.lockType != DoorLockType.NONE && !door.isUnlocked) {
+                    val isLocked = door.lockType != DoorLockType.NONE && !door.isUnlocked
+                    val isSwungOpen = door.isOpen && abs(door.currentYawDeg - door.closedYawDeg) >= 20f
+                    if (isLocked || isSwungOpen) {
                         if (rayIntersectsOrientedDoor(door, ox, oy, oz, dir3X, dir3Y, dir3Z, trimDist, door.currentYawDeg)) {
                             return false
                         }
@@ -1360,9 +1374,10 @@ class HaseebAiController(
 
     private fun isDoorBlockingForAi(door: DoorEntity): Boolean {
         if (door.lockType != DoorLockType.NONE && !door.isUnlocked) return true
-        // Ignore door leaf sweeps while an unlocked door is actively swinging open so Haseeb walks smoothly through doorways
-        if (door.isOpen && abs(door.currentYawDeg - door.openYawDeg) > 14f) return false
-        return !door.isOpen && abs(door.currentYawDeg - door.closedYawDeg) < 24f
+        // Allow an unlocked door to pass only while it is still near its closed pose right after being pushed open
+        // (including headless AI tests where door animation is not stepped). Once swung open or closing, the leaf ALWAYS blocks Haseeb.
+        if (door.isOpen && abs(door.currentYawDeg - door.closedYawDeg) < 20f) return false
+        return true
     }
 
     // =========================================================================
@@ -1881,6 +1896,8 @@ class HaseebAiController(
     // =========================================================================
 
     private fun openNearbyUnlockedDoors() {
+        val fwdX = sin(yawDeg * DEG_TO_RAD)
+        val fwdZ = cos(yawDeg * DEG_TO_RAD)
         for (i in doors.indices) {
             val door = doors[i]
             if ((door.lockType != DoorLockType.NONE && !door.isUnlocked) || door.isOpen) continue
@@ -1888,16 +1905,26 @@ class HaseebAiController(
             val rad = door.closedYawDeg * DEG_TO_RAD
             val midX = door.hingePos.x + door.width * 0.5f * cos(rad)
             val midZ = door.hingePos.z - door.width * 0.5f * sin(rad)
-            val hdx = posX - door.hingePos.x
-            val hdz = posZ - door.hingePos.z
-            val mdx = posX - midX
-            val mdz = posZ - midZ
-            if (hdx * hdx + hdz * hdz < 2.25f * 2.25f || mdx * mdx + mdz * mdz < 2.15f * 2.15f) {
-                door.isOpen = true
-                doorPushTimer = 0.55f
-                val dist = if (hasLastPlayerPos) dist3dWeighted(posX, posY, posZ, lastPlayerX, lastPlayerY, lastPlayerZ) else 0f
-                audioEngine.playDoorCreak(true, distance = dist, sourcePos = door.hingePos)
-            }
+            val toMidX = midX - posX
+            val toMidZ = midZ - posZ
+            val mdSq = toMidX * toMidX + toMidZ * toMidZ
+            val hdx = door.hingePos.x - posX
+            val hdz = door.hingePos.z - posZ
+            val hdSq = hdx * hdx + hdz * hdz
+            if (hdSq >= 2.25f * 2.25f && mdSq >= 2.15f * 2.15f) continue
+
+            val md = sqrt(maxOf(1e-6f, mdSq))
+            val dotFwd = (toMidX * fwdX + toMidZ * fwdZ) / md
+            val recentlyClosedByMe = i < doorReopenGuard.size && doorReopenGuard[i] > 0f
+            // Prevent immediately reopening a door Haseeb just closed behind him; allow reopening if chasing or turning back to face it.
+            if (recentlyClosedByMe && state != HaseebAiState.CHASING && dotFwd < 0.35f) continue
+            if (md > 1.15f && dotFwd < -0.15f) continue
+
+            door.isOpen = true
+            doorPushTimer = 0.55f
+            if (i < doorReopenGuard.size) doorReopenGuard[i] = 0f
+            val dist = if (hasLastPlayerPos) dist3dWeighted(posX, posY, posZ, lastPlayerX, lastPlayerY, lastPlayerZ) else 0f
+            audioEngine.playDoorCreak(true, distance = dist, sourcePos = door.hingePos)
         }
     }
 
@@ -1905,6 +1932,8 @@ class HaseebAiController(
         if (doorCloseCooldown > 0f) return
         val fwdX = sin(yawDeg * DEG_TO_RAD)
         val fwdZ = cos(yawDeg * DEG_TO_RAD)
+        val minDist = if (state == HaseebAiState.CHASING) 1.55f else 1.35f
+        val minDot = if (state == HaseebAiState.CHASING) -0.45f else -0.25f
         for (i in doors.indices) {
             val door = doors[i]
             if (door.lockType != DoorLockType.NONE || !door.isOpen) continue
@@ -1915,15 +1944,21 @@ class HaseebAiController(
             val toDoorX = midX - posX
             val toDoorZ = midZ - posZ
             val dSq = toDoorX * toDoorX + toDoorZ * toDoorZ
-            if (dSq in (1.55f * 1.55f)..(2.65f * 2.65f)) {
+            if (dSq in (minDist * minDist)..(3.40f * 3.40f)) {
                 val d = sqrt(dSq)
                 val dotFwd = (toDoorX * fwdX + toDoorZ * fwdZ) / d
-                // Only close doors strictly behind Haseeb while walking away
-                if (dotFwd < -0.50f) {
-                    doorCloseCooldown = 14f + rng.nextFloat() * 8f
-                    if (rng.nextFloat() < 0.45f) {
-                        door.isOpen = false
+                // Only close doors behind Haseeb after he has cleared the doorway
+                if (dotFwd < minDot) {
+                    if (state == HaseebAiState.CHASING && hasLastPlayerPos && abs(lastPlayerY - door.hingePos.y) < 1.3f) {
+                        val pdx = lastPlayerX - midX
+                        val pdz = lastPlayerZ - midZ
+                        if (pdx * pdx + pdz * pdz < 1.2f * 1.2f) continue
                     }
+                    door.isOpen = false
+                    if (i < doorReopenGuard.size) doorReopenGuard[i] = 3.0f
+                    doorCloseCooldown = 0.35f
+                    val dist = if (hasLastPlayerPos) dist3dWeighted(posX, posY, posZ, lastPlayerX, lastPlayerY, lastPlayerZ) else 0f
+                    audioEngine.playDoorCreak(false, distance = dist, sourcePos = door.hingePos)
                     return
                 }
             }

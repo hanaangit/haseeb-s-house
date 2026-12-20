@@ -486,23 +486,27 @@ object HouseLayoutBuilder {
             mesh.addTaperedCylinder(cx, ceilingY - 0.045f, cz, 0.055f, 0.135f, 0.070f, 12, TINT_BRASS.first, TINT_BRASS.second, TINT_BRASS.third, TextureAtlasBuilder.TILE_METAL)
             mesh.addCylinder(cx, ceilingY - 0.56f, cz, 0.032f, 0.585f, 8, TINT_BRASS.first, TINT_BRASS.second, TINT_BRASS.third, TextureAtlasBuilder.TILE_METAL)
             mesh.addTaperedCylinder(cx, ceilingY - 0.62f, cz, 0.18f, 0.08f, 0.12f, 10, TINT_BRASS.first, TINT_BRASS.second, TINT_BRASS.third, TextureAtlasBuilder.TILE_METAL)
+            mesh.addTaperedCylinder(cx, ceilingY - 0.72f, cz, 0.015f, 0.075f, 0.10f, 8, TINT_BRASS.first * 0.9f, TINT_BRASS.second * 0.9f, TINT_BRASS.third * 0.9f, TextureAtlasBuilder.TILE_METAL)
             // 4 horizontal forged brass arms physically joining outer candle cups to the central hub
             addBox(cx - 0.46f, ceilingY - 0.575f, cz - 0.020f, cx + 0.46f, ceilingY - 0.535f, cz + 0.020f, TextureAtlasBuilder.TILE_METAL, TINT_BRASS, collide = false)
             addBox(cx - 0.020f, ceilingY - 0.575f, cz - 0.46f, cx + 0.020f, ceilingY - 0.535f, cz + 0.46f, TextureAtlasBuilder.TILE_METAL, TINT_BRASS, collide = false)
             val offsets = listOf(Pair(0.45f, 0f), Pair(-0.45f, 0f), Pair(0f, 0.45f), Pair(0f, -0.45f))
             for ((ox, oz) in offsets) {
-                mesh.addCylinder(cx + ox, ceilingY - 0.55f, cz + oz, 0.068f, 0.025f, 8, TINT_BRASS.first, TINT_BRASS.second, TINT_BRASS.third, TextureAtlasBuilder.TILE_METAL)
-                mesh.addCylinder(cx + ox, ceilingY - 0.53f, cz + oz, 0.035f, 0.085f, 8, TINT_BRASS.first, TINT_BRASS.second, TINT_BRASS.third, TextureAtlasBuilder.TILE_METAL)
-                mesh.addRoundedDome(cx + ox, ceilingY - 0.46f, cz + oz, 0.07f, 0.09f, 0.07f, 3, 8, 1f, 0.96f, 0.84f, TextureAtlasBuilder.TILE_LAMP_GLOW)
+                mesh.addCylinder(cx + ox, ceilingY - 0.55f, cz + oz, 0.074f, 0.025f, 8, TINT_BRASS.first, TINT_BRASS.second, TINT_BRASS.third, TextureAtlasBuilder.TILE_METAL)
+                mesh.addCylinder(cx + ox, ceilingY - 0.53f, cz + oz, 0.036f, 0.045f, 8, TINT_BRASS.first, TINT_BRASS.second, TINT_BRASS.third, TextureAtlasBuilder.TILE_METAL)
+                mesh.addCylinder(cx + ox, ceilingY - 0.485f, cz + oz, 0.024f, 0.055f, 8, 0.96f, 0.93f, 0.84f, TextureAtlasBuilder.TILE_WHITE_SOLID)
+                mesh.addRoundedDome(cx + ox, ceilingY - 0.435f, cz + oz, 0.064f, 0.088f, 0.064f, 3, 8, 1f, 0.96f, 0.84f, TextureAtlasBuilder.TILE_LAMP_GLOW)
             }
         }
 
         fun addCeilingPendantLamp(cx: Float, ceilingY: Float, cz: Float) {
-            // Canopy medallion embedded into ceiling + rod extending cleanly from canopy into lamp shade
+            // Canopy medallion embedded into ceiling + brass collar + rod + fluted shade + rim & glowing bulb
             mesh.addTaperedCylinder(cx, ceilingY - 0.042f, cz, 0.045f, 0.105f, 0.067f, 10, TINT_BRASS.first, TINT_BRASS.second, TINT_BRASS.third, TextureAtlasBuilder.TILE_METAL)
-            mesh.addCylinder(cx, ceilingY - 0.37f, cz, 0.020f, 0.395f, 6, TINT_DARK_WOOD.first, TINT_DARK_WOOD.second, TINT_DARK_WOOD.third, TextureAtlasBuilder.TILE_METAL)
-            mesh.addTaperedCylinder(cx, ceilingY - 0.44f, cz, 0.16f, 0.055f, 0.115f, 10, TINT_BRASS.first, TINT_BRASS.second, TINT_BRASS.third, TextureAtlasBuilder.TILE_METAL)
-            mesh.addRoundedDome(cx, ceilingY - 0.465f, cz, 0.09f, 0.10f, 0.09f, 3, 8, 1.0f, 0.94f, 0.78f, TextureAtlasBuilder.TILE_LAMP_GLOW)
+            mesh.addCylinder(cx, ceilingY - 0.37f, cz, 0.020f, 0.395f, 6, TINT_BRASS.first * 0.85f, TINT_BRASS.second * 0.85f, TINT_BRASS.third * 0.85f, TextureAtlasBuilder.TILE_METAL)
+            mesh.addCylinder(cx, ceilingY - 0.34f, cz, 0.042f, 0.035f, 8, TINT_BRASS.first, TINT_BRASS.second, TINT_BRASS.third, TextureAtlasBuilder.TILE_METAL)
+            mesh.addTaperedCylinder(cx, ceilingY - 0.44f, cz, 0.17f, 0.055f, 0.115f, 12, TINT_BRASS.first, TINT_BRASS.second, TINT_BRASS.third, TextureAtlasBuilder.TILE_METAL)
+            mesh.addCylinder(cx, ceilingY - 0.448f, cz, 0.174f, 0.016f, 12, 0.28f, 0.22f, 0.16f, TextureAtlasBuilder.TILE_METAL)
+            mesh.addRoundedDome(cx, ceilingY - 0.468f, cz, 0.088f, 0.102f, 0.088f, 3, 10, 1.0f, 0.94f, 0.78f, TextureAtlasBuilder.TILE_LAMP_GLOW)
         }
 
         fun addWallSconce(wx: Float, wy: Float, wz: Float, facing: String) {
@@ -516,26 +520,32 @@ object HouseLayoutBuilder {
                 "NORTH" -> -1f
                 else -> 0f
             }
-            // Brass wall backplate embedded 1cm into wall face
+            // Stepped brass wall backplate embedded 1cm into wall face + scrolled bracket arm
             if (dx != 0f) {
                 val x0 = minOf(wx - dx * 0.01f, wx + dx * 0.028f)
                 val x1 = maxOf(wx - dx * 0.01f, wx + dx * 0.028f)
-                addBox(x0, wy - 0.11f, wz - 0.07f, x1, wy + 0.11f, wz + 0.07f, TextureAtlasBuilder.TILE_METAL, TINT_BRASS, collide = false)
-                val armX0 = minOf(wx + dx * 0.018f, wx + dx * 0.145f)
-                val armX1 = maxOf(wx + dx * 0.018f, wx + dx * 0.145f)
+                addBox(x0, wy - 0.12f, wz - 0.075f, x1, wy + 0.12f, wz + 0.075f, TextureAtlasBuilder.TILE_METAL, TINT_BRASS, collide = false)
+                val m0 = minOf(wx + dx * 0.024f, wx + dx * 0.042f)
+                val m1 = maxOf(wx + dx * 0.024f, wx + dx * 0.042f)
+                addBox(m0, wy - 0.075f, wz - 0.048f, m1, wy + 0.075f, wz + 0.048f, TextureAtlasBuilder.TILE_METAL, Triple(0.96f, 0.82f, 0.34f), collide = false)
+                val armX0 = minOf(wx + dx * 0.036f, wx + dx * 0.145f)
+                val armX1 = maxOf(wx + dx * 0.036f, wx + dx * 0.145f)
                 addBox(armX0, wy - 0.016f, wz - 0.016f, armX1, wy + 0.016f, wz + 0.016f, TextureAtlasBuilder.TILE_METAL, TINT_BRASS, collide = false)
             } else {
                 val z0 = minOf(wz - dz * 0.01f, wz + dz * 0.028f)
                 val z1 = maxOf(wz - dz * 0.01f, wz + dz * 0.028f)
-                addBox(wx - 0.07f, wy - 0.11f, z0, wx + 0.07f, wy + 0.11f, z1, TextureAtlasBuilder.TILE_METAL, TINT_BRASS, collide = false)
-                val armZ0 = minOf(wz + dz * 0.018f, wz + dz * 0.145f)
-                val armZ1 = maxOf(wz + dz * 0.018f, wz + dz * 0.145f)
+                addBox(wx - 0.075f, wy - 0.12f, z0, wx + 0.075f, wy + 0.12f, z1, TextureAtlasBuilder.TILE_METAL, TINT_BRASS, collide = false)
+                val m0 = minOf(wz + dz * 0.024f, wz + dz * 0.042f)
+                val m1 = maxOf(wz + dz * 0.024f, wz + dz * 0.042f)
+                addBox(wx - 0.048f, wy - 0.075f, m0, wx + 0.048f, wy + 0.075f, m1, TextureAtlasBuilder.TILE_METAL, Triple(0.96f, 0.82f, 0.34f), collide = false)
+                val armZ0 = minOf(wz + dz * 0.036f, wz + dz * 0.145f)
+                val armZ1 = maxOf(wz + dz * 0.036f, wz + dz * 0.145f)
                 addBox(wx - 0.016f, wy - 0.016f, armZ0, wx + 0.016f, wy + 0.016f, armZ1, TextureAtlasBuilder.TILE_METAL, TINT_BRASS, collide = false)
             }
             val bx = wx + dx * 0.14f
             val bz = wz + dz * 0.14f
-            mesh.addTaperedCylinder(bx, wy - 0.02f, bz, 0.025f, 0.065f, 0.055f, 8, TINT_BRASS.first, TINT_BRASS.second, TINT_BRASS.third, TextureAtlasBuilder.TILE_METAL)
-            mesh.addRoundedDome(bx, wy + 0.025f, bz, 0.075f, 0.095f, 0.075f, 3, 8, 1.0f, 0.94f, 0.78f, TextureAtlasBuilder.TILE_LAMP_GLOW)
+            mesh.addTaperedCylinder(bx, wy - 0.03f, bz, 0.022f, 0.070f, 0.060f, 10, TINT_BRASS.first, TINT_BRASS.second, TINT_BRASS.third, TextureAtlasBuilder.TILE_METAL)
+            mesh.addRoundedDome(bx, wy + 0.024f, bz, 0.076f, 0.102f, 0.076f, 3, 10, 1.0f, 0.94f, 0.78f, TextureAtlasBuilder.TILE_LAMP_GLOW)
         }
 
         fun addGrandfatherClock(cx: Float, floorY: Float, cz: Float, facing: String) {
@@ -543,22 +553,34 @@ object HouseLayoutBuilder {
             addBox(cx - 0.26f, floorY + 0.38f, cz - 0.24f, cx + 0.26f, floorY + 1.63f, cz + 0.24f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
             addBox(cx - 0.31f, floorY + 1.61f, cz - 0.27f, cx + 0.31f, floorY + 2.18f, cz + 0.27f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
             addBox(cx - 0.34f, floorY + 2.15f, cz - 0.30f, cx + 0.34f, floorY + 2.24f, cz + 0.30f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
-            // Clock face + brass pendulum window
+            // Clock face + brass bezel + hands + brass pendulum rod & bob disc
             when (facing) {
                 "EAST" -> {
                     addBox(cx + 0.255f, floorY + 0.72f, cz - 0.12f, cx + 0.28f, floorY + 1.46f, cz + 0.12f, TextureAtlasBuilder.TILE_WHITE_SOLID, Triple(0.18f, 0.15f, 0.12f), collide = false)
-                    addBox(cx + 0.272f, floorY + 0.82f, cz - 0.04f, cx + 0.295f, floorY + 1.38f, cz + 0.04f, TextureAtlasBuilder.TILE_METAL, TINT_BRASS, collide = false)
-                    addBox(cx + 0.29f, floorY + 1.72f, cz - 0.16f, cx + 0.32f, floorY + 2.04f, cz + 0.16f, TextureAtlasBuilder.TILE_WHITE_SOLID, TINT_PORCELAIN, collide = false)
+                    addBox(cx + 0.272f, floorY + 0.90f, cz - 0.014f, cx + 0.288f, floorY + 1.40f, cz + 0.014f, TextureAtlasBuilder.TILE_METAL, TINT_BRASS, collide = false)
+                    addBox(cx + 0.274f, floorY + 0.80f, cz - 0.06f, cx + 0.302f, floorY + 0.92f, cz + 0.06f, TextureAtlasBuilder.TILE_METAL, TINT_BRASS, collide = false)
+                    addBox(cx + 0.286f, floorY + 1.70f, cz - 0.18f, cx + 0.315f, floorY + 2.06f, cz + 0.18f, TextureAtlasBuilder.TILE_METAL, TINT_BRASS, collide = false)
+                    addBox(cx + 0.296f, floorY + 1.73f, cz - 0.15f, cx + 0.324f, floorY + 2.03f, cz + 0.15f, TextureAtlasBuilder.TILE_WHITE_SOLID, TINT_PORCELAIN, collide = false)
+                    addBox(cx + 0.320f, floorY + 1.87f, cz - 0.012f, cx + 0.334f, floorY + 1.98f, cz + 0.012f, TextureAtlasBuilder.TILE_METAL, Triple(0.12f, 0.12f, 0.14f), collide = false)
+                    addBox(cx + 0.320f, floorY + 1.87f, cz, cx + 0.334f, floorY + 1.894f, cz + 0.09f, TextureAtlasBuilder.TILE_METAL, Triple(0.12f, 0.12f, 0.14f), collide = false)
                 }
                 "WEST" -> {
                     addBox(cx - 0.28f, floorY + 0.72f, cz - 0.12f, cx - 0.255f, floorY + 1.46f, cz + 0.12f, TextureAtlasBuilder.TILE_WHITE_SOLID, Triple(0.18f, 0.15f, 0.12f), collide = false)
-                    addBox(cx - 0.295f, floorY + 0.82f, cz - 0.04f, cx - 0.272f, floorY + 1.38f, cz + 0.04f, TextureAtlasBuilder.TILE_METAL, TINT_BRASS, collide = false)
-                    addBox(cx - 0.32f, floorY + 1.72f, cz - 0.16f, cx - 0.29f, floorY + 2.04f, cz + 0.16f, TextureAtlasBuilder.TILE_WHITE_SOLID, TINT_PORCELAIN, collide = false)
+                    addBox(cx - 0.288f, floorY + 0.90f, cz - 0.014f, cx - 0.272f, floorY + 1.40f, cz + 0.014f, TextureAtlasBuilder.TILE_METAL, TINT_BRASS, collide = false)
+                    addBox(cx - 0.302f, floorY + 0.80f, cz - 0.06f, cx - 0.274f, floorY + 0.92f, cz + 0.06f, TextureAtlasBuilder.TILE_METAL, TINT_BRASS, collide = false)
+                    addBox(cx - 0.315f, floorY + 1.70f, cz - 0.18f, cx - 0.286f, floorY + 2.06f, cz + 0.18f, TextureAtlasBuilder.TILE_METAL, TINT_BRASS, collide = false)
+                    addBox(cx - 0.324f, floorY + 1.73f, cz - 0.15f, cx - 0.296f, floorY + 2.03f, cz + 0.15f, TextureAtlasBuilder.TILE_WHITE_SOLID, TINT_PORCELAIN, collide = false)
+                    addBox(cx - 0.334f, floorY + 1.87f, cz - 0.012f, cx - 0.320f, floorY + 1.98f, cz + 0.012f, TextureAtlasBuilder.TILE_METAL, Triple(0.12f, 0.12f, 0.14f), collide = false)
+                    addBox(cx - 0.334f, floorY + 1.87f, cz, cx - 0.320f, floorY + 1.894f, cz + 0.09f, TextureAtlasBuilder.TILE_METAL, Triple(0.12f, 0.12f, 0.14f), collide = false)
                 }
                 else -> {
                     addBox(cx - 0.12f, floorY + 0.72f, cz + 0.255f, cx + 0.12f, floorY + 1.46f, cz + 0.28f, TextureAtlasBuilder.TILE_WHITE_SOLID, Triple(0.18f, 0.15f, 0.12f), collide = false)
-                    addBox(cx - 0.04f, floorY + 0.82f, cz + 0.272f, cx + 0.04f, floorY + 1.38f, cz + 0.295f, TextureAtlasBuilder.TILE_METAL, TINT_BRASS, collide = false)
-                    addBox(cx - 0.16f, floorY + 1.72f, cz + 0.29f, cx + 0.16f, floorY + 2.04f, cz + 0.32f, TextureAtlasBuilder.TILE_WHITE_SOLID, TINT_PORCELAIN, collide = false)
+                    addBox(cx - 0.014f, floorY + 0.90f, cz + 0.272f, cx + 0.014f, floorY + 1.40f, cz + 0.288f, TextureAtlasBuilder.TILE_METAL, TINT_BRASS, collide = false)
+                    addBox(cx - 0.06f, floorY + 0.80f, cz + 0.274f, cx + 0.06f, floorY + 0.92f, cz + 0.302f, TextureAtlasBuilder.TILE_METAL, TINT_BRASS, collide = false)
+                    addBox(cx - 0.18f, floorY + 1.70f, cz + 0.286f, cx + 0.18f, floorY + 2.06f, cz + 0.315f, TextureAtlasBuilder.TILE_METAL, TINT_BRASS, collide = false)
+                    addBox(cx - 0.15f, floorY + 1.73f, cz + 0.296f, cx + 0.15f, floorY + 2.03f, cz + 0.324f, TextureAtlasBuilder.TILE_WHITE_SOLID, TINT_PORCELAIN, collide = false)
+                    addBox(cx - 0.012f, floorY + 1.87f, cz + 0.320f, cx + 0.012f, floorY + 1.98f, cz + 0.334f, TextureAtlasBuilder.TILE_METAL, Triple(0.12f, 0.12f, 0.14f), collide = false)
+                    addBox(cx, floorY + 1.87f, cz + 0.320f, cx + 0.09f, floorY + 1.894f, cz + 0.334f, TextureAtlasBuilder.TILE_METAL, Triple(0.12f, 0.12f, 0.14f), collide = false)
                 }
             }
             colliders.add(Aabb(cx - 0.34f, floorY, cz - 0.30f, cx + 0.34f, floorY + 2.24f, cz + 0.30f))
@@ -969,7 +991,12 @@ object HouseLayoutBuilder {
         addBox(-10.348f, 1.18f, 3.48f, -10.08f, 1.28f, 6.72f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
         addBox(-10.348f, 1.10f, 3.55f, -10.22f, 1.184f, 6.65f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
         addBox(-10.345f, 0.094f, 4.3f, -10.22f, 0.72f, 5.9f, TextureAtlasBuilder.TILE_LAMP_GLOW, Triple(1.0f, 0.45f, 0.12f), collide = false)
-        mesh.addCylinder(-10.26f, 0.14f, 4.7f, 0.07f, 0.85f, 8, 0.25f, 0.16f, 0.10f, TextureAtlasBuilder.TILE_MAHOGANY)
+        mesh.addOrientedBox(-10.18f, 0.16f, 5.10f, 0.065f, 0.055f, 0.42f, pitchDeg = 14f, r = 0.30f, g = 0.18f, b = 0.12f, materialId = TextureAtlasBuilder.TILE_MAHOGANY)
+        mesh.addOrientedBox(-10.16f, 0.20f, 5.16f, 0.055f, 0.050f, 0.38f, pitchDeg = -18f, r = 0.36f, g = 0.21f, b = 0.13f, materialId = TextureAtlasBuilder.TILE_MAHOGANY)
+        addBox(-10.26f, 0.11f, 4.40f, -10.04f, 0.145f, 5.80f, TextureAtlasBuilder.TILE_METAL, Triple(0.16f, 0.17f, 0.20f), collide = false)
+        for (gz in listOf(4.52f, 4.82f, 5.10f, 5.38f, 5.68f)) {
+            addBox(-10.06f, 0.14f, gz - 0.015f, -10.02f, 0.28f, gz + 0.015f, TextureAtlasBuilder.TILE_METAL, Triple(0.16f, 0.17f, 0.20f), collide = false)
+        }
         mesh.addCylinder(-10.08f, 0.09f, 3.74f, 0.07f, 0.03f, 8, 0.18f, 0.19f, 0.22f, TextureAtlasBuilder.TILE_METAL)
         mesh.addCylinder(-10.08f, 0.12f, 3.74f, 0.014f, 0.72f, 6, 0.18f, 0.19f, 0.22f, TextureAtlasBuilder.TILE_METAL)
         // CREATION OF ADAM (662x302 -> 2.08m x 0.95m) mounted above Fireplace Mantle facing East!
@@ -1448,9 +1475,19 @@ object HouseLayoutBuilder {
         mesh.addRoundedDome(0.0f, 2.18f, -18.28f, 0.12f, 0.10f, 0.12f, 3, 8, 1f, 0.94f, 0.80f, TextureAtlasBuilder.TILE_LAMP_GLOW)
 
         val lampGroundY = BackyardTerrain.heightAt(-2.05f, -11.8f)
-        mesh.addCylinder(-2.05f, lampGroundY - 0.02f, -11.8f, 0.08f, 2.17f, 8, 0.22f, 0.24f, 0.26f, TextureAtlasBuilder.TILE_METAL)
-        mesh.addTaperedCylinder(-2.05f, lampGroundY + 2.15f, -11.8f, 0.18f, 0.12f, 0.26f, 8, 1f, 0.96f, 0.85f, TextureAtlasBuilder.TILE_LAMP_GLOW)
-        colliders.add(Aabb(-2.19f, 0.0f, -11.94f, -1.91f, 2.45f, -11.66f))
+        mesh.addTaperedCylinder(-2.05f, lampGroundY - 0.02f, -11.8f, 0.19f, 0.13f, 0.22f, 8, 0.18f, 0.20f, 0.22f, TextureAtlasBuilder.TILE_METAL)
+        mesh.addCylinder(-2.05f, lampGroundY + 0.19f, -11.8f, 0.075f, 1.92f, 8, 0.22f, 0.24f, 0.26f, TextureAtlasBuilder.TILE_METAL)
+        mesh.addCylinder(-2.05f, lampGroundY + 1.12f, -11.8f, 0.105f, 0.045f, 8, 0.28f, 0.30f, 0.34f, TextureAtlasBuilder.TILE_METAL)
+        mesh.addTaperedCylinder(-2.05f, lampGroundY + 2.08f, -11.8f, 0.08f, 0.17f, 0.09f, 8, 0.22f, 0.24f, 0.26f, TextureAtlasBuilder.TILE_METAL)
+        mesh.addTaperedCylinder(-2.05f, lampGroundY + 2.16f, -11.8f, 0.145f, 0.115f, 0.26f, 8, 1f, 0.94f, 0.78f, TextureAtlasBuilder.TILE_LAMP_GLOW)
+        for (mx in listOf(-0.125f, 0.125f)) {
+            for (mz in listOf(-0.125f, 0.125f)) {
+                addBox(-2.05f + mx - 0.015f, lampGroundY + 2.15f, -11.8f + mz - 0.015f, -2.05f + mx + 0.015f, lampGroundY + 2.43f, -11.8f + mz + 0.015f, TextureAtlasBuilder.TILE_METAL, TINT_IRON_FENCE, collide = false)
+            }
+        }
+        mesh.addTaperedCylinder(-2.05f, lampGroundY + 2.42f, -11.8f, 0.22f, 0.04f, 0.13f, 8, 0.20f, 0.22f, 0.24f, TextureAtlasBuilder.TILE_METAL)
+        mesh.addTaperedCylinder(-2.05f, lampGroundY + 2.54f, -11.8f, 0.03f, 0.005f, 0.10f, 6, 0.78f, 0.64f, 0.26f, TextureAtlasBuilder.TILE_METAL)
+        colliders.add(Aabb(-2.19f, 0.0f, -11.94f, -1.91f, 2.65f, -11.66f))
 
         // Backyard Tool Shed (with Shingled Gable Roof + Deep Toolbox Drawer & Workbench + Threshold)
         addWallX(-10.52f, -6.08f, -17.4f, 0.0f, 2.55f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD)

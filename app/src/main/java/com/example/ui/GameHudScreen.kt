@@ -96,7 +96,11 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.game.model.CrosshairPromptState
 import com.example.game.model.GameScreenState
 import com.example.game.model.HudUiState
 import com.example.game.model.ItemType
@@ -105,6 +109,7 @@ import com.example.game.model.TargetFps
 import com.example.game.model.Vec3
 import com.example.game.render.HouseGLSurfaceView
 import com.example.game.world.HouseEngine
+import kotlinx.coroutines.flow.StateFlow
 import com.example.ui.theme.AgedParchment
 import com.example.ui.theme.AmberGlow
 import com.example.ui.theme.AmberLantern
@@ -129,6 +134,7 @@ import kotlin.math.roundToInt
 fun GameHudScreen(
     uiState: HudUiState,
     engine: HouseEngine,
+    crosshairState: StateFlow<CrosshairPromptState>? = null,
     onRenderFrame: (Float) -> Unit,
     onFirstFrameRendered: () -> Unit = {},
     onMoveInput: (Float, Float) -> Unit,
@@ -317,16 +323,17 @@ fun GameHudScreen(
             }
         }
 
-        // 5. Center Crosshair & Contextual Prompt
+        // 5. Center Crosshair & Contextual Prompt (isolated state collection avoids full-HUD recomposition)
         AnimatedVisibility(
             visible = uiState.screenState == GameScreenState.PLAYING && !uiState.isWakingUp && uiState.playerMode != PlayerMode.HIDING,
             enter = fadeIn(tween(260)),
             exit = fadeOut(tween(160)),
             modifier = Modifier.align(Alignment.Center)
         ) {
-            CrosshairOverlay(
-                prompt = uiState.interactPrompt,
-                canInteract = uiState.canInteract
+            CrosshairHudLayer(
+                crosshairState = crosshairState,
+                fallbackPrompt = uiState.interactPrompt,
+                fallbackCanInteract = uiState.canInteract
             )
         }
 
@@ -498,6 +505,7 @@ fun GameHudScreen(
                 ) {
                     BottomRightControls(
                         uiState = uiState,
+                        crosshairState = crosshairState,
                         onInteract = onInteract,
                         onToggleCrouch = onToggleCrouch,
                         onToggleFlashlight = onToggleFlashlight,
@@ -749,71 +757,91 @@ private fun VirtualJoystickZone(
 }
 
 @Composable
+private fun CrosshairHudLayer(
+    crosshairState: StateFlow<CrosshairPromptState>?,
+    fallbackPrompt: String?,
+    fallbackCanInteract: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val state = if (crosshairState != null) {
+        crosshairState.collectAsStateWithLifecycle().value
+    } else {
+        CrosshairPromptState(prompt = fallbackPrompt, canInteract = fallbackCanInteract)
+    }
+    CrosshairOverlay(
+        prompt = state.prompt,
+        canInteract = state.canInteract,
+        modifier = modifier
+    )
+}
+
+@Composable
 private fun CrosshairOverlay(
     prompt: String?,
     canInteract: Boolean,
     modifier: Modifier = Modifier
 ) {
+    val hasPrompt = !prompt.isNullOrEmpty()
+    var lastNonEmptyPrompt by remember { mutableStateOf("") }
+    if (hasPrompt) {
+        lastNonEmptyPrompt = prompt!!
+    }
     val dotScale by animateFloatAsState(
-        targetValue = if (canInteract) 1.35f else 1f,
-        animationSpec = ManorMotion.tactilePressSpec,
+        targetValue = if (canInteract) 1.32f else 1f,
+        animationSpec = tween(durationMillis = 65),
         label = "crosshair_dot_scale"
     )
-    val dotColor by animateColorAsState(
-        targetValue = if (canInteract) AmberGlow else BoneParchment.copy(alpha = 0.74f),
-        animationSpec = ManorMotion.colorTween,
-        label = "crosshair_dot_color"
+    val promptAlpha by animateFloatAsState(
+        targetValue = if (hasPrompt) 1f else 0f,
+        animationSpec = tween(durationMillis = if (hasPrompt) 55 else 75),
+        label = "crosshair_prompt_alpha"
     )
-    val borderColor by animateColorAsState(
-        targetValue = if (canInteract) RivetBronze else OxidizedIronBorder.copy(alpha = 0.65f),
-        animationSpec = ManorMotion.colorTween,
-        label = "crosshair_border_color"
-    )
-    val promptColor by animateColorAsState(
-        targetValue = if (canInteract) AmberGlow else BoneParchment,
-        animationSpec = ManorMotion.colorTween,
-        label = "crosshair_prompt_color"
-    )
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
+    val dotColor = if (canInteract) AmberGlow else BoneParchment.copy(alpha = 0.74f)
+    val ringColor = ManorVoid.copy(alpha = 0.80f)
+    val borderColor = if (canInteract) RivetBronze else OxidizedIronBorder.copy(alpha = 0.65f)
+    val promptColor = if (canInteract) AmberGlow else BoneParchment
+
+    Box(
+        contentAlignment = Alignment.Center,
         modifier = modifier
     ) {
         Box(
             modifier = Modifier
-                .size(8.dp)
+                .align(Alignment.Center)
+                .size(10.dp)
                 .graphicsLayer {
                     scaleX = dotScale
                     scaleY = dotScale
                 }
-                .clip(CircleShape)
-                .background(dotColor)
-                .border(1.5.dp, ManorVoid.copy(alpha = 0.80f), CircleShape)
-        )
-        AnimatedVisibility(
-            visible = prompt != null,
-            enter = fadeIn(tween(140)) + scaleIn(initialScale = 0.90f, animationSpec = ManorMotion.modalPanelScaleSpec),
-            exit = fadeOut(tween(105)) + scaleOut(targetScale = 0.94f, animationSpec = tween(105))
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Spacer(modifier = Modifier.height(10.dp))
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = ManorCharcoal.copy(alpha = 0.92f),
-                    border = BorderStroke(1.dp, borderColor)
-                ) {
-                    AnimatedContent(
-                        targetState = prompt.orEmpty(),
-                        transitionSpec = { fadeIn(tween(110)) togetherWith fadeOut(tween(80)) },
-                        label = "crosshair_prompt_text"
-                    ) { text ->
-                        Text(
-                            text = text,
-                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.5.sp),
-                            color = promptColor,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-                        )
-                    }
+                .drawBehind {
+                    val r = size.minDimension * 0.42f
+                    drawCircle(color = dotColor, radius = r)
+                    drawCircle(color = ringColor, radius = r, style = Stroke(width = 1.5.dp.toPx()))
                 }
+        )
+        if (lastNonEmptyPrompt.isNotEmpty()) {
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = ManorCharcoal.copy(alpha = 0.92f),
+                border = BorderStroke(1.dp, borderColor),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .offset(y = 26.dp)
+                    .graphicsLayer {
+                        alpha = promptAlpha
+                        val s = 0.94f + 0.06f * promptAlpha
+                        scaleX = s
+                        scaleY = s
+                    }
+            ) {
+                Text(
+                    text = lastNonEmptyPrompt,
+                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.5.sp),
+                    color = promptColor,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                )
             }
         }
     }
@@ -1015,6 +1043,7 @@ private fun TopHudBar(
 @Composable
 private fun BottomRightControls(
     uiState: HudUiState,
+    crosshairState: StateFlow<CrosshairPromptState>?,
     onInteract: () -> Unit,
     onToggleCrouch: () -> Unit,
     onToggleFlashlight: () -> Unit,
@@ -1246,59 +1275,66 @@ private fun BottomRightControls(
                 }
             }
 
-            val interactInteraction = remember { MutableInteractionSource() }
-            val interactPressed by interactInteraction.collectIsPressedAsState()
-            val interactScale by animateFloatAsState(
-                targetValue = when {
-                    interactPressed -> 0.88f
-                    uiState.canInteract -> 1.05f
-                    else -> 1f
-                },
-                animationSpec = ManorMotion.tactilePressSpec,
-                label = "interact_scale"
+            InteractActionButton(
+                crosshairState = crosshairState,
+                fallbackCanInteract = uiState.canInteract,
+                onInteract = onInteract
             )
-            val interactBg by animateColorAsState(
-                targetValue = if (uiState.canInteract) BloodRust else ManorSurface.copy(alpha = 0.88f),
-                animationSpec = ManorMotion.colorTween,
-                label = "interact_bg"
-            )
-            val interactBorder by animateColorAsState(
-                targetValue = if (uiState.canInteract) AmberGlow else OxidizedIronBorder,
-                animationSpec = ManorMotion.colorTween,
-                label = "interact_border"
-            )
-            val interactTint by animateColorAsState(
-                targetValue = if (uiState.canInteract) AmberGlow else BoneParchment.copy(alpha = 0.80f),
-                animationSpec = ManorMotion.colorTween,
-                label = "interact_tint"
-            )
-            Surface(
-                shape = CircleShape,
-                color = interactBg,
-                border = BorderStroke(2.dp, interactBorder),
-                modifier = Modifier
-                    .size(66.dp)
-                    .graphicsLayer {
-                        scaleX = interactScale
-                        scaleY = interactScale
-                    }
-            ) {
-                IconButton(
-                    onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onInteract()
-                    },
-                    interactionSource = interactInteraction,
-                    modifier = Modifier.fillMaxSize().testTag("interact_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.PanTool,
-                        contentDescription = "Interact",
-                        tint = interactTint,
-                        modifier = Modifier.size(26.dp)
-                    )
-                }
+        }
+    }
+}
+
+@Composable
+private fun InteractActionButton(
+    crosshairState: StateFlow<CrosshairPromptState>?,
+    fallbackCanInteract: Boolean,
+    onInteract: () -> Unit
+) {
+    val canInteract = if (crosshairState != null) {
+        crosshairState.collectAsStateWithLifecycle().value.canInteract
+    } else {
+        fallbackCanInteract
+    }
+    val haptics = LocalHapticFeedback.current
+    val interactInteraction = remember { MutableInteractionSource() }
+    val interactPressed by interactInteraction.collectIsPressedAsState()
+    val interactScale by animateFloatAsState(
+        targetValue = when {
+            interactPressed -> 0.88f
+            canInteract -> 1.05f
+            else -> 1f
+        },
+        animationSpec = tween(durationMillis = 70),
+        label = "interact_scale"
+    )
+    val interactBg = if (canInteract) BloodRust else ManorSurface.copy(alpha = 0.88f)
+    val interactBorder = if (canInteract) AmberGlow else OxidizedIronBorder
+    val interactTint = if (canInteract) AmberGlow else BoneParchment.copy(alpha = 0.80f)
+    Surface(
+        shape = CircleShape,
+        color = interactBg,
+        border = BorderStroke(2.dp, interactBorder),
+        modifier = Modifier
+            .size(66.dp)
+            .graphicsLayer {
+                scaleX = interactScale
+                scaleY = interactScale
             }
+    ) {
+        IconButton(
+            onClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onInteract()
+            },
+            interactionSource = interactInteraction,
+            modifier = Modifier.fillMaxSize().testTag("interact_button")
+        ) {
+            Icon(
+                imageVector = Icons.Default.PanTool,
+                contentDescription = "Interact",
+                tint = interactTint,
+                modifier = Modifier.size(26.dp)
+            )
         }
     }
 }

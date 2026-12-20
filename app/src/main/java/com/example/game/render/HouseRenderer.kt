@@ -205,6 +205,8 @@ class HouseRenderer(
     private var keypadUnitVbo = 0 to 0
     private var wireIntactVbo = 0 to 0
     private var wireCutVbo = 0 to 0
+    private var plankBarricadeVbo = 0 to 0
+    private var gateBoltVbo = 0 to 0
 
     private val itemVbos = HashMap<ItemType, Pair<Int, Int>>()
 
@@ -1101,7 +1103,7 @@ class HouseRenderer(
             Matrix.rotateM(modelMatrix, 0, -5f, 0f, 0f, 1f)
             Matrix.scaleM(modelMatrix, 0, 1.76f, 0.22f, 0.07f)
             setTint(0.88f, 0.70f, 0.48f)
-            drawVbo(mahoganyBoxVboId, unitBoxVertexCount, modelMatrix)
+            drawVbo(plankBarricadeVbo.first, plankBarricadeVbo.second, modelMatrix)
         }
 
         if (houseAtlasTextureId != boundTexId) {
@@ -1197,7 +1199,7 @@ class HouseRenderer(
             Matrix.translateM(modelMatrix, 0, gateAnchor.x - 0.58f, gateAnchor.y + 1.16f, gateAnchor.z + 0.08f)
             Matrix.scaleM(modelMatrix, 0, 1.16f, 0.10f, 0.06f)
             setTint(0.68f, 0.72f, 0.78f)
-            drawVbo(solidBoxVboId, unitBoxVertexCount, modelMatrix)
+            drawVbo(gateBoltVbo.first, gateBoltVbo.second, modelMatrix)
 
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, houseAtlasTextureId)
             boundTexId = houseAtlasTextureId
@@ -1915,10 +1917,12 @@ class HouseRenderer(
     }
 
     private fun uploadRoundedPropMeshes() {
-        // Turned brass door / drawer / cabinet knob
+        // Turned brass door / drawer / cabinet knob with rosette backplate & collared neck
         val knob = LowPolyMeshBuilder().apply {
-            addCylinder(0f, 0f, 0f, 0.022f, 0.045f, 8, 0.85f, 0.72f, 0.30f, TextureAtlasBuilder.TILE_METAL)
-            addRoundedDome(0f, 0.045f, 0f, 0.036f, 0.030f, 0.036f, 3, 10, 0.96f, 0.82f, 0.34f, TextureAtlasBuilder.TILE_METAL)
+            addCylinder(0f, 0f, 0f, 0.032f, 0.008f, 10, 0.80f, 0.64f, 0.24f, TextureAtlasBuilder.TILE_METAL)
+            addCylinder(0f, 0.008f, 0f, 0.014f, 0.038f, 8, 0.88f, 0.72f, 0.28f, TextureAtlasBuilder.TILE_METAL)
+            addCylinder(0f, 0.030f, 0f, 0.019f, 0.006f, 8, 0.94f, 0.80f, 0.34f, TextureAtlasBuilder.TILE_METAL)
+            addRoundedDome(0f, 0.044f, 0f, 0.035f, 0.028f, 0.035f, 3, 10, 0.96f, 0.82f, 0.34f, TextureAtlasBuilder.TILE_METAL)
         }
         unitKnobVbo = createVbo(knob.toFloatArray()) to knob.vertexCount
 
@@ -1928,14 +1932,61 @@ class HouseRenderer(
         }
         statusBulbVbo = createVbo(bulb.toFloatArray()) to bulb.vertexCount
 
-        // Rounded Padlock body + shackle
+        // Sculpted heavy brass Padlock with chamfered body, keyhole escutcheon, riveted plate & 7-segment curved U-shackle
         val lockMesh = LowPolyMeshBuilder().apply {
-            addCylinder(0f, -0.09f, 0f, 0.085f, 0.16f, 10, 0.95f, 0.76f, 0.22f, TextureAtlasBuilder.TILE_METAL)
-            addCylinder(-0.045f, 0.07f, 0f, 0.015f, 0.075f, 6, 0.80f, 0.82f, 0.86f, TextureAtlasBuilder.TILE_METAL)
-            addCylinder(0.045f, 0.07f, 0f, 0.015f, 0.075f, 6, 0.80f, 0.82f, 0.86f, TextureAtlasBuilder.TILE_METAL)
-            addBox(-0.055f, 0.135f, -0.016f, 0.055f, 0.165f, 0.016f, 0.80f, 0.82f, 0.86f, TextureAtlasBuilder.TILE_METAL)
+            addChamferedBox(-0.088f, -0.095f, -0.034f, 0.088f, 0.068f, 0.034f, bevel = 0.014f, r = 0.92f, g = 0.72f, b = 0.22f, tileIndex = TextureAtlasBuilder.TILE_METAL, bevelBottom = true)
+            addChamferedBox(-0.072f, -0.078f, -0.039f, 0.072f, 0.052f, 0.039f, bevel = 0.006f, r = 0.84f, g = 0.64f, b = 0.18f, tileIndex = TextureAtlasBuilder.TILE_METAL)
+            // Dark recessed keyhole slot on front & back
+            addBox(-0.010f, -0.046f, -0.042f, 0.010f, 0.002f, 0.042f, 0.14f, 0.12f, 0.10f, TextureAtlasBuilder.TILE_METAL)
+            // Twin brass shackle collars + curved steel U-shackle arch
+            addCylinder(-0.046f, 0.064f, 0f, 0.022f, 0.016f, 8, 0.96f, 0.78f, 0.28f, TextureAtlasBuilder.TILE_METAL)
+            addCylinder(0.046f, 0.064f, 0f, 0.022f, 0.016f, 8, 0.96f, 0.78f, 0.28f, TextureAtlasBuilder.TILE_METAL)
+            addCylinder(-0.046f, 0.078f, 0f, 0.015f, 0.058f, 8, 0.80f, 0.83f, 0.88f, TextureAtlasBuilder.TILE_METAL)
+            addCylinder(0.046f, 0.078f, 0f, 0.015f, 0.058f, 8, 0.80f, 0.83f, 0.88f, TextureAtlasBuilder.TILE_METAL)
+            val shackleSegs = 6
+            val arcR = 0.046f
+            val arcCy = 0.134f
+            for (s in 0 until shackleSegs) {
+                val a0 = (Math.PI * s / shackleSegs).toFloat()
+                val a1 = (Math.PI * (s + 1) / shackleSegs).toFloat()
+                val x0 = -cos(a0) * arcR; val y0 = arcCy + sin(a0) * arcR
+                val x1 = -cos(a1) * arcR; val y1 = arcCy + sin(a1) * arcR
+                val dx = x1 - x0; val dy = y1 - y0
+                val len = sqrt(dx * dx + dy * dy).coerceAtLeast(0.008f)
+                val roll = Math.toDegrees(kotlin.math.atan2(dy.toDouble(), dx.toDouble())).toFloat()
+                addOrientedBox(
+                    cx = (x0 + x1) * 0.5f, cy = (y0 + y1) * 0.5f, cz = 0f,
+                    hx = len * 0.58f, hy = 0.014f, hz = 0.015f,
+                    rollDeg = roll,
+                    r = 0.82f, g = 0.85f, b = 0.90f,
+                    tileIndex = TextureAtlasBuilder.TILE_METAL
+                )
+            }
         }
         padlockVbo = createVbo(lockMesh.toFloatArray()) to lockMesh.vertexCount
+
+        // Normalized [0..1] beveled weathered oak Front Exit plank barricade with iron end brackets & nail heads
+        val plankMesh = LowPolyMeshBuilder(fullTextureUvMode = true).apply {
+            addChamferedBox(0f, 0f, 0f, 1f, 1f, 1f, bevel = 0.03f, r = 0.96f, g = 0.94f, b = 0.90f, tileIndex = TextureAtlasBuilder.TILE_OAK_FLOOR, bevelBottom = true)
+            for (bx in listOf(0.055f, 0.915f)) {
+                addBox(bx, -0.04f, -0.08f, bx + 0.030f, 1.04f, 1.08f, 0.24f, 0.25f, 0.28f, TextureAtlasBuilder.TILE_OAK_FLOOR)
+                for (ny in listOf(0.24f, 0.76f)) {
+                    addBox(bx + 0.008f, ny - 0.07f, -0.18f, bx + 0.022f, ny + 0.07f, 1.18f, 0.16f, 0.17f, 0.20f, TextureAtlasBuilder.TILE_OAK_FLOOR)
+                }
+            }
+        }
+        plankBarricadeVbo = createVbo(plankMesh.toFloatArray()) to plankMesh.vertexCount
+
+        // Normalized [0..1] forged steel Backyard Gate heavy slide bolt with keeper brackets, lock eye & handle lever
+        val boltMesh = LowPolyMeshBuilder(fullTextureUvMode = true).apply {
+            addChamferedBox(0.02f, 0.24f, 0.20f, 0.98f, 0.76f, 0.80f, bevel = 0.06f, r = 0.72f, g = 0.76f, b = 0.82f, tileIndex = TextureAtlasBuilder.TILE_METAL, bevelBottom = true)
+            for (kx in listOf(0.18f, 0.78f)) {
+                addBox(kx, 0f, 0f, kx + 0.05f, 1f, 1f, 0.34f, 0.36f, 0.40f, TextureAtlasBuilder.TILE_METAL)
+            }
+            addBox(0.46f, -0.18f, 0.30f, 0.54f, 0.35f, 0.95f, 0.30f, 0.32f, 0.36f, TextureAtlasBuilder.TILE_METAL)
+            addBox(0.84f, -0.45f, 0.34f, 0.90f, 0.40f, 0.92f, 0.84f, 0.86f, 0.90f, TextureAtlasBuilder.TILE_METAL)
+        }
+        gateBoltVbo = createVbo(boltMesh.toFloatArray()) to boltMesh.vertexCount
 
         // Detailed Basement Electrical Breaker Box (mounted on South wall facing -Z into Cellar)
         val breaker = LowPolyMeshBuilder().apply {
@@ -1980,12 +2031,17 @@ class HouseRenderer(
         }
         keypadUnitVbo = createVbo(keypad.toFloatArray()) to keypad.vertexCount
 
-        // Intact Coiled Red Security Wire & Lower Junction Clamp
+        // Intact Curved Looped Red Security Wire, Ground Wire & Crimped Ferrules
         val wIntact = LowPolyMeshBuilder().apply {
-            addBox(-0.045f, -0.22f, -0.03f, 0.045f, -0.15f, 0.02f, 0.28f, 0.30f, 0.34f, TextureAtlasBuilder.TILE_METAL)
-            addCylinder(-0.018f, -0.16f, -0.018f, 0.014f, 0.17f, 8, 0.94f, 0.16f, 0.14f, TextureAtlasBuilder.TILE_METAL)
-            addCylinder(0.018f, -0.16f, -0.018f, 0.014f, 0.17f, 8, 0.22f, 0.24f, 0.28f, TextureAtlasBuilder.TILE_METAL)
-            addBox(-0.028f, -0.09f, -0.035f, 0.028f, -0.05f, 0.00f, 0.86f, 0.72f, 0.22f, TextureAtlasBuilder.TILE_METAL)
+            addChamferedBox(-0.048f, -0.22f, -0.032f, 0.048f, -0.15f, 0.022f, bevel = 0.005f, r = 0.28f, g = 0.30f, b = 0.34f, tileIndex = TextureAtlasBuilder.TILE_METAL)
+            addChamferedBox(-0.044f, 0.00f, -0.032f, 0.044f, 0.048f, 0.022f, bevel = 0.005f, r = 0.28f, g = 0.30f, b = 0.34f, tileIndex = TextureAtlasBuilder.TILE_METAL)
+            // Curved multi-segment red live loop
+            addOrientedBox(-0.024f, -0.13f, -0.022f, 0.011f, 0.032f, 0.011f, rollDeg = 14f, r = 0.94f, g = 0.16f, b = 0.14f, tileIndex = TextureAtlasBuilder.TILE_METAL)
+            addOrientedBox(-0.034f, -0.075f, -0.028f, 0.011f, 0.034f, 0.011f, rollDeg = -6f, r = 0.98f, g = 0.20f, b = 0.16f, tileIndex = TextureAtlasBuilder.TILE_METAL)
+            addOrientedBox(-0.022f, -0.022f, -0.022f, 0.011f, 0.030f, 0.011f, rollDeg = -22f, r = 0.94f, g = 0.16f, b = 0.14f, tileIndex = TextureAtlasBuilder.TILE_METAL)
+            // Black ground wire + brass zip tie / ferrule collar
+            addCylinder(0.018f, -0.16f, -0.016f, 0.011f, 0.17f, 8, 0.20f, 0.22f, 0.26f, TextureAtlasBuilder.TILE_METAL)
+            addBox(-0.042f, -0.095f, -0.042f, 0.032f, -0.062f, 0.002f, 0.88f, 0.72f, 0.24f, TextureAtlasBuilder.TILE_METAL)
         }
         wireIntactVbo = createVbo(wIntact.toFloatArray()) to wIntact.vertexCount
 
@@ -2016,21 +2072,45 @@ class HouseRenderer(
         }
         hammerPropVbo = createVbo(hammerVerts) to (hammerVerts.size / 11)
 
-        // Rounded Kitchen Kettle
+        // Detailed Copper & Steel Kitchen Kettle with curved gooseneck spout & arched overhead bail handle
         val kettle = LowPolyMeshBuilder().apply {
-            addTaperedCylinder(0f, 0.0f, 0f, 0.14f, 0.10f, 0.22f, 12, 0.88f, 0.90f, 0.92f, TextureAtlasBuilder.TILE_METAL)
-            addRoundedDome(0f, 0.22f, 0f, 0.10f, 0.06f, 0.10f, 3, 10, 0.92f, 0.94f, 0.96f, TextureAtlasBuilder.TILE_METAL)
-            addCylinder(0f, 0.28f, 0f, 0.025f, 0.03f, 8, 0.20f, 0.20f, 0.22f)
-            addTaperedCylinder(0.11f, 0.14f, 0f, 0.025f, 0.015f, 0.09f, 6, 0.85f, 0.87f, 0.90f, TextureAtlasBuilder.TILE_METAL)
+            addTaperedCylinder(0f, 0.0f, 0f, 0.14f, 0.105f, 0.18f, 14, 0.80f, 0.50f, 0.30f, TextureAtlasBuilder.TILE_METAL)
+            addCylinder(0f, 0.16f, 0f, 0.108f, 0.016f, 14, 0.90f, 0.74f, 0.28f, TextureAtlasBuilder.TILE_METAL)
+            addRoundedDome(0f, 0.18f, 0f, 0.102f, 0.055f, 0.102f, 3, 12, 0.86f, 0.88f, 0.92f, TextureAtlasBuilder.TILE_METAL)
+            addCylinder(0f, 0.232f, 0f, 0.024f, 0.028f, 8, 0.20f, 0.20f, 0.22f, TextureAtlasBuilder.TILE_METAL)
+            addOrientedBox(0.125f, 0.095f, 0f, 0.016f, 0.036f, 0.016f, rollDeg = -46f, r = 0.82f, g = 0.52f, b = 0.32f, tileIndex = TextureAtlasBuilder.TILE_METAL)
+            addOrientedBox(0.155f, 0.145f, 0f, 0.013f, 0.032f, 0.013f, rollDeg = -18f, r = 0.86f, g = 0.56f, b = 0.34f, tileIndex = TextureAtlasBuilder.TILE_METAL)
+            addOrientedBox(0.166f, 0.182f, 0f, 0.015f, 0.010f, 0.015f, rollDeg = -8f, r = 0.90f, g = 0.74f, b = 0.28f, tileIndex = TextureAtlasBuilder.TILE_METAL)
+            for (sz in floatArrayOf(-0.098f, 0.098f)) {
+                val sSign = if (sz > 0f) 1f else -1f
+                addBox(-0.014f, 0.15f, sz - 0.010f, 0.014f, 0.175f, sz + 0.010f, 0.90f, 0.74f, 0.28f, TextureAtlasBuilder.TILE_METAL)
+                addOrientedBox(0f, 0.215f, sz * 1.04f, 0.009f, 0.042f, 0.009f, pitchDeg = -sSign * 14f, r = 0.34f, g = 0.36f, b = 0.40f, tileIndex = TextureAtlasBuilder.TILE_METAL)
+                addOrientedBox(0f, 0.262f, sz * 0.58f, 0.009f, 0.009f, 0.046f, pitchDeg = sSign * 22f, r = 0.34f, g = 0.36f, b = 0.40f, tileIndex = TextureAtlasBuilder.TILE_METAL)
+            }
+            addChamferedBox(-0.016f, 0.268f, -0.056f, 0.016f, 0.288f, 0.056f, bevel = 0.005f, r = 0.18f, g = 0.16f, b = 0.16f, tileIndex = TextureAtlasBuilder.TILE_METAL, bevelBottom = true)
         }
         kettleVbo = createVbo(kettle.toFloatArray()) to kettle.vertexCount
 
-        // Rounded Retro Radio (mahogany casing + speaker dial)
+        // Detailed Vintage Radio (cabinet feet + louvered speaker slats + warm lit frequency dial + 3 knobs + antenna)
         val radio = LowPolyMeshBuilder().apply {
-            addBox(-0.16f, 0f, -0.09f, 0.16f, 0.22f, 0.09f, 0.90f, 0.86f, 0.82f, TextureAtlasBuilder.TILE_MAHOGANY)
-            addCylinder(-0.07f, 0.11f, 0.09f, 0.055f, 0.016f, 10, 0.86f, 0.78f, 0.56f, TextureAtlasBuilder.TILE_LAMP_GLOW)
-            addCylinder(0.08f, 0.08f, 0.092f, 0.024f, 0.018f, 8, 0.22f, 0.20f, 0.20f, TextureAtlasBuilder.TILE_METAL)
-            addCylinder(0.11f, 0.22f, -0.05f, 0.008f, 0.20f, 6, 0.75f, 0.78f, 0.82f, TextureAtlasBuilder.TILE_METAL)
+            for (fx in floatArrayOf(-0.132f, 0.132f)) {
+                for (fz in floatArrayOf(-0.068f, 0.068f)) {
+                    addCylinder(fx, 0f, fz, 0.014f, 0.014f, 8, 0.86f, 0.70f, 0.28f, TextureAtlasBuilder.TILE_METAL)
+                }
+            }
+            addChamferedBox(-0.16f, 0.012f, -0.09f, 0.16f, 0.22f, 0.09f, bevel = 0.014f, r = 0.90f, g = 0.86f, b = 0.82f, tileIndex = TextureAtlasBuilder.TILE_MAHOGANY, bevelBottom = true)
+            addBox(-0.14f, 0.032f, 0.086f, 0.004f, 0.19f, 0.092f, 0.20f, 0.16f, 0.12f, TextureAtlasBuilder.TILE_MAHOGANY)
+            for (s in 0 until 5) {
+                val sy = 0.044f + s * 0.030f
+                addBox(-0.136f, sy, 0.090f, 0.000f, sy + 0.012f, 0.096f, 0.74f, 0.58f, 0.36f, TextureAtlasBuilder.TILE_MAHOGANY)
+            }
+            addBox(0.020f, 0.118f, 0.088f, 0.142f, 0.192f, 0.098f, 0.96f, 0.84f, 0.48f, TextureAtlasBuilder.TILE_LAMP_GLOW)
+            addBox(0.078f, 0.122f, 0.096f, 0.084f, 0.188f, 0.101f, 0.88f, 0.18f, 0.14f, TextureAtlasBuilder.TILE_METAL)
+            for (kx in floatArrayOf(0.036f, 0.080f, 0.124f)) {
+                addCylinder(kx, 0.068f, 0.094f, 0.016f, 0.016f, 8, 0.84f, 0.70f, 0.28f, TextureAtlasBuilder.TILE_METAL)
+            }
+            addCylinder(0.11f, 0.22f, -0.05f, 0.007f, 0.20f, 6, 0.78f, 0.80f, 0.86f, TextureAtlasBuilder.TILE_METAL)
+            addRoundedDome(0.11f, 0.42f, -0.05f, 0.010f, 0.010f, 0.010f, 2, 6, 0.90f, 0.92f, 0.96f, TextureAtlasBuilder.TILE_METAL)
         }
         radioVbo = createVbo(radio.toFloatArray()) to radio.vertexCount
 
@@ -2234,9 +2314,9 @@ class HouseRenderer(
         for (type in ItemType.entries) {
             val (r, g, bl) = type.colorRgb
             val verts: FloatArray = when (type) {
-                ItemType.PADLOCK_KEY,
-                ItemType.SAFE_KEY,
-                ItemType.GATE_KEY -> MeshShapes.buildKeyMesh(r, g, bl)
+                ItemType.PADLOCK_KEY -> MeshShapes.buildKeyMesh(r, g, bl, variant = 0)
+                ItemType.SAFE_KEY -> MeshShapes.buildKeyMesh(r, g, bl, variant = 1)
+                ItemType.GATE_KEY -> MeshShapes.buildKeyMesh(r, g, bl, variant = 2)
                 ItemType.CROWBAR ->
                     ObjMeshLoader.loadAsset(context, "models/crowbar.obj", targetHeight = 0.45f)
                         ?: MeshShapes.buildCrowbarFallback()

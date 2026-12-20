@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.game.hooks.GameAudioEngine
 import com.example.game.hooks.HaseebAiController
 import com.example.game.hooks.HaseebAiState
+import com.example.game.model.CrosshairPromptState
 import com.example.game.model.DifficultyLevel
 import com.example.game.model.GameScreenState
 import com.example.game.model.HudUiState
@@ -15,6 +16,7 @@ import com.example.game.model.TargetFps
 import com.example.game.model.Vec3
 import com.example.game.world.HouseEngine
 import com.example.game.world.HouseLayoutBuilder
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -52,6 +54,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         )
     )
     val uiState: StateFlow<HudUiState> = _uiState.asStateFlow()
+
+    private val _crosshairState = MutableStateFlow(CrosshairPromptState())
+    val crosshairState: StateFlow<CrosshairPromptState> = _crosshairState.asStateFlow()
 
     private var hudSyncAccumulator = 0f
     private var autoSaveAccumulator = 0f
@@ -261,6 +266,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
         val selectedDifficulty = _uiState.value.difficulty
         val selectedDarkMode = _uiState.value.darkMode
+        _crosshairState.value = CrosshairPromptState()
         _uiState.update {
             it.copy(
                 screenState = GameScreenState.LOADING,
@@ -333,6 +339,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         audioEngine.setHuntMusicActive(false)
         audioEngine.setGameplayRandomNoisesActive(false)
 
+        _crosshairState.value = CrosshairPromptState()
         _uiState.update {
             it.copy(
                 screenState = GameScreenState.LOADING,
@@ -433,6 +440,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         audioEngine.setHuntMusicActive(false)
         audioEngine.setGameplayRandomNoisesActive(false)
         audioEngine.startMenuMusic(inGame = false)
+        _crosshairState.value = CrosshairPromptState()
         _uiState.update {
             it.copy(
                 screenState = GameScreenState.TITLE,
@@ -478,6 +486,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         engine.step(
             dtRaw = dt,
             onDayResetCollapse = {
+                _crosshairState.value = CrosshairPromptState()
                 _uiState.update {
                     it.copy(
                         screenState = GameScreenState.PLAYING,
@@ -731,6 +740,17 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             else -> _uiState.value.screenState
         }
 
+        val nextPrompt = if (engine.isTrappedInBearTrap) "PRY BEAR TRAP OPEN!" else target?.prompt
+        val nextCanInteract = engine.isTrappedInBearTrap || (target?.actionable == true)
+        val curCrosshair = _crosshairState.value
+        if (curCrosshair.prompt != nextPrompt || curCrosshair.canInteract != nextCanInteract) {
+            _crosshairState.value = CrosshairPromptState(
+                prompt = nextPrompt,
+                canInteract = nextCanInteract
+            )
+        }
+        val quantizedNoise = ((engine.noiseLevel * 20f).roundToInt() / 20f).coerceIn(0f, 1f)
+
         _uiState.update { cur ->
             val next = cur.copy(
                 screenState = nextScreen,
@@ -744,11 +764,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 heldItemCharges = engine.heldItemCharges,
                 taserCooldownSec = engine.taserCooldownSec,
                 taserMaxCooldownSec = engine.taserMaxCooldownSec,
-                noiseLevel = engine.noiseLevel,
+                noiseLevel = quantizedNoise,
                 currentRoomName = room,
                 currentFloorName = floor,
-                interactPrompt = if (engine.isTrappedInBearTrap) "PRY BEAR TRAP OPEN!" else target?.prompt,
-                canInteract = engine.isTrappedInBearTrap || (target?.actionable == true),
+                interactPrompt = null,
+                canInteract = false,
                 toastMessage = null,
                 frontLocks = engine.frontLocks,
                 backyardLocks = engine.backyardLocks,

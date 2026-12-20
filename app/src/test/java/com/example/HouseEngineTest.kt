@@ -969,6 +969,7 @@ class HouseEngineTest {
         val backyardDoor = world.doors.first { it.id == "door_backyard" }
         var maxHorizontalDeviation = 0f
 
+        var openedBackyardDoor = false
         var minZReached = haseeb.snapshot.position.z
         repeat(100) {
             for (door in world.doors) {
@@ -982,13 +983,15 @@ class HouseEngineTest {
                 isPlayerCrouching = true,
                 onPlayerCaught = {}
             )
+            if (backyardDoor.isOpen) openedBackyardDoor = true
             minZReached = minOf(minZReached, haseeb.snapshot.position.z)
             if (haseeb.snapshot.position.z < -8.0f) {
                 maxHorizontalDeviation = maxOf(maxHorizontalDeviation, kotlin.math.abs(haseeb.snapshot.position.x))
             }
         }
 
-        assertTrue("Haseeb must open door_backyard cleanly", backyardDoor.isOpen)
+        assertTrue("Haseeb must open door_backyard cleanly", openedBackyardDoor)
+        assertFalse("Haseeb must close door_backyard behind him after passing through", backyardDoor.isOpen)
         assertTrue(
             "Haseeb must walk straight out into the backyard without tweaking in the doorway (minZ=$minZReached, curPos=${haseeb.snapshot.position})",
             minZReached < -13.5f
@@ -996,6 +999,57 @@ class HouseEngineTest {
         assertTrue(
             "Haseeb path into backyard should stay smooth without wide lateral detouring (max |x|=$maxHorizontalDeviation)",
             maxHorizontalDeviation < 4.5f
+        )
+        audio.release()
+    }
+
+    @Test
+    fun haseebCollidesWithOpenDoorLeafAndCannotWalkThroughIt() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val audio = GameAudioEngine(context)
+        val haseeb = HaseebAiController(audio)
+        // Open door whose leaf sits along x = -0.75 from z = -9.0 to z = -10.5
+        val openDoor = com.example.game.model.DoorEntity(
+            id = "door_open_test",
+            label = "Test Open Door",
+            hingePos = Vec3(-0.75f, 0f, -9.0f),
+            width = 1.5f,
+            height = 2.285f,
+            thickness = 0.08f,
+            closedYawDeg = 0f,
+            openYawDeg = 90f,
+            currentYawDeg = 90f,
+            isOpen = true
+        )
+        val wps = listOf(
+            WaypointNode(0, Vec3(0.25f, 0f, -9.75f), listOf(1)),
+            WaypointNode(1, Vec3(-1.8f, 0f, -9.75f), listOf(0))
+        )
+        haseeb.configureWorld(
+            waypoints = wps,
+            doors = listOf(openDoor),
+            colliders = emptyList()
+        ) { _, _ -> true }
+        haseeb.onGameStarted(day = 1, difficulty = DifficultyLevel.HARD)
+        haseeb.restoreFromSave(
+            position = Vec3(0.25f, 0f, -9.75f),
+            yawDeg = -90f,
+            aiState = HaseebAiState.PATROL,
+            stunRemainingSec = 0f
+        )
+        // Lure Haseeb straight into the broadside of the open door leaf
+        haseeb.onNoiseEmitted(NoiseEvent(1L, Vec3(-1.8f, 0f, -9.75f), radius = 10f, intensity = 0.9f, sourceLabel = "LeafTest"))
+        repeat(45) {
+            haseeb.onTick(0.05f, playerPos = Vec3(5f, 0f, 5f), isPlayerHidden = true, isPlayerCrouching = true) {}
+        }
+        assertTrue(
+            "Haseeb must NOT pass through the open door panel (x=${haseeb.snapshot.position.x})",
+            haseeb.snapshot.position.x > -0.60f || haseeb.snapshot.position.z < -10.5f || haseeb.snapshot.position.z > -8.95f
+        )
+        assertTrue(
+            "Haseeb must stay outside the open door panel thickness when approaching directly",
+            kotlin.math.abs(haseeb.snapshot.position.x - (-0.75f)) >= 0.25f ||
+                haseeb.snapshot.position.z !in -10.45f..-9.05f
         )
         audio.release()
     }
@@ -2254,6 +2308,71 @@ class HouseEngineTest {
         assertTrue("GameViewModel darkMode should default to true", vm.uiState.value.darkMode)
         assertTrue("GameViewModel isFlashlightOn should default to true", vm.uiState.value.isFlashlightOn)
         assertEquals(8, com.example.game.render.HouseShader.MAX_ACTIVE_LIGHTS)
+
+        vm.audioEngine.release()
+    }
+
+    @Test
+    fun detailedItemMeshesStayWithinBoundsAndCrosshairStateIsolatesPromptUpdates() {
+        val meshes = listOf(
+            ItemType.PADLOCK_KEY to MeshShapes.buildKeyMesh(0.95f, 0.78f, 0.22f, variant = 0),
+            ItemType.SAFE_KEY to MeshShapes.buildKeyMesh(0.84f, 0.86f, 0.92f, variant = 1),
+            ItemType.GATE_KEY to MeshShapes.buildKeyMesh(0.46f, 0.86f, 0.56f, variant = 2),
+            ItemType.FUSE to MeshShapes.buildFuse(),
+            ItemType.CUTTING_PLIERS to MeshShapes.buildCuttingPliers(),
+            ItemType.PEPPER_SPRAY to MeshShapes.buildPepperSpray(),
+            ItemType.SHOCK_TASER to MeshShapes.buildShockTaser(),
+            ItemType.TABLE_LAMP to MeshShapes.buildTableLamp(),
+            ItemType.CERAMIC_VASE to MeshShapes.buildCeramicVaseFallback(),
+            ItemType.METAL_KETTLE to MeshShapes.buildMetalKettle(),
+            ItemType.VINTAGE_RADIO to MeshShapes.buildVintageRadio(),
+            ItemType.BRASS_CANDLESTICK to MeshShapes.buildBrassCandlestick(),
+            ItemType.PORCELAIN_MUG to MeshShapes.buildPorcelainMug(),
+            ItemType.CROWBAR to MeshShapes.buildCrowbarFallback(),
+            ItemType.WRENCH to MeshShapes.buildWrenchFallback()
+        )
+        for ((type, verts) in meshes) {
+            assertTrue("${type.name} mesh must be non-empty", verts.isNotEmpty())
+            assertEquals("${type.name} mesh stride must be divisible by 11", 0, verts.size % 11)
+            val spec = type.physicsSpec()
+            val tol = 0.015f
+            var i = 0
+            while (i < verts.size) {
+                val x = verts[i]
+                val y = verts[i + 1]
+                val z = verts[i + 2]
+                assertTrue("${type.name} x=$x exceeds +-halfX=${spec.halfX}", kotlin.math.abs(x) <= spec.halfX + tol)
+                assertTrue("${type.name} y=$y out of [0..${spec.height}]", y >= -tol && y <= spec.height + tol)
+                assertTrue("${type.name} z=$z exceeds +-halfZ=${spec.halfZ}", kotlin.math.abs(z) <= spec.halfZ + tol)
+                i += 11
+            }
+        }
+
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val vm = GameViewModel(app)
+        vm.finishStartupLoadingImmediately()
+        vm.engine.newGame(difficulty = DifficultyLevel.NORMAL, darkMode = true, seed = 42L)
+        val lamp = vm.engine.world.items.first { it.type == ItemType.TABLE_LAMP }
+        val targetField = vm.engine.javaClass.getDeclaredField("currentTarget")
+        targetField.isAccessible = true
+        targetField.set(vm.engine, com.example.game.world.InteractTarget.ItemTarget(lamp, "Table Lamp"))
+
+        val syncMethod = vm.javaClass.getDeclaredMethod("syncHudNow")
+        syncMethod.isAccessible = true
+        syncMethod.invoke(vm)
+
+        assertTrue("crosshairState should reflect targeted Table Lamp", vm.crosshairState.value.canInteract)
+        assertTrue(
+            "crosshairState prompt should name Table Lamp",
+            vm.crosshairState.value.prompt?.contains("Table Lamp") == true
+        )
+        assertEquals(null, vm.uiState.value.interactPrompt)
+        assertFalse(vm.uiState.value.canInteract)
+
+        targetField.set(vm.engine, null)
+        syncMethod.invoke(vm)
+        assertFalse(vm.crosshairState.value.canInteract)
+        assertEquals(null, vm.crosshairState.value.prompt)
 
         vm.audioEngine.release()
     }

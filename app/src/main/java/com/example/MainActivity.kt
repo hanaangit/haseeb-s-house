@@ -128,6 +128,7 @@ class MainActivity : ComponentActivity() {
                                 if (showGameplaySurface) {
                                     GameHudScreen(
                                         uiState = uiState,
+                                        crosshairState = viewModel.crosshairState,
                                         engine = viewModel.engine,
                                         onRenderFrame = viewModel::onRenderFrame,
                                         onFirstFrameRendered = viewModel::onGameplayGlFirstFrameRendered,
