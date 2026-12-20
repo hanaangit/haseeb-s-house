@@ -194,8 +194,21 @@ class HaseebAiController(
     private var patrolLookPhase = 0f
     private var doorCloseCooldown = 0f
     private var doorReopenGuard = FloatArray(0)
+    private var doorToggleCooldown = FloatArray(0)
+    private var doorOpenedSide = FloatArray(0)
     private var disappointedLookYaw = 0f
     private var hasDisappointedLook = false
+
+    // Trap placement state
+    private var trapPlaceTimer = 0f
+    private var trapPlaceDuration = 2.0f
+    private var trapPlaceImpactFired = false
+    private var trapPlaceReturnState = HaseebAiState.PATROL
+    private var trapPlaceBlend = 0f
+    private var trapPlaceCallback: (() -> Unit)? = null
+    private var hasTrapPlaceTarget = false
+    private var trapPlaceTargetX = 0f
+    private var trapPlaceTargetZ = 0f
 
     // Catch & stun state
     private var caughtTriggered = false
@@ -226,6 +239,8 @@ class HaseebAiController(
         this.waypoints = waypoints
         this.doors = doors
         this.doorReopenGuard = FloatArray(doors.size)
+        this.doorToggleCooldown = FloatArray(doors.size)
+        this.doorOpenedSide = FloatArray(doors.size)
         this.colliders = colliders
         this.characterBarriers = characterBarriers
         this.floorSupports = floorSupports
@@ -325,6 +340,18 @@ class HaseebAiController(
         for (i in doorReopenGuard.indices) {
             doorReopenGuard[i] = 0f
         }
+        for (i in doorToggleCooldown.indices) {
+            doorToggleCooldown[i] = 0f
+        }
+        for (i in doorOpenedSide.indices) {
+            doorOpenedSide[i] = 0f
+        }
+        trapPlaceTimer = 0f
+        trapPlaceImpactFired = false
+        trapPlaceReturnState = HaseebAiState.PATROL
+        trapPlaceBlend = 0f
+        trapPlaceCallback = null
+        hasTrapPlaceTarget = false
         hasDisappointedLook = false
 
         caughtTriggered = false
@@ -399,6 +426,10 @@ class HaseebAiController(
         heardHideNotSeen = false
         hasHideSpotPos = false
         activeNoiseUrgency = 0f
+        trapPlaceTimer = 0f
+        trapPlaceBlend = 0f
+        trapPlaceCallback = null
+        hasTrapPlaceTarget = false
         audioEngine.setHuntMusicActive(false)
         snapshot = snapshot.copy(
             isActive = true,
@@ -408,7 +439,39 @@ class HaseebAiController(
             aiState = HaseebAiState.STUNNED,
             stunRemainingSec = stunRemainingSec,
             hasLineOfSight = false,
-            alertLabel = "HASEEB STUNNED (${ceil(stunRemainingSec).toInt()}s) — RUN!"
+            alertLabel = "HASEEB STUNNED (${ceil(stunRemainingSec).toInt()}s) — RUN!",
+            trapPlaceBlend = 0f
+        )
+    }
+
+    override fun startPlacingTrap(
+        durationSec: Float,
+        targetPos: Vec3?,
+        onPlaceImpact: () -> Unit
+    ) {
+        if (!difficulty.haseebPresent) return
+        if (state != HaseebAiState.PATROL && state != HaseebAiState.INVESTIGATING_NOISE) return
+        trapPlaceReturnState = state
+        state = HaseebAiState.PLACING_TRAP
+        trapPlaceDuration = durationSec.coerceIn(1.2f, 3.0f)
+        trapPlaceTimer = 0f
+        trapPlaceImpactFired = false
+        trapPlaceBlend = 0f
+        trapPlaceCallback = onPlaceImpact
+        if (targetPos != null) {
+            hasTrapPlaceTarget = true
+            trapPlaceTargetX = targetPos.x
+            trapPlaceTargetZ = targetPos.z
+        } else {
+            hasTrapPlaceTarget = false
+        }
+        patrolPauseTimer = 0f
+        resetProgressWindow()
+        updateSnapshot(
+            if (hasLastPlayerPos) lastPlayerX else posX,
+            if (hasLastPlayerPos) lastPlayerY else posY,
+            if (hasLastPlayerPos) lastPlayerZ else posZ,
+            hasLos = false
         )
     }
 
@@ -426,7 +489,8 @@ class HaseebAiController(
         this.state = when (aiState) {
             HaseebAiState.KNOCKING_OUT_PLAYER,
             HaseebAiState.BALCONY_THROW,
-            HaseebAiState.WAITING_AT_HIDE -> HaseebAiState.PATROL
+            HaseebAiState.WAITING_AT_HIDE,
+            HaseebAiState.PLACING_TRAP -> HaseebAiState.PATROL
             else -> aiState
         }
         this.stunRemainingSec = if (this.state == HaseebAiState.STUNNED) stunRemainingSec.coerceAtLeast(0.5f) else 0f
@@ -437,6 +501,10 @@ class HaseebAiController(
         this.doorPushTimer = 0f
         this.lungeTimer = 0f
         this.crouchPeerBlend = 0f
+        this.trapPlaceTimer = 0f
+        this.trapPlaceBlend = 0f
+        this.trapPlaceCallback = null
+        this.hasTrapPlaceTarget = false
         this.prevAnimState = this.state
         this.directPursuitLockSec = 0f
         this.isTurningSharply = false
@@ -517,6 +585,12 @@ class HaseebAiController(
             return
         }
 
+        if (state == HaseebAiState.PLACING_TRAP) {
+            trapPlaceTimer = 0f
+            trapPlaceBlend = 0f
+            trapPlaceCallback = null
+            hasTrapPlaceTarget = false
+        }
         state = HaseebAiState.INVESTIGATING_NOISE
         patrolPauseTimer = 0f
         hasDisappointedLook = false
@@ -554,6 +628,11 @@ class HaseebAiController(
         for (i in doorReopenGuard.indices) {
             if (doorReopenGuard[i] > 0f) {
                 doorReopenGuard[i] = (doorReopenGuard[i] - dt).coerceAtLeast(0f)
+            }
+        }
+        for (i in doorToggleCooldown.indices) {
+            if (doorToggleCooldown[i] > 0f) {
+                doorToggleCooldown[i] = (doorToggleCooldown[i] - dt).coerceAtLeast(0f)
             }
         }
         if (doorPushTimer > 0f) {
@@ -789,6 +868,12 @@ class HaseebAiController(
                 stateTimer = 0f
                 chaseReplanTimer = 0f
             }
+            if (state == HaseebAiState.PLACING_TRAP) {
+                trapPlaceTimer = 0f
+                trapPlaceBlend = 0f
+                trapPlaceCallback = null
+                hasTrapPlaceTarget = false
+            }
             patrolPauseTimer = 0f
             hasDisappointedLook = false
             state = HaseebAiState.CHASING
@@ -880,7 +965,12 @@ class HaseebAiController(
             DifficultyLevel.PRACTICE -> 240f
         }
 
-        openNearbyUnlockedDoors()
+        if (state != HaseebAiState.PLACING_TRAP &&
+            state != HaseebAiState.DISAPPOINTED_SEARCH &&
+            !(state == HaseebAiState.PATROL && patrolPauseTimer > 0f)
+        ) {
+            openNearbyUnlockedDoors()
+        }
         val prevWalkCycle = walkCycle
 
         when (state) {
@@ -1031,6 +1121,46 @@ class HaseebAiController(
                     hasDisappointedLook = false
                     resetProgressWindow()
                     pickRandomPatrolPath()
+                }
+            }
+
+            HaseebAiState.PLACING_TRAP -> {
+                audioEngine.setHuntMusicActive(false)
+                trapPlaceTimer += dt
+                val p = (trapPlaceTimer / trapPlaceDuration).coerceIn(0f, 1f)
+                // Smooth kneel down (0..0.35), hold low while setting jaws (0.35..0.65), stand back up (0.65..1.0)
+                trapPlaceBlend = when {
+                    p < 0.35f -> {
+                        val t = p / 0.35f
+                        t * t * (3f - 2f * t)
+                    }
+                    p < 0.65f -> 1f
+                    else -> {
+                        val t = ((1f - p) / 0.35f).coerceIn(0f, 1f)
+                        t * t * (3f - 2f * t)
+                    }
+                }
+                if (hasTrapPlaceTarget) {
+                    val tdx = trapPlaceTargetX - posX
+                    val tdz = trapPlaceTargetZ - posZ
+                    if (tdx * tdx + tdz * tdz > 0.01f) {
+                        val targetYaw = atan2(tdx.toDouble(), tdz.toDouble()).toFloat() * RAD_TO_DEG
+                        yawDeg = smoothAngleToward(yawDeg, targetYaw, 260f * dt)
+                    }
+                }
+                if (!trapPlaceImpactFired && p >= 0.48f) {
+                    trapPlaceImpactFired = true
+                    val cb = trapPlaceCallback
+                    trapPlaceCallback = null
+                    cb?.invoke()
+                }
+                if (p >= 1f) {
+                    state = trapPlaceReturnState
+                    trapPlaceTimer = 0f
+                    trapPlaceBlend = 0f
+                    trapPlaceCallback = null
+                    hasTrapPlaceTarget = false
+                    resetProgressWindow()
                 }
             }
 
@@ -1757,7 +1887,10 @@ class HaseebAiController(
             val curDistXZ = sqrt(curDx * curDx + curDz * curDz)
             if (curDistXZ < 1.45f && abs(wpY[curId] - posY) < 0.75f) {
                 val nextId = smoothPath[pathIndex + 1]
-                if (hasClearWalkSegment(posX, posY, posZ, wpX[nextId], wpY[nextId], wpZ[nextId])) {
+                // Never skip an intermediate doorway-approach waypoint (prevents clipping swinging door leaves like door_basement)
+                if (!isNearAnyUnlockedDoorSwing(wpX[curId], wpY[curId], wpZ[curId]) &&
+                    hasClearWalkSegment(posX, posY, posZ, wpX[nextId], wpY[nextId], wpZ[nextId])
+                ) {
                     prevWaypointId = curId
                     pathIndex++
                     resetProgressWindow()
@@ -1895,6 +2028,22 @@ class HaseebAiController(
     // DOOR INTERACTIONS (OPEN AHEAD & PATROL CLOSE BEHIND)
     // =========================================================================
 
+    private fun isNearAnyUnlockedDoorSwing(x: Float, y: Float, z: Float): Boolean {
+        for (i in doors.indices) {
+            val door = doors[i]
+            if (door.lockType != DoorLockType.NONE && !door.isUnlocked) continue
+            if (abs(y - door.hingePos.y) >= 1.25f) continue
+            val rad = door.closedYawDeg * DEG_TO_RAD
+            val midX = door.hingePos.x + door.width * 0.5f * cos(rad)
+            val midZ = door.hingePos.z - door.width * 0.5f * sin(rad)
+            val dx = x - midX
+            val dz = z - midZ
+            val guardR = maxOf(1.65f, door.width + 0.55f)
+            if (dx * dx + dz * dz < guardR * guardR) return true
+        }
+        return false
+    }
+
     private fun openNearbyUnlockedDoors() {
         val fwdX = sin(yawDeg * DEG_TO_RAD)
         val fwdZ = cos(yawDeg * DEG_TO_RAD)
@@ -1902,27 +2051,44 @@ class HaseebAiController(
             val door = doors[i]
             if ((door.lockType != DoorLockType.NONE && !door.isUnlocked) || door.isOpen) continue
             if (abs(posY - door.hingePos.y) >= 1.4f) continue
+            if (i < doorToggleCooldown.size && doorToggleCooldown[i] > 0f) continue
+
             val rad = door.closedYawDeg * DEG_TO_RAD
-            val midX = door.hingePos.x + door.width * 0.5f * cos(rad)
-            val midZ = door.hingePos.z - door.width * 0.5f * sin(rad)
+            val dirX = cos(rad)
+            val dirZ = -sin(rad)
+            val nX = sin(rad)
+            val nZ = cos(rad)
+            val midX = door.hingePos.x + door.width * 0.5f * dirX
+            val midZ = door.hingePos.z + door.width * 0.5f * dirZ
             val toMidX = midX - posX
             val toMidZ = midZ - posZ
             val mdSq = toMidX * toMidX + toMidZ * toMidZ
             val hdx = door.hingePos.x - posX
             val hdz = door.hingePos.z - posZ
             val hdSq = hdx * hdx + hdz * hdz
-            if (hdSq >= 2.25f * 2.25f && mdSq >= 2.15f * 2.15f) continue
+            if (hdSq >= 2.15f * 2.15f && mdSq >= 2.05f * 2.05f) continue
+
+            val relX = posX - door.hingePos.x
+            val relZ = posZ - door.hingePos.z
+            val alongProj = relX * dirX + relZ * dirZ
+            val perpDist = relX * nX + relZ * nZ
+            // Skip doors Haseeb is merely walking past alongside the adjacent wall
+            if (alongProj < -0.35f || alongProj > door.width + 0.35f) continue
+            if (abs(perpDist) > 2.10f) continue
 
             val md = sqrt(maxOf(1e-6f, mdSq))
             val dotFwd = (toMidX * fwdX + toMidZ * fwdZ) / md
             val recentlyClosedByMe = i < doorReopenGuard.size && doorReopenGuard[i] > 0f
-            // Prevent immediately reopening a door Haseeb just closed behind him; allow reopening if chasing or turning back to face it.
-            if (recentlyClosedByMe && state != HaseebAiState.CHASING && dotFwd < 0.35f) continue
-            if (md > 1.15f && dotFwd < -0.15f) continue
+            // Strongly prevent reopening a door Haseeb just closed unless chasing directly back through it
+            if (recentlyClosedByMe && (state != HaseebAiState.CHASING || dotFwd < 0.50f)) continue
+            if (dotFwd < 0.12f && abs(perpDist) > 0.85f) continue
+            if (md > 0.95f && dotFwd < -0.10f) continue
 
             door.isOpen = true
             doorPushTimer = 0.55f
             if (i < doorReopenGuard.size) doorReopenGuard[i] = 0f
+            if (i < doorToggleCooldown.size) doorToggleCooldown[i] = 0.70f
+            if (i < doorOpenedSide.size) doorOpenedSide[i] = if (perpDist >= 0f) 1f else -1f
             val dist = if (hasLastPlayerPos) dist3dWeighted(posX, posY, posZ, lastPlayerX, lastPlayerY, lastPlayerZ) else 0f
             audioEngine.playDoorCreak(true, distance = dist, sourcePos = door.hingePos)
         }
@@ -1932,35 +2098,72 @@ class HaseebAiController(
         if (doorCloseCooldown > 0f) return
         val fwdX = sin(yawDeg * DEG_TO_RAD)
         val fwdZ = cos(yawDeg * DEG_TO_RAD)
-        val minDist = if (state == HaseebAiState.CHASING) 1.55f else 1.35f
-        val minDot = if (state == HaseebAiState.CHASING) -0.45f else -0.25f
+        val minPerp = if (state == HaseebAiState.CHASING) 1.55f else 1.30f
+        val minDist = if (state == HaseebAiState.CHASING) 1.65f else 1.45f
+        val minDot = if (state == HaseebAiState.CHASING) -0.45f else -0.30f
         for (i in doors.indices) {
             val door = doors[i]
             if (door.lockType != DoorLockType.NONE || !door.isOpen) continue
-            if (abs(posY - door.hingePos.y) >= 1.2f) continue
+            if (abs(posY - door.hingePos.y) >= 1.25f) continue
+            if (i < doorToggleCooldown.size && doorToggleCooldown[i] > 0f) continue
+            // Wait until the door finishes opening so it never snaps shut mid-swing in front of Haseeb
+            val midOpening = abs(door.currentYawDeg - door.openYawDeg) > 18f &&
+                abs(door.currentYawDeg - door.closedYawDeg) > 2f
+            if (midOpening) continue
+
             val rad = door.closedYawDeg * DEG_TO_RAD
-            val midX = door.hingePos.x + door.width * 0.5f * cos(rad)
-            val midZ = door.hingePos.z - door.width * 0.5f * sin(rad)
+            val dirX = cos(rad)
+            val dirZ = -sin(rad)
+            val nX = sin(rad)
+            val nZ = cos(rad)
+            val midX = door.hingePos.x + door.width * 0.5f * dirX
+            val midZ = door.hingePos.z + door.width * 0.5f * dirZ
             val toDoorX = midX - posX
             val toDoorZ = midZ - posZ
             val dSq = toDoorX * toDoorX + toDoorZ * toDoorZ
-            if (dSq in (minDist * minDist)..(3.40f * 3.40f)) {
+            if (dSq in (minDist * minDist)..(3.60f * 3.60f)) {
                 val d = sqrt(dSq)
                 val dotFwd = (toDoorX * fwdX + toDoorZ * fwdZ) / d
-                // Only close doors behind Haseeb after he has cleared the doorway
-                if (dotFwd < minDot) {
-                    if (state == HaseebAiState.CHASING && hasLastPlayerPos && abs(lastPlayerY - door.hingePos.y) < 1.3f) {
-                        val pdx = lastPlayerX - midX
-                        val pdz = lastPlayerZ - midZ
-                        if (pdx * pdx + pdz * pdz < 1.2f * 1.2f) continue
-                    }
-                    door.isOpen = false
-                    if (i < doorReopenGuard.size) doorReopenGuard[i] = 3.0f
-                    doorCloseCooldown = 0.35f
-                    val dist = if (hasLastPlayerPos) dist3dWeighted(posX, posY, posZ, lastPlayerX, lastPlayerY, lastPlayerZ) else 0f
-                    audioEngine.playDoorCreak(false, distance = dist, sourcePos = door.hingePos)
-                    return
+                if (dotFwd >= minDot) continue
+
+                val relX = posX - door.hingePos.x
+                val relZ = posZ - door.hingePos.z
+                val perpDist = relX * nX + relZ * nZ
+                if (abs(perpDist) < minPerp) continue
+
+                // If Haseeb opened this door, require either crossing to the opposite side or walking far away
+                val openedSide = if (i < doorOpenedSide.size) doorOpenedSide[i] else 0f
+                val crossedOpposite = openedSide == 0f || (perpDist * openedSide < 0f)
+                if (!crossedOpposite && d < 2.65f) continue
+
+                // Ensure closing leaf will not sweep across Haseeb's body
+                val openRad = door.currentYawDeg * DEG_TO_RAD
+                val segX = door.width * cos(openRad)
+                val segZ = -door.width * sin(openRad)
+                val segLenSq = segX * segX + segZ * segZ
+                val tLeaf = if (segLenSq > 1e-6f) {
+                    (((posX - door.hingePos.x) * segX + (posZ - door.hingePos.z) * segZ) / segLenSq).coerceIn(0f, 1f)
+                } else 0f
+                val lx = door.hingePos.x + segX * tLeaf
+                val lz = door.hingePos.z + segZ * tLeaf
+                val ldx = posX - lx
+                val ldz = posZ - lz
+                val leafClear = HASEEB_RADIUS + 0.45f
+                if (ldx * ldx + ldz * ldz < leafClear * leafClear) continue
+
+                if (state == HaseebAiState.CHASING && hasLastPlayerPos && abs(lastPlayerY - door.hingePos.y) < 1.3f) {
+                    val pdx = lastPlayerX - midX
+                    val pdz = lastPlayerZ - midZ
+                    if (pdx * pdx + pdz * pdz < 1.2f * 1.2f) continue
                 }
+                door.isOpen = false
+                if (i < doorReopenGuard.size) doorReopenGuard[i] = 3.5f
+                if (i < doorToggleCooldown.size) doorToggleCooldown[i] = 1.2f
+                if (i < doorOpenedSide.size) doorOpenedSide[i] = 0f
+                doorCloseCooldown = 0.40f
+                val dist = if (hasLastPlayerPos) dist3dWeighted(posX, posY, posZ, lastPlayerX, lastPlayerY, lastPlayerZ) else 0f
+                audioEngine.playDoorCreak(false, distance = dist, sourcePos = door.hingePos)
+                return
             }
         }
     }
@@ -2810,6 +3013,7 @@ class HaseebAiController(
         val lean = when (state) {
             HaseebAiState.STUNNED -> 26f
             HaseebAiState.CHASING -> 11f
+            HaseebAiState.PLACING_TRAP -> 8f
             else -> 5f
         }
         val banner = when (state) {
@@ -2823,7 +3027,7 @@ class HaseebAiController(
             HaseebAiState.INVESTIGATING_NOISE -> "Haseeb heard something..."
             HaseebAiState.DISAPPOINTED_SEARCH -> "Haseeb couldn't find you..."
             HaseebAiState.KNOCKING_OUT_PLAYER -> "KNOCKED UNCONSCIOUS!"
-            HaseebAiState.PATROL, HaseebAiState.BALCONY_THROW -> null
+            HaseebAiState.PATROL, HaseebAiState.BALCONY_THROW, HaseebAiState.PLACING_TRAP -> null
         }
         snapshot = HaseebSnapshot(
             isActive = difficulty.haseebPresent,
@@ -2842,7 +3046,8 @@ class HaseebAiController(
             headTwitchDeg = headTwitchDeg,
             doorPushBlend = (doorPushTimer / 0.55f).coerceIn(0f, 1f),
             lungeBlend = (lungeTimer / 0.55f).coerceIn(0f, 1f),
-            crouchPeerBlend = crouchPeerBlend
+            crouchPeerBlend = crouchPeerBlend,
+            trapPlaceBlend = trapPlaceBlend
         )
     }
 }

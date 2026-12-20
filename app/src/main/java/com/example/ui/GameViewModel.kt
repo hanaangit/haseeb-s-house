@@ -567,6 +567,17 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         syncHudNow()
     }
 
+    fun onWellCrankDelta(progressDelta: Float) {
+        if (_uiState.value.screenState != GameScreenState.PLAYING || engine.isWakingUp) return
+        engine.crankWellDelta(progressDelta)
+        syncHudNow()
+    }
+
+    fun onCloseWellCrank() {
+        engine.closeWellCrank()
+        syncHudNow()
+    }
+
     fun onCrouchClicked() {
         if (_uiState.value.screenState != GameScreenState.PLAYING || engine.isWakingUp) return
         engine.toggleCrouch()
@@ -779,6 +790,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 haseebStunnedSec = hSnap.stunRemainingSec,
                 isTrappedInBearTrap = engine.isTrappedInBearTrap,
                 bearTrapEscapeProgress = engine.bearTrapEscapeProgress,
+                showWellCrankOverlay = engine.isWellCrankOpen && !engine.world.well.isCranked,
+                wellCrankProgress = engine.world.well.crankProgress,
+                wellIsCranked = engine.world.well.isCranked,
                 wasPulledFromHiding = engine.wasPulledFromHiding,
                 haseebAlertBanner = null,
                 knockoutFlashAlpha = engine.knockoutFlashAlpha,

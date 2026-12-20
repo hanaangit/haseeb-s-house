@@ -76,6 +76,20 @@ sealed interface InteractTarget {
         override val prompt: String,
         override val actionable: Boolean
     ) : InteractTarget
+
+    data class LockTarget(
+        val lockId: EscapeLockId,
+        override val prompt: String,
+        override val actionable: Boolean
+    ) : InteractTarget
+}
+
+enum class EscapeLockId {
+    FRONT_PADLOCK,
+    FRONT_PLANK,
+    FRONT_KEYPAD,
+    BACKYARD_LATCH,
+    BACKYARD_PADLOCK
 }
 
 class HouseEngine(
@@ -168,20 +182,29 @@ class HouseEngine(
 
     var trappedTimer = 0f
         private set
-    private val maxTrapTimer = 2.6f
+    private val maxTrapTimer = 5.5f
     val isTrappedInBearTrap: Boolean
         get() = trappedTimer > 0f
     val bearTrapEscapeProgress: Float
         get() = if (trappedTimer <= 0f) 1f else (1f - trappedTimer / maxTrapTimer).coerceIn(0f, 1f)
 
-    private var haseebTrapDropTimer = 16f
+    var isWellCrankOpen = false
+        private set
+    private var wellCrankCreakCooldown = 0f
+
+    private var haseebTrapDropTimer = 14f
     private val trapChokeSpots = arrayOf(
         Vec3(0.1f, 0.0f, 1.5f),     // Center Foyer Archway
         Vec3(-3.2f, 0.0f, 5.35f),   // Living Room Doorway
         Vec3(3.2f, 0.0f, 5.35f),    // Kitchen Doorway
         Vec3(0.0f, 0.0f, -7.8f),    // Backyard Door Interior
+        Vec3(7.05f, 0.0f, 1.2f),    // Study Doorway
+        Vec3(-3.2f, 0.0f, -3.45f),  // Bathroom Doorway
+        Vec3(5.6f, 0.0f, -3.5f),    // Study Interior Path
+        Vec3(1.2f, 0.0f, -13.6f),   // Backyard Path
         Vec3(-2.0f, 3.0f, -2.2f),   // Upper Stair Landing
         Vec3(1.8f, 3.0f, 3.6f),     // Upper Hallway Choke
+        Vec3(0.0f, 3.0f, 6.2f),     // Upper South Hallway
         Vec3(2.04f, -3.0f, -6.5f)   // Basement Stair Bottom
     )
 
@@ -288,7 +311,13 @@ class HouseEngine(
             collapseTimer = 0f
             wasPulledFromHiding = false
             trappedTimer = 0f
-            haseebTrapDropTimer = 16f
+            isWellCrankOpen = false
+            wellCrankCreakCooldown = 0f
+            haseebTrapDropTimer = when (difficulty) {
+                DifficultyLevel.HARD -> 8f
+                DifficultyLevel.NORMAL -> 12f
+                else -> 18f
+            }
             isBalconyCutscene = false
             balconyCutsceneTimer = 0f
             balconyCutsceneCaption = null
@@ -715,8 +744,9 @@ class HouseEngine(
         synchronized(lock) {
             if (isCollapsing || isBalconyCutscene) return false
             if (trappedTimer > 0f) {
-                trappedTimer = (trappedTimer - 0.65f).coerceAtLeast(0f)
+                trappedTimer = (trappedTimer - 0.40f).coerceAtLeast(0f)
                 if (trappedTimer <= 0f) {
+                    beginReleasedTrapFadeOut()
                     audioEngine.playUnlock()
                 } else {
                     audioEngine.playLockedRattle()
@@ -831,12 +861,11 @@ class HouseEngine(
 
                 is InteractTarget.WellTarget -> {
                     if (!world.well.isCranked) {
-                        world.well.isCranked = true
-                        audioEngine.playDoorCreak(true)
-                        audioEngine.playUnlock()
-                        emitNoise(world.well.bucketItemSpot, radius = 8.5f, intensity = 0.65f, label = "Wishing Well")
+                        openWellCrank()
                     }
                 }
+
+                is InteractTarget.LockTarget -> handleLockInteract(target.lockId)
 
                 is InteractTarget.NoisePropTarget -> knockOverProp(target.prop)
             }
@@ -1253,27 +1282,31 @@ class HouseEngine(
             animateEntities(dt)
 
             if (!(isWakingUp && wakeTimer < 2.85f)) {
-                // On Normal/Hard patrol, Haseeb sets bear traps at high-traffic choke points
-                val maxTraps = if (difficulty == DifficultyLevel.HARD) 4 else 3
+                // Haseeb sets bear traps himself at smart choke points (never affecting Haseeb)
+                val maxTraps = when (difficulty) {
+                    DifficultyLevel.HARD -> 5
+                    DifficultyLevel.NORMAL -> 3
+                    DifficultyLevel.EASY -> 2
+                    else -> 0
+                }
                 if (!modFreezeHaseeb &&
                     haseebSnapshot.isActive &&
-                    haseebSnapshot.aiState == HaseebAiState.PATROL &&
-                    difficulty != DifficultyLevel.EASY &&
+                    (haseebSnapshot.aiState == HaseebAiState.PATROL || haseebSnapshot.aiState == HaseebAiState.INVESTIGATING_NOISE) &&
+                    maxTraps > 0 &&
                     world.bearTraps.size < maxTraps
                 ) {
                     haseebTrapDropTimer -= dt
                     if (haseebTrapDropTimer <= 0f) {
-                        haseebTrapDropTimer = if (difficulty == DifficultyLevel.HARD) 18f else 24f
                         val hp = haseebSnapshot.position
                         var matchedChoke: Vec3? = null
                         for (spot in trapChokeSpots) {
                             if (abs(spot.y - hp.y) < 0.45f &&
-                                hp.horizontalDistTo(spot) < 1.35f &&
-                                spot.horizontalDistTo(playerPos) > 3.0f
+                                hp.horizontalDistTo(spot) < 1.65f &&
+                                spot.horizontalDistTo(playerPos) > 3.2f
                             ) {
                                 var tooClose = false
                                 for (existing in world.bearTraps) {
-                                    if (abs(existing.pos.y - spot.y) < 0.8f && existing.pos.horizontalDistTo(spot) < 2.2f) {
+                                    if (abs(existing.pos.y - spot.y) < 0.8f && existing.pos.horizontalDistTo(spot) < 2.5f) {
                                         tooClose = true
                                         break
                                     }
@@ -1285,20 +1318,33 @@ class HouseEngine(
                             }
                         }
                         if (matchedChoke != null) {
-                            world.bearTraps.add(
-                                BearTrapEntity(
-                                    id = "trap_haseeb_${world.bearTraps.size}",
-                                    pos = matchedChoke,
-                                    setterGraceSec = 4.5f
-                                )
-                            )
-                            audioEngine.playBearTrapDrop(
-                                distance = matchedChoke.horizontalDistTo(playerPos),
-                                sourcePos = matchedChoke
-                            )
+                            val trapSpot = matchedChoke
+                            haseebTrapDropTimer = when (difficulty) {
+                                DifficultyLevel.HARD -> 14f
+                                DifficultyLevel.NORMAL -> 18f
+                                else -> 24f
+                            }
+                            haseebController.startPlacingTrap(
+                                durationSec = 2.0f,
+                                targetPos = trapSpot
+                            ) {
+                                if (world.bearTraps.size < maxTraps) {
+                                    world.bearTraps.add(
+                                        BearTrapEntity(
+                                            id = "trap_haseeb_${System.nanoTime()}",
+                                            pos = trapSpot,
+                                            setterGraceSec = 0f
+                                        )
+                                    )
+                                    audioEngine.playBearTrapDrop(
+                                        distance = trapSpot.horizontalDistTo(playerPos),
+                                        sourcePos = trapSpot
+                                    )
+                                }
+                            }
                         } else {
-                            // Retry shortly when passing a choke point instead of sleeping full 24s
-                            haseebTrapDropTimer = 2.0f
+                            // Retry shortly when passing a choke point
+                            haseebTrapDropTimer = 1.8f
                         }
                     }
                 }
@@ -1562,13 +1608,21 @@ class HouseEngine(
     }
 
     private fun tickBearTraps(dt: Float) {
-        val hSnap = haseebController.snapshot
-        for (trap in world.bearTraps) {
+        val iter = world.bearTraps.iterator()
+        while (iter.hasNext()) {
+            val trap = iter.next()
+            if (trap.fadeOutTimer >= 0f) {
+                trap.fadeOutTimer -= dt
+                if (trap.fadeOutTimer <= 0f) {
+                    iter.remove()
+                }
+                continue
+            }
             if (trap.setterGraceSec > 0f) {
                 trap.setterGraceSec = (trap.setterGraceSec - dt).coerceAtLeast(0f)
             }
             if (!trap.isTriggered) {
-                // Check player step-in
+                // Bear traps affect ONLY the player — never Haseeb
                 if (!modGhostMode &&
                     !modFly &&
                     !modNoClip &&
@@ -1579,37 +1633,121 @@ class HouseEngine(
                 ) {
                     trap.isTriggered = true
                     trap.trappedTarget = BearTrapTarget.PLAYER
-                    trap.rearmCooldown = 16.0f
+                    trap.rearmCooldown = 0f
                     trappedTimer = maxTrapTimer
                     audioEngine.playBearTrapSnap()
                     emitNoise(trap.pos, radius = 15.5f, intensity = 0.99f, label = "Bear Trap")
                     continue
                 }
-                // Check Haseeb step-in (honoring brief setterGraceSec right after he places one)
-                if (trap.setterGraceSec <= 0f &&
-                    hSnap.isActive &&
-                    hSnap.aiState != HaseebAiState.STUNNED &&
-                    hSnap.aiState != HaseebAiState.KNOCKING_OUT_PLAYER &&
-                    hSnap.aiState != HaseebAiState.BALCONY_THROW &&
-                    hSnap.aiState != HaseebAiState.WAITING_AT_HIDE &&
-                    abs(trap.pos.y - hSnap.position.y) < 0.65f &&
-                    hSnap.position.horizontalDistTo(trap.pos) < 0.52f
-                ) {
-                    trap.isTriggered = true
-                    trap.trappedTarget = BearTrapTarget.HASEEB
-                    trap.rearmCooldown = 18.0f
-                    audioEngine.playBearTrapSnap(distance = trap.pos.horizontalDistTo(playerPos), sourcePos = trap.pos)
-                    haseebController.applyStun(3.6f, "Bear Trap")
+            } else if (trap.trappedTarget == BearTrapTarget.PLAYER && trappedTimer <= 0f) {
+                // Player just broke free — start 3-second fade-out
+                trap.fadeOutTimer = BearTrapEntity.FADE_OUT_DURATION_SEC
+                trap.trappedTarget = BearTrapTarget.NONE
+            }
+        }
+    }
+
+    private fun beginReleasedTrapFadeOut() {
+        for (trap in world.bearTraps) {
+            if (trap.isTriggered && trap.trappedTarget == BearTrapTarget.PLAYER && trap.fadeOutTimer < 0f) {
+                trap.fadeOutTimer = BearTrapEntity.FADE_OUT_DURATION_SEC
+                trap.trappedTarget = BearTrapTarget.NONE
+            }
+        }
+    }
+
+    fun openWellCrank() {
+        synchronized(lock) {
+            if (!world.well.isCranked && !isCollapsing && !isBalconyCutscene) {
+                isWellCrankOpen = true
+            }
+        }
+    }
+
+    fun closeWellCrank() {
+        synchronized(lock) {
+            isWellCrankOpen = false
+        }
+    }
+
+    fun crankWellDelta(progressDelta: Float): Float {
+        synchronized(lock) {
+            if (world.well.isCranked || progressDelta <= 0f) return world.well.crankProgress
+            val prev = world.well.crankProgress
+            val rawNext = (prev + progressDelta).coerceIn(0f, 1f)
+            val next = if (rawNext >= 0.995f) 1f else rawNext
+            world.well.crankProgress = next
+            wellCrankCreakCooldown -= progressDelta
+            if (wellCrankCreakCooldown <= 0f && next < 1f) {
+                wellCrankCreakCooldown = 0.24f
+                audioEngine.playWellCrankTick()
+                emitNoise(world.well.bucketItemSpot, radius = 8.5f, intensity = 0.56f, label = "Well")
+            }
+            if (next >= 1f) {
+                world.well.isCranked = true
+                isWellCrankOpen = false
+                audioEngine.playUnlock(world.well.bucketItemSpot)
+                emitNoise(world.well.bucketItemSpot, radius = 9.0f, intensity = 0.68f, label = "Well")
+            }
+            return next
+        }
+    }
+
+    private fun handleLockInteract(lockId: EscapeLockId) {
+        when (lockId) {
+            EscapeLockId.FRONT_PADLOCK -> {
+                if (heldItem == ItemType.PADLOCK_KEY && !frontLocks.padlockUnlocked) {
+                    heldItem = null
+                    heldItemCharges = 0
+                    frontLocks = frontLocks.copy(padlockUnlocked = true)
+                    audioEngine.playUnlock()
+                    emitNoise(Vec3(0.52f, 0.92f, 9.28f), radius = 7.0f, intensity = 0.55f, label = "Padlock")
+                } else if (!frontLocks.padlockUnlocked) {
+                    audioEngine.playLockedRattle()
                 }
-            } else {
-                val canRearmCountDown = trap.trappedTarget != BearTrapTarget.PLAYER || trappedTimer <= 0f
-                if (canRearmCountDown) {
-                    trap.rearmCooldown -= dt
-                    if (trap.rearmCooldown <= 0f) {
-                        trap.isTriggered = false
-                        trap.trappedTarget = BearTrapTarget.NONE
-                        trap.rearmCooldown = 0f
-                    }
+            }
+            EscapeLockId.FRONT_PLANK -> {
+                if (heldItem == ItemType.CROWBAR && !frontLocks.plankRemoved) {
+                    heldItem = null
+                    heldItemCharges = 0
+                    frontLocks = frontLocks.copy(plankRemoved = true)
+                    audioEngine.playUnlock()
+                    emitNoise(Vec3(0f, 1.25f, 9.32f), radius = 11.0f, intensity = 0.9f, label = "Wooden Plank")
+                } else if (!frontLocks.plankRemoved) {
+                    audioEngine.playLockedRattle()
+                }
+            }
+            EscapeLockId.FRONT_KEYPAD -> {
+                if (heldItem == ItemType.FUSE && !frontLocks.powerRestored) {
+                    heldItem = null
+                    heldItemCharges = 0
+                    frontLocks = frontLocks.copy(powerRestored = true)
+                    audioEngine.playShortCircuitSparks()
+                    emitNoise(world.keypadAnchor, radius = 7.5f, intensity = 0.6f, label = "Keypad")
+                } else if (!frontLocks.powerRestored) {
+                    audioEngine.playLockedRattle()
+                }
+            }
+            EscapeLockId.BACKYARD_LATCH -> {
+                if (heldItem == ItemType.WRENCH && !backyardLocks.wrenchUnbolted) {
+                    heldItem = null
+                    heldItemCharges = 0
+                    backyardLocks = backyardLocks.copy(wrenchUnbolted = true)
+                    audioEngine.playUnlock()
+                    emitNoise(world.backyardGateAnchor, radius = 9.5f, intensity = 0.80f, label = "Steel Latch")
+                } else if (!backyardLocks.wrenchUnbolted) {
+                    audioEngine.playLockedRattle()
+                }
+            }
+            EscapeLockId.BACKYARD_PADLOCK -> {
+                if (heldItem == ItemType.GATE_KEY && !backyardLocks.gateKeyUnlocked) {
+                    heldItem = null
+                    heldItemCharges = 0
+                    backyardLocks = backyardLocks.copy(gateKeyUnlocked = true)
+                    audioEngine.playUnlock()
+                    emitNoise(world.backyardGateAnchor, radius = 6.5f, intensity = 0.50f, label = "Gate Padlock")
+                } else if (!backyardLocks.gateKeyUnlocked) {
+                    audioEngine.playLockedRattle()
                 }
             }
         }
@@ -2150,8 +2288,9 @@ class HouseEngine(
                 prop.velZ = col[3] * damp
             }
         }
-        if (world.well.isCranked && world.well.crankProgress < 1f) {
-            world.well.crankProgress = (world.well.crankProgress + dt / 1.35f).coerceAtMost(1f)
+        // Well cranking is strictly player-driven via the crank wheel / hold button (~4 seconds)
+        if (isWellCrankOpen && (playerPos.horizontalDistTo(world.well.bucketItemSpot) > 3.6f || isCollapsing || isBalconyCutscene)) {
+            isWellCrankOpen = false
         }
     }
 
@@ -2277,6 +2416,57 @@ class HouseEngine(
             }
         }
 
+        // Escape door individual locks & keypad (prioritized over generic door slab hitboxes)
+        if (!frontLocks.padlockUnlocked) {
+            val frontPadlockBox = Aabb(0.34f, 0.72f, 9.14f, 0.70f, 1.16f, 9.48f)
+            frontPadlockBox.rayIntersect(origin, dir, bestDist)?.let { hit ->
+                if (hit < bestDist && !isTargetOccluded(origin, dir, hit, Vec3(0.52f, 0.92f, 9.28f), excludeDoorId = "door_front_exit")) {
+                    bestDist = hit
+                    bestTarget = InteractTarget.LockTarget(EscapeLockId.FRONT_PADLOCK, "Padlock (Padlock Key)", true)
+                }
+            }
+        }
+        if (!frontLocks.plankRemoved) {
+            val plankBox = Aabb(-0.88f, 1.08f, 9.20f, 0.88f, 1.42f, 9.48f)
+            plankBox.rayIntersect(origin, dir, bestDist)?.let { hit ->
+                if (hit < bestDist && !isTargetOccluded(origin, dir, hit, Vec3(0f, 1.25f, 9.32f), excludeDoorId = "door_front_exit")) {
+                    bestDist = hit
+                    bestTarget = InteractTarget.LockTarget(EscapeLockId.FRONT_PLANK, "Wooden Plank (Crowbar)", true)
+                }
+            }
+        }
+        val keypadBox = Aabb(0.80f, 1.28f, 9.20f, 1.12f, 1.64f, 9.52f)
+        keypadBox.rayIntersect(origin, dir, bestDist)?.let { hit ->
+            if (hit < bestDist && !isTargetOccluded(origin, dir, hit, world.keypadAnchor, excludeDoorId = "door_front_exit")) {
+                bestDist = hit
+                val (prompt, act) = when {
+                    !frontLocks.powerRestored -> "Keypad (Power Fuse)" to true
+                    !frontLocks.alarmWireCut -> "Keypad (Cutting Pliers)" to false
+                    else -> "Keypad (Active)" to false
+                }
+                bestTarget = InteractTarget.LockTarget(EscapeLockId.FRONT_KEYPAD, prompt, act)
+            }
+        }
+        val gateA = world.backyardGateAnchor
+        if (!backyardLocks.wrenchUnbolted) {
+            val latchBox = Aabb(gateA.x - 0.62f, gateA.y + 1.08f, gateA.z - 0.08f, gateA.x + 0.62f, gateA.y + 1.32f, gateA.z + 0.24f)
+            latchBox.rayIntersect(origin, dir, bestDist)?.let { hit ->
+                if (hit < bestDist && !isTargetOccluded(origin, dir, hit, Vec3(gateA.x, gateA.y + 1.20f, gateA.z + 0.08f), excludeDoorId = "door_backyard_gate")) {
+                    bestDist = hit
+                    bestTarget = InteractTarget.LockTarget(EscapeLockId.BACKYARD_LATCH, "Steel Latch (Wrench)", true)
+                }
+            }
+        }
+        if (!backyardLocks.gateKeyUnlocked) {
+            val gatePadlockBox = Aabb(gateA.x + 0.50f, gateA.y + 0.78f, gateA.z - 0.04f, gateA.x + 0.86f, gateA.y + 1.16f, gateA.z + 0.26f)
+            gatePadlockBox.rayIntersect(origin, dir, bestDist)?.let { hit ->
+                if (hit < bestDist && !isTargetOccluded(origin, dir, hit, Vec3(gateA.x + 0.68f, gateA.y + 0.96f, gateA.z + 0.12f), excludeDoorId = "door_backyard_gate")) {
+                    bestDist = hit
+                    bestTarget = InteractTarget.LockTarget(EscapeLockId.BACKYARD_PADLOCK, "Gate Padlock (Gate Key)", true)
+                }
+            }
+        }
+
         for (door in world.doors) {
             val dx = door.hingePos.x - origin.x
             val dz = door.hingePos.z - origin.z
@@ -2339,13 +2529,14 @@ class HouseEngine(
             }
         }
 
-        world.alarmWireBox.rayIntersect(origin, dir, bestDist)?.let { hit ->
+        val wireHitBox = Aabb(0.78f, 1.04f, 9.18f, 1.14f, 1.28f, 9.50f)
+        wireHitBox.rayIntersect(origin, dir, bestDist)?.let { hit ->
             if (hit < bestDist && !isTargetOccluded(origin, dir, hit, world.alarmWireAnchor)) {
                 bestDist = hit
                 val (prompt, act) = when {
-                    frontLocks.alarmWireCut -> "Security Wire Snipped" to false
-                    heldItem == ItemType.CUTTING_PLIERS -> "Cut Security Wire (Pliers)" to true
-                    else -> "Security Wire (Needs Pliers)" to true
+                    frontLocks.alarmWireCut -> "Security Wire (Cut)" to false
+                    heldItem == ItemType.CUTTING_PLIERS -> "Security Wire (Cutting Pliers)" to true
+                    else -> "Security Wire (Cutting Pliers)" to true
                 }
                 bestTarget = InteractTarget.AlarmWireTarget(prompt, act)
             }
@@ -2360,9 +2551,9 @@ class HouseEngine(
             if (hit < bestDist && !isTargetOccluded(origin, dir, hit, world.well.bucketItemSpot)) {
                 bestDist = hit
                 val (prompt, act) = if (world.well.isCranked) {
-                    "Wishing Well (Cranked)" to false
+                    "Well (Raised)" to false
                 } else {
-                    "Crank Wishing Well" to true
+                    "Crank Well" to true
                 }
                 bestTarget = InteractTarget.WellTarget(prompt, act)
             }
@@ -2449,7 +2640,7 @@ class HouseEngine(
                         it.restYawDeg, it.restPitchDeg, it.restRollDeg, it.restSpinDeg
                     )
                 },
-                bearTraps = world.bearTraps.map { SavedTrapState(it.id, it.pos, it.isTriggered, it.rearmCooldown, it.trappedTarget) },
+                bearTraps = world.bearTraps.map { SavedTrapState(it.id, it.pos, it.isTriggered, it.rearmCooldown, it.trappedTarget, it.fadeOutTimer) },
                 knockedPropIds = world.noiseProps.filter { it.isKnockedOver }.map { it.id },
                 haseebPos = hSnap.position,
                 haseebYawDeg = hSnap.yawDeg,
@@ -2511,7 +2702,8 @@ class HouseEngine(
                         pos = saved.pos,
                         isTriggered = saved.isTriggered,
                         rearmCooldown = saved.rearmCooldown,
-                        trappedTarget = saved.trappedTarget
+                        trappedTarget = saved.trappedTarget,
+                        fadeOutTimer = saved.fadeOutTimer
                     )
                 )
             }
@@ -2564,6 +2756,8 @@ class HouseEngine(
             collapseTimer = 0f
             wasPulledFromHiding = false
             trappedTimer = 0f
+            isWellCrankOpen = false
+            wellCrankCreakCooldown = 0f
             isWakingUp = false
             wakeEyelidOpen = 1f
             cameraRollDeg = 0f
@@ -2644,7 +2838,8 @@ data class SavedTrapState(
     val pos: Vec3,
     val isTriggered: Boolean,
     val rearmCooldown: Float,
-    val trappedTarget: BearTrapTarget
+    val trappedTarget: BearTrapTarget,
+    val fadeOutTimer: Float = -1f
 )
 
 data class SavedRunSnapshot(

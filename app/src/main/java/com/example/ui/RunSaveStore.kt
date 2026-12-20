@@ -104,6 +104,7 @@ class RunSaveStore(context: Context) {
                         put("triggered", tr.isTriggered)
                         put("rearm", tr.rearmCooldown.toDouble())
                         put("target", tr.trappedTarget.name)
+                        put("fadeOut", tr.fadeOutTimer.toDouble())
                     })
                 }
             })
@@ -229,7 +230,8 @@ class RunSaveStore(context: Context) {
                             pos = o.getJSONObject("pos").toVec3(),
                             isTriggered = o.getBoolean("triggered"),
                             rearmCooldown = o.getDouble("rearm").toFloat(),
-                            trappedTarget = BearTrapTarget.valueOf(o.getString("target"))
+                            trappedTarget = BearTrapTarget.valueOf(o.getString("target")),
+                            fadeOutTimer = o.optDouble("fadeOut", -1.0).toFloat()
                         )
                     )
                 }

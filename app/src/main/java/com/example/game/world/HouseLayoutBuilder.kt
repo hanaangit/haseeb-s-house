@@ -210,16 +210,33 @@ object HouseLayoutBuilder {
             tint: Triple<Float, Float, Float> = TINT_WHITE
         ) {
             val step = 1.6f
-            var x = minX
-            while (x < maxX - 0.01f) {
-                val nx = minOf(maxX, x + step)
-                var z = minZ
-                while (z < maxZ - 0.01f) {
-                    val nz = minOf(maxZ, z + step)
-                    mesh.addBox(x, topY - thickness, z, nx, topY, nz, tint.first, tint.second, tint.third, tile)
-                    z = nz
+            // Split interior floor/ceiling slabs at both inner wall faces (±0.12m) so vertices inside each room get full room light and zero bleed across walls
+            val splitXs = if (topY > -0.1f) listOf(-4.72f, -4.48f, -3.32f, -3.08f, 3.08f, 3.32f, 4.48f, 4.72f) else emptyList()
+            val splitZs = if (topY > -0.1f) listOf(-1.12f, -0.88f, 1.08f, 1.32f) else emptyList()
+            fun axisStops(lo: Float, hi: Float, walls: List<Float>): FloatArray {
+                val pts = ArrayList<Float>(18)
+                pts.add(lo)
+                var cur = lo
+                while (cur < hi - 0.01f) {
+                    val nextGrid = minOf(hi, cur + step)
+                    var nextWall: Float? = null
+                    for (w in walls) {
+                        if (w > cur + 0.015f && w < nextGrid - 0.015f && (nextWall == null || w < nextWall)) {
+                            nextWall = w
+                        }
+                    }
+                    val nxt = nextWall ?: nextGrid
+                    pts.add(nxt)
+                    cur = nxt
                 }
-                x = nx
+                return pts.toFloatArray()
+            }
+            val xs = axisStops(minX, maxX, splitXs)
+            val zs = axisStops(minZ, maxZ, splitZs)
+            for (ix in 0 until xs.size - 1) {
+                for (iz in 0 until zs.size - 1) {
+                    mesh.addBox(xs[ix], topY - thickness, zs[iz], xs[ix + 1], topY, zs[iz + 1], tint.first, tint.second, tint.third, tile)
+                }
             }
             floors.add(FloorSupport(minX, maxX, minZ, maxZ, topY))
             if (topY > -2.5f && topY < 5.5f) {
@@ -1506,11 +1523,54 @@ object HouseLayoutBuilder {
         addBox(-10.28f, 2.48f, -15.54f, -6.32f, 2.60f, -15.26f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
         addCeilingPendantLamp(-8.30f, 2.48f, -15.40f)
 
-        // Sculpted Granny Wishing Well (X: 5.5, Z: -14.5) — Circular Cut-Stone Masonry Ring, Deep Shaft, 45° Knee Braces & Gable Roof
-        mesh.addTaperedCylinder(5.5f, 0.0f, -14.5f, 0.96f, 0.92f, 0.16f, 16, 0.70f, 0.72f, 0.76f, TextureAtlasBuilder.TILE_BASEMENT_STONE)
-        // Deep dark shadow water disc inside well mouth
-        mesh.addCylinder(5.5f, 0.16f, -14.5f, 0.65f, 0.04f, 16, 0.05f, 0.08f, 0.12f, TextureAtlasBuilder.TILE_WHITE_SOLID)
+        // Well (X: 5.5, Z: -14.5) — Deep Circular Cut-Stone Masonry Shaft descending to -3.8m, Knee Braces & Gable Roof
         val wellSegs = 14
+        val innerShaftR = 0.65f
+        val shaftTopY = 0.90f
+        val shaftBottomY = -3.80f
+        val stoneShaftBucket = mesh.bucket(TextureAtlasBuilder.TILE_BASEMENT_STONE)
+        for (seg in 0 until wellSegs) {
+            val a0 = (2.0 * Math.PI * seg / wellSegs).toFloat()
+            val a1 = (2.0 * Math.PI * (seg + 1) / wellSegs).toFloat()
+            val x0 = 5.5f + kotlin.math.cos(a0) * innerShaftR
+            val z0 = -14.5f + kotlin.math.sin(a0) * innerShaftR
+            val x1 = 5.5f + kotlin.math.cos(a1) * innerShaftR
+            val z1 = -14.5f + kotlin.math.sin(a1) * innerShaftR
+            val midA = 0.5f * (a0 + a1)
+            val inNx = -kotlin.math.cos(midA)
+            val inNz = -kotlin.math.sin(midA)
+            // Inward-facing dark stone shaft wall (upper damp -> lower pitch shadow)
+            val ringSteps = 3
+            for (rs in 0 until ringSteps) {
+                val yTop = shaftTopY - (shaftTopY - shaftBottomY) * (rs.toFloat() / ringSteps)
+                val yBot = shaftTopY - (shaftTopY - shaftBottomY) * ((rs + 1).toFloat() / ringSteps)
+                val shadeTop = (0.62f - rs * 0.18f).coerceAtLeast(0.14f)
+                val shadeBot = (0.44f - rs * 0.18f).coerceAtLeast(0.08f)
+                val v0 = rs * 1.4f
+                val v1 = (rs + 1) * 1.4f
+                stoneShaftBucket.addQuadWithNormals(
+                    x0, yTop, z0, inNx, 0f, inNz, 0f, v0, shadeTop * 0.92f, shadeTop * 0.95f, shadeTop * 1.02f,
+                    x1, yTop, z1, inNx, 0f, inNz, 1f, v0, shadeTop * 0.92f, shadeTop * 0.95f, shadeTop * 1.02f,
+                    x1, yBot, z1, inNx, 0f, inNz, 1f, v1, shadeBot * 0.88f, shadeBot * 0.92f, shadeBot * 1.00f,
+                    x0, yBot, z0, inNx, 0f, inNz, 0f, v1, shadeBot * 0.88f, shadeBot * 0.92f, shadeBot * 1.00f
+                )
+            }
+        }
+        // Hollow outer ground plinth ring collar around the well base (keeps mouth open!)
+        for (seg in 0 until wellSegs) {
+            val aDegPlinth = (360f * seg / wellSegs)
+            val aRadPlinth = Math.toRadians(aDegPlinth.toDouble()).toFloat()
+            val plinthR = 0.83f
+            mesh.addOrientedBox(
+                5.5f + kotlin.math.cos(aRadPlinth) * plinthR, 0.08f, -14.5f + kotlin.math.sin(aRadPlinth) * plinthR,
+                hx = 0.21f, hy = 0.09f, hz = 0.14f,
+                yawDeg = 90f - aDegPlinth,
+                r = 0.70f, g = 0.72f, b = 0.76f,
+                materialId = TextureAtlasBuilder.TILE_BASEMENT_STONE
+            )
+        }
+        // Deep dark water disc far below ground inside the well shaft
+        mesh.addCylinder(5.5f, -3.55f, -14.5f, 0.67f, 0.06f, 16, 0.04f, 0.08f, 0.13f, TextureAtlasBuilder.TILE_WHITE_SOLID)
         for (seg in 0 until wellSegs) {
             val aDegLower = (360f * seg / wellSegs)
             val aRadLower = Math.toRadians(aDegLower.toDouble()).toFloat()
@@ -1669,7 +1729,15 @@ object HouseLayoutBuilder {
             }
         }
 
-        // Grand Victorian Pitched Gable Roof atop the 2nd Floor Ceiling (visible from Yard, Balcony & Front)
+        // Grand Victorian Pitched Gable Roof seated tightly onto the 2nd Floor wall cornice (zero side/front gaps)
+        // Flush inner timber frieze sealing the top of the front (+Z), back (-Z), and side walls directly into the roof base
+        addBox(-11.78f, 5.96f, 9.48f, 11.78f, 6.22f, 9.80f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
+        addBox(-11.78f, 5.96f, -9.30f, 11.78f, 6.22f, -8.98f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
+        addBox(-11.80f, 5.96f, -9.30f, -11.50f, 6.22f, 9.80f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
+        addBox(11.50f, 5.96f, -9.30f, 11.80f, 6.22f, 9.80f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
+        // Also seal the full overhang box between the cornice top and roof soffit (front/back eaves)
+        addBox(-12.22f, 6.08f, 9.62f, 12.22f, 6.18f, 10.38f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
+        addBox(-12.22f, 6.08f, -9.88f, 12.22f, 6.18f, -9.12f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
         mesh.addPitchedGableRoof(
             cx = 0.0f, eaveY = 6.14f, cz = 0.25f,
             halfW = 12.25f, halfD = 10.15f, ridgeHeight = 3.45f,
@@ -1950,30 +2018,103 @@ object HouseLayoutBuilder {
 
         val usedIndices = HashSet<Int>(36)
 
-        // Place SAFE_KEY strictly OUTSIDE the Iron Safe in a fitting slot
-        val safeKeyIdx = allKeyAndPropSlots.indexOfFirst { it.size != ContainerSize.SAFE && canItemFit(ItemType.SAFE_KEY, it.size) }
-        usedIndices.add(safeKeyIdx)
-        val safeKeySlot = allKeyAndPropSlots[safeKeyIdx]
-        items.add(createFlushItem("item_safe_key", ItemType.SAFE_KEY, safeKeySlot))
+        // Risk/Difficulty tiering for loot slots: Tier 3 (hardest/locked) > Tier 2 (upstairs/study/cellar/bath) > Tier 1 (easy ground floor)
+        fun slotTier(slot: SpawnSlot): Int = when (slot.containerId) {
+            "door_safe", "well_bucket", "drawer_basement_bench", "drawer_attic_bench",
+            "cab_attic_bench", "cab_shed_bench", "drawer_shed_toolbox" -> 3
 
-        // Place remaining 6 escape tools & 2 defense tools across distinct shuffled slots that physically fit them
-        val remainingProgression = listOf(
+            "drawer_master_nightstand", "drawer_guest_dresser", "drawer_study_desk", "drawer_bath_vanity",
+            "cab_master_nightstand", "cab_guest_dresser_l", "cab_guest_dresser_r",
+            "cab_study_bookcase_l", "cab_study_bookcase_r", "cab_bath_vanity_l", "cab_bath_vanity_r" -> 2
+
+            null -> when {
+                slot.surfaceY < -1.0f || slot.x > 9.5f && slot.surfaceY > 3.0f -> 3
+                slot.surfaceY > 2.5f || slot.z < -14.5f -> 2
+                else -> 1
+            }
+
+            else -> 1
+        }
+
+        // Priority pools ordered so Iron Safe and Well ALWAYS hold real, high-value usable items (never empty, never mug/decor)
+        val safeIdx = allKeyAndPropSlots.indexOfFirst { it.containerId == "door_safe" }
+        val wellIdx = allKeyAndPropSlots.indexOfFirst { it.containerId == "well_bucket" }
+
+        val remainingProgression = mutableListOf(
             "item_crowbar" to ItemType.CROWBAR,
             "item_wrench" to ItemType.WRENCH,
             "item_pliers" to ItemType.CUTTING_PLIERS,
-            "item_taser" to ItemType.SHOCK_TASER,
-            "item_pepper_spray" to ItemType.PEPPER_SPRAY,
             "item_padlock_key" to ItemType.PADLOCK_KEY,
             "item_fuse" to ItemType.FUSE,
-            "item_gate_key" to ItemType.GATE_KEY
+            "item_gate_key" to ItemType.GATE_KEY,
+            "item_taser" to ItemType.SHOCK_TASER,
+            "item_pepper_spray" to ItemType.PEPPER_SPRAY
+        ).shuffled(rng).toMutableList()
+
+        // 1. Place SAFE_KEY strictly OUTSIDE both the Iron Safe and the Well (preferring Tier 2–3 spots)
+        val safeKeyCandidates = allKeyAndPropSlots.indices.filter { idx ->
+            idx != safeIdx && idx != wellIdx && canItemFit(ItemType.SAFE_KEY, allKeyAndPropSlots[idx].size)
+        }.sortedByDescending { slotTier(allKeyAndPropSlots[it]) }
+        val safeKeyPool = safeKeyCandidates.filter { slotTier(allKeyAndPropSlots[it]) >= 2 }.ifEmpty { safeKeyCandidates }
+        val safeKeyIdx = safeKeyPool[rng.nextInt(minOf(safeKeyPool.size, 8))]
+        usedIndices.add(safeKeyIdx)
+        items.add(createFlushItem("item_safe_key", ItemType.SAFE_KEY, allKeyAndPropSlots[safeKeyIdx]))
+
+        // 2. Guarantee the IRON SAFE always contains a high-value usable escape or defense item
+        if (safeIdx >= 0) {
+            val safePickIdx = remainingProgression.indexOfFirst { (_, type) ->
+                canItemFit(type, ContainerSize.SAFE) &&
+                    type in setOf(
+                        ItemType.CROWBAR, ItemType.WRENCH, ItemType.CUTTING_PLIERS,
+                        ItemType.PADLOCK_KEY, ItemType.GATE_KEY, ItemType.FUSE, ItemType.SHOCK_TASER
+                    )
+            }
+            if (safePickIdx >= 0) {
+                val (itemId, itemType) = remainingProgression.removeAt(safePickIdx)
+                usedIndices.add(safeIdx)
+                items.add(createFlushItem(itemId, itemType, allKeyAndPropSlots[safeIdx]))
+            }
+        }
+
+        // 3. Guarantee the WELL bucket always contains a real, usable compact escape/defense item (never porcelain mug/decor)
+        if (wellIdx >= 0) {
+            val wellPickIdx = remainingProgression.indexOfFirst { (_, type) ->
+                canItemFit(type, ContainerSize.WELL_BUCKET) &&
+                    type in setOf(
+                        ItemType.PADLOCK_KEY, ItemType.GATE_KEY, ItemType.FUSE,
+                        ItemType.CUTTING_PLIERS, ItemType.PEPPER_SPRAY
+                    )
+            }
+            if (wellPickIdx >= 0) {
+                val (itemId, itemType) = remainingProgression.removeAt(wellPickIdx)
+                usedIndices.add(wellIdx)
+                items.add(createFlushItem(itemId, itemType, allKeyAndPropSlots[wellIdx]))
+            }
+        }
+
+        // 4. Place remaining usable escape/defense items prioritizing harder Tier 3 -> Tier 2 -> Tier 1 locations
+        val highValueTypes = setOf(
+            ItemType.CROWBAR, ItemType.WRENCH, ItemType.CUTTING_PLIERS,
+            ItemType.SHOCK_TASER, ItemType.PADLOCK_KEY, ItemType.GATE_KEY, ItemType.FUSE
         )
-        for ((itemId, itemType) in remainingProgression) {
-            val slotIdx = allKeyAndPropSlots.indices.first { idx ->
+        val sortedProgression = remainingProgression.sortedByDescending { (_, t) ->
+            if (t in highValueTypes) 1 else 0
+        }
+        for ((itemId, itemType) in sortedProgression) {
+            val fitting = allKeyAndPropSlots.indices.filter { idx ->
                 idx !in usedIndices && canItemFit(itemType, allKeyAndPropSlots[idx].size)
             }
+            val highestTier = fitting.maxOf { slotTier(allKeyAndPropSlots[it]) }
+            val preferred = fitting.filter { slotTier(allKeyAndPropSlots[it]) == highestTier }
+            val slotIdx = if (itemType in highValueTypes) {
+                preferred[rng.nextInt(preferred.size)]
+            } else {
+                // Minor utility (e.g. pepper spray) prefers easier Tier 1–2 spots if available
+                val lower = fitting.filter { slotTier(allKeyAndPropSlots[it]) <= 2 }.ifEmpty { fitting }
+                lower[rng.nextInt(lower.size)]
+            }
             usedIndices.add(slotIdx)
-            val slot = allKeyAndPropSlots[slotIdx]
-            items.add(createFlushItem(itemId, itemType, slot))
+            items.add(createFlushItem(itemId, itemType, allKeyAndPropSlots[slotIdx]))
         }
 
         // Always spawn pickable & throwable Table Lamps flush on bedside/hall/desk surfaces
@@ -1989,7 +2130,7 @@ object HouseLayoutBuilder {
             items.add(WorldItem(lampId, ItemType.TABLE_LAMP, lampPos, containerId = null))
         }
 
-        // Fill leftover drawers, cabinets, and tabletops with properly sized decor props resting realistically
+        // Fill leftover drawers, cabinets, and tabletops with properly sized decor props (never Safe or Well)
         val allDecorPool = listOf(
             ItemType.CERAMIC_VASE,
             ItemType.METAL_KETTLE,
@@ -2001,15 +2142,14 @@ object HouseLayoutBuilder {
         for (i in allKeyAndPropSlots.indices) {
             if (i in usedIndices) continue
             val slot = allKeyAndPropSlots[i]
-            if (slot.size == ContainerSize.SAFE) continue
+            if (slot.size == ContainerSize.SAFE || slot.size == ContainerSize.WELL_BUCKET) continue
             val fittingPool = allDecorPool.filter { canItemFit(it, slot.size) }
             if (fittingPool.isEmpty()) continue
             val chosen = fittingPool[rng.nextInt(fittingPool.size)]
             items.add(createFlushItem("prop_decor_${decorCounter++}", chosen, slot))
         }
 
-        bearTraps.add(BearTrapEntity("trap_study", Vec3(5.6f, 0.0f, -3.5f)))
-        bearTraps.add(BearTrapEntity("trap_backyard", Vec3(1.2f, BackyardTerrain.heightAt(1.2f, -13.6f), -13.6f)))
+        // Zero bear traps spawn at game start — Haseeb places them himself during patrol!
 
         // =========================================================================
         // 9. VERIFIED OBSTACLE-FREE HASEEB AI WAYPOINT NAVIGATION GRAPH (96 nodes)
@@ -2050,7 +2190,7 @@ object HouseLayoutBuilder {
             WaypointNode(32, Vec3(-1.5f, -3.0f, -7.3f), listOf(18, 31)),
             WaypointNode(33, Vec3(0.0f, 0.0f, -17.4f), listOf(26, 84, 88)),
             WaypointNode(34, Vec3(-2.0f, 1.5f, 0.70f), listOf(8, 9)),
-            WaypointNode(35, Vec3(2.04f, 0.0f, 0.90f), listOf(2, 3, 7)),
+            WaypointNode(35, Vec3(2.04f, 0.0f, 1.18f), listOf(2, 3, 7)),
             WaypointNode(36, Vec3(2.04f, -1.5f, -3.50f), listOf(7, 17)),
             WaypointNode(37, Vec3(0.0f, 0.0f, 8.6f), listOf(0, 38)),
             WaypointNode(38, Vec3(0.0f, 0.0f, 10.6f), listOf(37)),

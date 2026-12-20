@@ -1026,37 +1026,81 @@ class GameAudioEngine(private val context: Context) {
 
     fun playDropItem(itemType: ItemType? = null, lightImpact: Boolean = false, sourcePos: Vec3? = null) {
         if (sfxVolume <= 0.01f) return
-        val sampleId = if (lightImpact) {
-            dropLightId
-        } else {
-            when (itemType) {
-                ItemType.CERAMIC_VASE,
-                ItemType.PORCELAIN_MUG -> dropCeramicId
+        val baseVol = (if (lightImpact) 0.50f else 0.88f) * sfxVolume
+        val jitter = Random.nextFloat() * 0.06f - 0.03f
+        val bouncePitch = if (lightImpact) 1.08f else 1.0f
 
-                ItemType.TABLE_LAMP,
-                ItemType.VINTAGE_RADIO -> dropHeavyWoodId
+        val (primaryId, primaryRate, layerId, layerVol, layerRate) = when (itemType) {
+            ItemType.CERAMIC_VASE ->
+                DropSoundSpec(dropCeramicId, (0.94f + jitter) * bouncePitch, 0, 0f, 1f)
 
-                ItemType.CROWBAR,
-                ItemType.WRENCH,
-                ItemType.CUTTING_PLIERS,
-                ItemType.SHOCK_TASER,
-                ItemType.METAL_KETTLE -> dropToolId
+            ItemType.PORCELAIN_MUG ->
+                DropSoundSpec(dropCeramicId, (1.16f + jitter) * bouncePitch, 0, 0f, 1f)
 
-                ItemType.PADLOCK_KEY,
-                ItemType.SAFE_KEY,
-                ItemType.GATE_KEY -> dropMetalClinkId
+            ItemType.TABLE_LAMP ->
+                DropSoundSpec(dropHeavyWoodId, (0.96f + jitter) * bouncePitch, dropCeramicId, 0.34f, 1.12f)
 
-                ItemType.FUSE,
-                ItemType.PEPPER_SPRAY -> dropLightId
+            ItemType.VINTAGE_RADIO ->
+                DropSoundSpec(dropHeavyWoodId, (0.86f + jitter) * bouncePitch, dropMetalClinkId, 0.22f, 0.90f)
 
-                ItemType.BRASS_CANDLESTICK,
-                null -> dropHeavyId
-            }
+            ItemType.CROWBAR ->
+                DropSoundSpec(dropToolId, (0.88f + jitter) * bouncePitch, dropMetalClinkId, 0.35f, 0.82f)
+
+            ItemType.WRENCH ->
+                DropSoundSpec(dropToolId, (0.96f + jitter) * bouncePitch, dropMetalClinkId, 0.32f, 0.92f)
+
+            ItemType.CUTTING_PLIERS ->
+                DropSoundSpec(dropToolId, (1.06f + jitter) * bouncePitch, dropMetalClinkId, 0.28f, 1.05f)
+
+            ItemType.METAL_KETTLE ->
+                DropSoundSpec(dropMetalClinkId, (0.85f + jitter) * bouncePitch, dropToolId, 0.38f, 1.08f)
+
+            ItemType.SHOCK_TASER ->
+                DropSoundSpec(dropLightId, (0.94f + jitter) * bouncePitch, dropMetalClinkId, 0.20f, 1.14f)
+
+            ItemType.PEPPER_SPRAY ->
+                DropSoundSpec(dropLightId, (1.10f + jitter) * bouncePitch, dropMetalClinkId, 0.24f, 1.24f)
+
+            ItemType.FUSE ->
+                DropSoundSpec(dropCeramicId, (1.24f + jitter) * bouncePitch, dropMetalClinkId, 0.22f, 1.32f)
+
+            ItemType.PADLOCK_KEY ->
+                DropSoundSpec(dropMetalClinkId, (1.10f + jitter) * bouncePitch, 0, 0f, 1f)
+
+            ItemType.SAFE_KEY ->
+                DropSoundSpec(dropMetalClinkId, (1.18f + jitter) * bouncePitch, 0, 0f, 1f)
+
+            ItemType.GATE_KEY ->
+                DropSoundSpec(dropMetalClinkId, (1.04f + jitter) * bouncePitch, 0, 0f, 1f)
+
+            ItemType.BRASS_CANDLESTICK ->
+                DropSoundSpec(dropMetalClinkId, (0.82f + jitter) * bouncePitch, dropHeavyId, 0.42f, 1.02f)
+
+            null ->
+                DropSoundSpec(dropHeavyId, (0.96f + jitter) * bouncePitch, 0, 0f, 1f)
         }
-        val baseVol = (if (lightImpact) 0.58f else 0.86f) * sfxVolume
+
         val (l, r) = computeSpatialGains(sourcePos, baseGain = baseVol, maxRange = 18.0f)
-        val rate = (0.96f + Random.nextFloat() * 0.08f).coerceIn(0.92f, 1.06f)
-        playPoolSample(sampleId, leftVol = l, rightVol = r, rate = rate)
+        playPoolSample(primaryId, leftVol = l, rightVol = r, rate = primaryRate.coerceIn(0.65f, 1.55f))
+        if (layerId != 0 && layerVol > 0.01f) {
+            val (ll, lr) = computeSpatialGains(sourcePos, baseGain = baseVol * layerVol, maxRange = 18.0f)
+            playPoolSample(layerId, leftVol = ll, rightVol = lr, rate = (layerRate * bouncePitch).coerceIn(0.65f, 1.55f))
+        }
+    }
+
+    private data class DropSoundSpec(
+        val primaryId: Int,
+        val primaryRate: Float,
+        val layerId: Int,
+        val layerVol: Float,
+        val layerRate: Float
+    )
+
+    fun playWellCrankTick(sourcePos: Vec3? = null) {
+        if (sfxVolume <= 0.01f) return
+        val (l, r) = computeSpatialGains(sourcePos, baseGain = 0.56f * sfxVolume, maxRange = 15.0f)
+        val rate = (0.76f + Random.nextFloat() * 0.14f).coerceIn(0.70f, 0.95f)
+        playPoolSample(drawerOpenId, leftVol = l, rightVol = r, rate = rate)
     }
 
     fun playUnlock(sourcePos: Vec3? = null) {
@@ -1073,21 +1117,20 @@ class GameAudioEngine(private val context: Context) {
 
     fun playNoiseClatter(itemType: ItemType? = null, label: String? = null, sourcePos: Vec3? = null) {
         if (sfxVolume <= 0.01f) return
-        val sampleId = when {
-            itemType == ItemType.CERAMIC_VASE || itemType == ItemType.PORCELAIN_MUG -> dropCeramicId
-            itemType == ItemType.TABLE_LAMP || itemType == ItemType.VINTAGE_RADIO -> dropHeavyWoodId
-            itemType == ItemType.CROWBAR || itemType == ItemType.WRENCH || itemType == ItemType.CUTTING_PLIERS ||
-                itemType == ItemType.SHOCK_TASER || itemType == ItemType.METAL_KETTLE -> dropToolId
-            itemType == ItemType.PADLOCK_KEY || itemType == ItemType.SAFE_KEY || itemType == ItemType.GATE_KEY -> dropMetalClinkId
-            itemType == ItemType.FUSE || itemType == ItemType.PEPPER_SPRAY -> dropLightId
-            itemType == ItemType.BRASS_CANDLESTICK -> dropHeavyId
-            label != null && (label.contains("Vase", ignoreCase = true) || label.contains("Ceramic", ignoreCase = true) || label.contains("Porcelain", ignoreCase = true)) -> dropCeramicId
-            label != null && (label.contains("Lamp", ignoreCase = true) || label.contains("Wood", ignoreCase = true) || label.contains("Radio", ignoreCase = true)) -> dropHeavyWoodId
-            else -> dropHeavyWoodId
+        if (itemType != null) {
+            playDropItem(itemType = itemType, lightImpact = false, sourcePos = sourcePos)
+            return
+        }
+        val (sampleId, rate) = when {
+            label != null && (label.contains("Vase", ignoreCase = true) || label.contains("Ceramic", ignoreCase = true)) -> dropCeramicId to 0.96f
+            label != null && label.contains("Porcelain", ignoreCase = true) -> dropCeramicId to 1.18f
+            label != null && (label.contains("Kettle", ignoreCase = true) || label.contains("Metal", ignoreCase = true) || label.contains("Candlestick", ignoreCase = true) || label.contains("Key", ignoreCase = true)) -> dropMetalClinkId to 0.90f
+            label != null && (label.contains("Lamp", ignoreCase = true) || label.contains("Wood", ignoreCase = true) || label.contains("Radio", ignoreCase = true)) -> dropHeavyWoodId to 0.94f
+            else -> dropHeavyWoodId to 0.96f
         }
         val (l, r) = computeSpatialGains(sourcePos, baseGain = 0.88f * sfxVolume, maxRange = 19.0f)
-        val rate = (0.95f + Random.nextFloat() * 0.08f).coerceIn(0.90f, 1.05f)
-        playPoolSample(sampleId, leftVol = l, rightVol = r, rate = rate)
+        val jitterRate = (rate + Random.nextFloat() * 0.06f - 0.03f).coerceIn(0.75f, 1.35f)
+        playPoolSample(sampleId, leftVol = l, rightVol = r, rate = jitterRate)
     }
 
     fun playCeramicShatter(sourcePos: Vec3? = null) {

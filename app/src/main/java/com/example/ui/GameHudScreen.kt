@@ -97,7 +97,13 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.game.model.CrosshairPromptState
@@ -126,6 +132,9 @@ import com.example.ui.theme.RivetBronze
 import com.example.ui.theme.RustedSteelTrack
 import com.example.ui.theme.WarningCrimson
 import com.example.ui.theme.WaxSealCrimson
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.ceil
 import kotlin.math.hypot
 import kotlin.math.roundToInt
@@ -140,6 +149,8 @@ fun GameHudScreen(
     onMoveInput: (Float, Float) -> Unit,
     onLookDelta: (Float, Float) -> Unit,
     onInteract: () -> Unit,
+    onWellCrankDelta: (Float) -> Unit = {},
+    onCloseWellCrank: () -> Unit = {},
     onToggleCrouch: () -> Unit,
     onToggleFlashlight: () -> Unit,
     onThrowItem: () -> Unit = {},
@@ -177,6 +188,7 @@ fun GameHudScreen(
             uiState.showModMenu -> onCloseModMenu()
             uiState.showSettingsDialog -> onCloseSettings()
             uiState.showEscapeChecklist -> onToggleChecklist()
+            uiState.showWellCrankOverlay -> onCloseWellCrank()
             uiState.screenState == GameScreenState.PLAYING -> onPause()
             uiState.screenState == GameScreenState.PAUSED -> onResume()
             uiState.screenState == GameScreenState.ESCAPED || uiState.screenState == GameScreenState.GAME_OVER -> onExitToTitle()
@@ -455,6 +467,24 @@ fun GameHudScreen(
                             }
                         }
                     }
+                }
+
+                AnimatedVisibility(
+                    visible = uiState.showWellCrankOverlay && !uiState.wellIsCranked && !uiState.isTrappedInBearTrap && uiState.playerMode != PlayerMode.HIDING,
+                    enter = fadeIn(tween(170)) +
+                        scaleIn(initialScale = 0.90f, animationSpec = ManorMotion.modalPanelScaleSpec),
+                    exit = fadeOut(tween(130)) +
+                        scaleOut(targetScale = 0.92f, animationSpec = tween(130)),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(bottom = 18.dp)
+                ) {
+                    WellCrankOverlay(
+                        progress = uiState.wellCrankProgress,
+                        onCrankDelta = onWellCrankDelta,
+                        onClose = onCloseWellCrank
+                    )
                 }
 
                 AnimatedVisibility(
@@ -800,6 +830,25 @@ private fun CrosshairOverlay(
     val ringColor = ManorVoid.copy(alpha = 0.80f)
     val borderColor = if (canInteract) RivetBronze else OxidizedIronBorder.copy(alpha = 0.65f)
     val promptColor = if (canInteract) AmberGlow else BoneParchment
+    val formattedPrompt = remember(lastNonEmptyPrompt, promptColor) {
+        val parenIdx = lastNonEmptyPrompt.indexOf(" (")
+        if (parenIdx > 0 && lastNonEmptyPrompt.endsWith(")")) {
+            buildAnnotatedString {
+                withStyle(SpanStyle(color = promptColor)) {
+                    append(lastNonEmptyPrompt.substring(0, parenIdx))
+                }
+                withStyle(SpanStyle(color = AshGray)) {
+                    append(lastNonEmptyPrompt.substring(parenIdx))
+                }
+            }
+        } else {
+            buildAnnotatedString {
+                withStyle(SpanStyle(color = promptColor)) {
+                    append(lastNonEmptyPrompt)
+                }
+            }
+        }
+    }
 
     Box(
         contentAlignment = Alignment.Center,
@@ -835,13 +884,190 @@ private fun CrosshairOverlay(
                     }
             ) {
                 Text(
-                    text = lastNonEmptyPrompt,
+                    text = formattedPrompt,
                     style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.5.sp),
-                    color = promptColor,
                     maxLines = 1,
                     softWrap = false,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WellCrankOverlay(
+    progress: Float,
+    onCrankDelta: (Float) -> Unit,
+    onClose: () -> Unit
+) {
+    var wheelAngleDeg by remember { mutableStateOf(0f) }
+    var isHoldingCrank by remember { mutableStateOf(false) }
+
+    LaunchedEffect(isHoldingCrank) {
+        if (!isHoldingCrank) return@LaunchedEffect
+        var lastNs = System.nanoTime()
+        while (isHoldingCrank) {
+            kotlinx.coroutines.delay(32L)
+            val nowNs = System.nanoTime()
+            val dt = ((nowNs - lastNs) / 1_000_000_000f).coerceIn(0.01f, 0.12f)
+            lastNs = nowNs
+            // Full bucket raise takes ~4.0 seconds when holding
+            val delta = dt / 4.0f
+            wheelAngleDeg += delta * 1080f
+            onCrankDelta(delta)
+        }
+    }
+
+    val clampedProgress = progress.coerceIn(0f, 1f)
+    val pct = (clampedProgress * 100f).toInt()
+
+    RustedIronPanel(
+        borderColor = RivetBronze,
+        showRivets = true,
+        cornerRadius = 14.dp
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp)
+        ) {
+            Text(
+                text = "WELL  •  $pct%",
+                style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.5.sp, letterSpacing = 1.2.sp),
+                color = BoneParchment
+            )
+            Text(
+                text = "Rotate wheel or hold button",
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.5.sp),
+                color = AshGray
+            )
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(116.dp)
+                    .testTag("well_crank_wheel")
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            val cx = size.width * 0.5f
+                            val cy = size.height * 0.5f
+                            var prevAngle = atan2(down.position.y - cy, down.position.x - cx)
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) break
+                                val dx = change.position.x - cx
+                                val dy = change.position.y - cy
+                                if (hypot(dx, dy) > 12f) {
+                                    val curAngle = atan2(dy, dx)
+                                    var dA = curAngle - prevAngle
+                                    while (dA > PI.toFloat()) dA -= (2f * PI.toFloat())
+                                    while (dA < -PI.toFloat()) dA += (2f * PI.toFloat())
+                                    prevAngle = curAngle
+                                    val turnDelta = abs(dA) / (2f * PI.toFloat() * 3.0f)
+                                    if (turnDelta > 0.001f) {
+                                        wheelAngleDeg += Math.toDegrees(dA.toDouble()).toFloat()
+                                        onCrankDelta(turnDelta)
+                                    }
+                                }
+                                change.consume()
+                            }
+                        }
+                    }
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val strokeW = 7.dp.toPx()
+                    val pad = strokeW * 0.65f
+                    val arcSize = Size(size.width - pad * 2f, size.height - pad * 2f)
+                    val topLeft = Offset(pad, pad)
+                    drawArc(
+                        color = RustedSteelTrack,
+                        startAngle = 0f,
+                        sweepAngle = 360f,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = arcSize,
+                        style = Stroke(width = strokeW)
+                    )
+                    drawArc(
+                        color = AmberLantern,
+                        startAngle = -90f,
+                        sweepAngle = clampedProgress * 360f,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = arcSize,
+                        style = Stroke(width = strokeW, cap = StrokeCap.Round)
+                    )
+                    val r = size.minDimension * 0.34f
+                    rotate(degrees = wheelAngleDeg) {
+                        drawCircle(color = ManorSurface, radius = r)
+                        drawCircle(color = RivetBronze, radius = r, style = Stroke(width = 3.dp.toPx()))
+                        for (s in 0 until 4) {
+                            rotate(degrees = s * 90f) {
+                                drawLine(
+                                    color = AgedParchment.copy(alpha = 0.8f),
+                                    start = Offset(center.x, center.y - r + 2.dp.toPx()),
+                                    end = Offset(center.x, center.y + r - 2.dp.toPx()),
+                                    strokeWidth = 3.dp.toPx(),
+                                    cap = StrokeCap.Round
+                                )
+                            }
+                        }
+                        drawCircle(
+                            color = AmberGlow,
+                            radius = 6.dp.toPx(),
+                            center = Offset(center.x, center.y - r * 0.72f)
+                        )
+                    }
+                    drawCircle(color = RivetBronze, radius = 6.dp.toPx())
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = if (isHoldingCrank) AmberLantern else ManorSurface,
+                    border = BorderStroke(1.dp, RivetBronze),
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("well_crank_hold_button")
+                        .pointerInput(Unit) {
+                            awaitEachGesture {
+                                awaitFirstDown(requireUnconsumed = false)
+                                isHoldingCrank = true
+                                try {
+                                    while (true) {
+                                        val ev = awaitPointerEvent()
+                                        if (ev.changes.none { it.pressed }) break
+                                    }
+                                } finally {
+                                    isHoldingCrank = false
+                                }
+                            }
+                        }
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.padding(horizontal = 16.dp)
+                    ) {
+                        Text(
+                            text = if (isHoldingCrank) "CRANKING..." else "HOLD",
+                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.5.sp),
+                            color = if (isHoldingCrank) ManorVoid else BoneParchment
+                        )
+                    }
+                }
+                ForgedActionButton(
+                    onClick = onClose,
+                    containerColor = ManorCharcoal,
+                    borderColor = OxidizedIronBorder,
+                    contentColor = BoneParchment,
+                    minHeight = 48.dp,
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    modifier = Modifier.testTag("well_crank_close_button")
+                ) {
+                    Text("CLOSE", style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.5.sp))
+                }
             }
         }
     }

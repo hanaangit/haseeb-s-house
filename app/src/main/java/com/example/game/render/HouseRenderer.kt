@@ -120,6 +120,7 @@ class HouseRenderer(
         var z = 0f
         var triggered = false
         var visible = false
+        var alpha = 1f
     }
 
     private class NoisePropSnap {
@@ -275,42 +276,42 @@ class HouseRenderer(
     private val allocatedTextureIds = ArrayList<Int>(40)
 
     private val manorLights = arrayOf(
-        // Ground Floor — each light originates from a real fixture and stays bounded to its room
-        ManorLightDef(0.0f, 2.34f, 5.70f, 7.8f, 1.06f, 0.84f, 0.54f, 0.20f, false, 3.1f, 0.025f, -3.20f, -0.11f, -9.00f, 3.20f, 2.89f, 9.50f),          // 1. Foyer chandelier
-        ManorLightDef(0.0f, 2.34f, -4.80f, 7.6f, 1.00f, 0.80f, 0.50f, 0.18f, false, 4.1f, 0.03f, -3.20f, -0.11f, -9.00f, 3.20f, 2.89f, 9.50f),          // 2. North hallway pendant
-        ManorLightDef(-1.30f, 2.43f, 0.70f, 7.8f, 1.06f, 0.84f, 0.52f, 0.16f, false, 0.0f, 0.0f, -3.20f, -0.15f, -2.20f, -1.02f, 5.40f, 4.20f, permanent = true),       // 3. Foyer stairwell wall sconce (permanent)
-        ManorLightDef(-7.20f, 2.34f, 5.10f, 7.4f, 1.06f, 0.84f, 0.52f, 0.20f, false, 2.2f, 0.025f, -11.50f, -0.11f, 1.20f, -3.20f, 2.89f, 9.50f),       // 4. Living room pendant
-        ManorLightDef(-9.95f, 0.46f, 5.10f, 5.2f, 1.14f, 0.58f, 0.22f, 0.14f, false, 7.2f, 0.08f, -11.50f, -0.11f, 1.20f, -3.20f, 2.89f, 9.50f),        // 5. Fireplace hearth embers
-        ManorLightDef(6.60f, 2.34f, 5.20f, 7.4f, 1.06f, 0.86f, 0.56f, 0.20f, false, 3.4f, 0.025f, 3.20f, -0.11f, 1.20f, 11.50f, 2.89f, 9.50f),          // 6. Kitchen chandelier
-        ManorLightDef(10.82f, 2.00f, 5.37f, 4.6f, 1.08f, 0.90f, 0.62f, 0.16f, false, 2.1f, 0.02f, 3.20f, -0.11f, 1.20f, 11.50f, 2.89f, 9.50f),          // 7. Kitchen range hood light
-        ManorLightDef(-7.20f, 2.34f, -4.40f, 7.2f, 1.00f, 0.92f, 0.78f, 0.18f, false, 2.6f, 0.02f, -11.50f, -0.11f, -9.00f, -3.20f, 2.89f, 1.20f),      // 8. Bathroom ceiling pendant
-        ManorLightDef(-11.15f, 2.06f, -0.55f, 5.8f, 0.98f, 0.92f, 0.78f, 0.16f, false, 1.9f, 0.02f, -11.50f, -0.11f, -9.00f, -3.20f, 2.89f, 1.20f),     // 9. Bathroom vanity sconces
-        ManorLightDef(7.30f, 2.34f, -4.50f, 7.4f, 1.04f, 0.82f, 0.52f, 0.18f, false, 2.8f, 0.025f, 3.20f, -0.11f, -9.00f, 11.50f, 2.89f, 1.20f),         // 10. Study ceiling pendant
-        ManorLightDef(11.24f, 2.23f, -2.35f, 5.6f, 1.04f, 0.82f, 0.50f, 0.15f, false, 3.0f, 0.025f, 3.20f, -0.11f, -9.00f, 11.50f, 2.89f, 1.20f),        // 11. Study East sconce
-        // Second Floor
-        ManorLightDef(0.0f, 5.58f, 6.00f, 8.2f, 1.04f, 0.84f, 0.54f, 0.18f, false, 3.6f, 0.025f, -4.60f, 2.89f, -9.00f, 4.60f, 6.14f, 9.50f),           // 12. Upper hall chandelier
-        ManorLightDef(0.0f, 5.58f, -4.50f, 8.2f, 1.02f, 0.82f, 0.52f, 0.18f, false, 3.2f, 0.025f, -4.60f, 2.89f, -9.00f, 4.60f, 6.14f, 9.50f),          // 13. Upper north hallway pendant
-        ManorLightDef(-8.00f, 5.58f, 4.80f, 7.4f, 1.04f, 0.82f, 0.52f, 0.18f, false, 2.7f, 0.025f, -11.50f, 2.89f, -1.00f, -4.60f, 6.14f, 9.50f),       // 14. Master bedroom pendant
-        ManorLightDef(8.00f, 5.58f, 4.80f, 7.4f, 1.02f, 0.82f, 0.52f, 0.18f, false, 2.4f, 0.025f, 4.60f, 2.89f, -1.00f, 11.50f, 6.14f, 9.50f),          // 15. Guest bedroom pendant
-        ManorLightDef(-8.00f, 5.58f, -5.00f, 7.4f, 1.00f, 0.80f, 0.50f, 0.18f, false, 4.5f, 0.03f, -11.50f, 2.89f, -9.00f, -4.60f, 6.14f, -1.00f),      // 16. Nursery pendant
-        ManorLightDef(8.00f, 5.58f, -5.00f, 7.4f, 1.04f, 0.84f, 0.54f, 0.18f, false, 3.9f, 0.03f, 4.60f, 2.89f, -9.00f, 11.50f, 6.14f, -1.00f),         // 17. Attic workshop pendant
-        // Basement Cellar
-        ManorLightDef(-1.50f, -0.68f, -2.50f, 7.6f, 0.96f, 0.80f, 0.56f, 0.18f, false, 5.8f, 0.045f, -6.00f, -3.11f, -9.00f, 6.00f, -0.11f, 2.00f),     // 18. Cellar west pendant
-        ManorLightDef(3.80f, -0.68f, -4.80f, 7.6f, 0.96f, 0.78f, 0.54f, 0.18f, false, 4.9f, 0.045f, -6.00f, -3.11f, -9.00f, 6.00f, -0.11f, 2.00f),      // 19. Cellar east pendant
-        ManorLightDef(-2.50f, -0.79f, 1.74f, 5.4f, 1.02f, 0.82f, 0.52f, 0.16f, false, 3.5f, 0.03f, -6.00f, -3.11f, -9.00f, 6.00f, -0.11f, 2.00f),       // 20. Cellar breaker sconce
-        ManorLightDef(2.74f, -0.55f, -4.10f, 7.8f, 1.06f, 0.84f, 0.52f, 0.16f, false, 0.0f, 0.0f, 1.12f, -3.15f, -6.40f, 2.98f, 2.20f, -0.60f, permanent = true), // 21. Basement stairwell sconce (permanent)
+        // Ground Floor — strict inner room bounds (±0.12m inside wall centerlines, ceiling underside 2.78m) prevent any wall/ceiling bleed
+        ManorLightDef(0.0f, 2.34f, 5.70f, 8.2f, 1.06f, 0.84f, 0.54f, 0.22f, false, 3.1f, 0.025f, -3.08f, -0.02f, -8.88f, 3.08f, 2.79f, 9.38f),          // 1. Foyer chandelier
+        ManorLightDef(0.0f, 2.34f, -4.80f, 8.0f, 1.00f, 0.80f, 0.50f, 0.20f, false, 4.1f, 0.03f, -3.08f, -0.02f, -8.88f, 3.08f, 2.79f, 9.38f),          // 2. North hallway pendant
+        ManorLightDef(-1.30f, 2.43f, 0.70f, 7.8f, 1.06f, 0.84f, 0.52f, 0.18f, false, 0.0f, 0.0f, -3.08f, -0.02f, -1.72f, -1.04f, 5.40f, 3.12f, permanent = true),       // 3. Foyer stairwell wall sconce (permanent)
+        ManorLightDef(-7.20f, 2.34f, 5.10f, 7.8f, 1.06f, 0.84f, 0.52f, 0.22f, false, 2.2f, 0.025f, -11.38f, -0.02f, 1.32f, -3.32f, 2.79f, 9.38f),       // 4. Living room pendant
+        ManorLightDef(-9.95f, 0.46f, 5.10f, 5.6f, 1.14f, 0.58f, 0.22f, 0.16f, false, 7.2f, 0.08f, -11.38f, -0.02f, 1.32f, -3.32f, 2.79f, 9.38f),        // 5. Fireplace hearth embers
+        ManorLightDef(6.60f, 2.34f, 5.20f, 7.8f, 1.06f, 0.86f, 0.56f, 0.22f, false, 3.4f, 0.025f, 3.32f, -0.02f, 1.32f, 11.38f, 2.79f, 9.38f),          // 6. Kitchen chandelier
+        ManorLightDef(10.82f, 2.00f, 5.37f, 5.0f, 1.08f, 0.90f, 0.62f, 0.18f, false, 2.1f, 0.02f, 3.32f, -0.02f, 1.32f, 11.38f, 2.79f, 9.38f),          // 7. Kitchen range hood light
+        ManorLightDef(-7.20f, 2.34f, -4.40f, 7.6f, 1.00f, 0.92f, 0.78f, 0.20f, false, 2.6f, 0.02f, -11.38f, -0.02f, -8.88f, -3.32f, 2.79f, 1.08f),      // 8. Bathroom ceiling pendant
+        ManorLightDef(-11.15f, 2.06f, -0.55f, 6.2f, 0.98f, 0.92f, 0.78f, 0.18f, false, 1.9f, 0.02f, -11.38f, -0.02f, -8.88f, -3.32f, 2.79f, 1.08f),     // 9. Bathroom vanity sconces
+        ManorLightDef(7.30f, 2.34f, -4.50f, 7.8f, 1.04f, 0.82f, 0.52f, 0.20f, false, 2.8f, 0.025f, 3.32f, -0.02f, -8.88f, 11.38f, 2.79f, 1.08f),         // 10. Study ceiling pendant
+        ManorLightDef(11.24f, 2.23f, -2.35f, 6.0f, 1.04f, 0.82f, 0.50f, 0.17f, false, 3.0f, 0.025f, 3.32f, -0.02f, -8.88f, 11.38f, 2.79f, 1.08f),        // 11. Study East sconce
+        // Second Floor — floor 3.00m, ceiling underside 6.03m
+        ManorLightDef(0.0f, 5.58f, 6.00f, 8.6f, 1.04f, 0.84f, 0.54f, 0.20f, false, 3.6f, 0.025f, -4.48f, 2.98f, -8.88f, 4.48f, 6.04f, 9.38f),           // 12. Upper hall chandelier
+        ManorLightDef(0.0f, 5.58f, -4.50f, 8.6f, 1.02f, 0.82f, 0.52f, 0.20f, false, 3.2f, 0.025f, -4.48f, 2.98f, -8.88f, 4.48f, 6.04f, 9.38f),          // 13. Upper north hallway pendant
+        ManorLightDef(-8.00f, 5.58f, 4.80f, 7.8f, 1.04f, 0.82f, 0.52f, 0.20f, false, 2.7f, 0.025f, -11.38f, 2.98f, -0.88f, -4.72f, 6.04f, 9.38f),       // 14. Master bedroom pendant
+        ManorLightDef(8.00f, 5.58f, 4.80f, 7.8f, 1.02f, 0.82f, 0.52f, 0.20f, false, 2.4f, 0.025f, 4.72f, 2.98f, -0.88f, 11.38f, 6.04f, 9.38f),          // 15. Guest bedroom pendant
+        ManorLightDef(-8.00f, 5.58f, -5.00f, 7.8f, 1.00f, 0.80f, 0.50f, 0.20f, false, 4.5f, 0.03f, -11.38f, 2.98f, -8.88f, -4.72f, 6.04f, -1.12f),      // 16. Nursery pendant
+        ManorLightDef(8.00f, 5.58f, -5.00f, 7.8f, 1.04f, 0.84f, 0.54f, 0.20f, false, 3.9f, 0.03f, 4.72f, 2.98f, -8.88f, 11.38f, 6.04f, -1.12f),         // 17. Attic workshop pendant
+        // Basement Cellar — floor -3.00m, ceiling underside -0.22m
+        ManorLightDef(-1.50f, -0.68f, -2.50f, 8.0f, 0.96f, 0.80f, 0.56f, 0.20f, false, 5.8f, 0.045f, -5.88f, -3.02f, -8.88f, 5.88f, -0.21f, 1.88f),     // 18. Cellar west pendant
+        ManorLightDef(3.80f, -0.68f, -4.80f, 8.0f, 0.96f, 0.78f, 0.54f, 0.20f, false, 4.9f, 0.045f, -5.88f, -3.02f, -8.88f, 5.88f, -0.21f, 1.88f),      // 19. Cellar east pendant
+        ManorLightDef(-2.50f, -0.79f, 1.74f, 5.8f, 1.02f, 0.82f, 0.52f, 0.18f, false, 3.5f, 0.03f, -5.88f, -3.02f, -8.88f, 5.88f, -0.21f, 1.88f),       // 20. Cellar breaker sconce
+        ManorLightDef(2.74f, -0.55f, -4.10f, 7.8f, 1.06f, 0.84f, 0.52f, 0.18f, false, 0.0f, 0.0f, 1.22f, -3.02f, -6.10f, 2.86f, 1.95f, -0.95f, permanent = true), // 21. Basement stairwell sconce (permanent)
         // Outdoor Porches, Balcony & Backyard Fixtures
-        ManorLightDef(0.0f, 2.38f, 9.95f, 8.8f, 1.22f, 0.84f, 0.42f, 0.34f, true, 4.4f, 0.04f, -9.00f, -0.50f, 9.50f, 9.00f, 3.10f, 18.00f),            // 21. Front porch lantern
-        ManorLightDef(0.0f, 5.65f, 9.95f, 7.8f, 1.18f, 0.84f, 0.44f, 0.30f, true, 3.8f, 0.035f, -6.00f, 2.89f, 9.50f, 6.00f, 6.50f, 16.00f),            // 22. Upper balcony hanging lantern
-        ManorLightDef(0.0f, 2.38f, -9.35f, 8.8f, 1.20f, 0.82f, 0.40f, 0.34f, true, 4.8f, 0.04f, -11.80f, -0.50f, -19.00f, 11.80f, 4.00f, -9.00f),       // 23. Back porch lantern
+        ManorLightDef(0.0f, 2.38f, 9.95f, 9.6f, 1.22f, 0.84f, 0.42f, 0.36f, true, 4.4f, 0.04f, -9.00f, -0.50f, 9.62f, 9.00f, 2.79f, 18.00f),            // 21. Front porch lantern
+        ManorLightDef(0.0f, 5.65f, 9.95f, 8.6f, 1.18f, 0.84f, 0.44f, 0.32f, true, 3.8f, 0.035f, -6.00f, 2.98f, 9.62f, 6.00f, 6.40f, 16.00f),            // 22. Upper balcony hanging lantern
+        ManorLightDef(0.0f, 2.38f, -9.35f, 9.6f, 1.20f, 0.82f, 0.40f, 0.36f, true, 4.8f, 0.04f, -11.80f, -0.50f, -19.00f, 11.80f, 3.80f, -9.12f),       // 23. Back porch lantern
         ManorLightDef(
             -2.05f,
             com.example.game.world.BackyardTerrain.heightAt(-2.05f, -11.8f) + 2.28f,
             -11.80f,
-            9.8f, 1.16f, 0.80f, 0.42f, 0.32f, true, 5.2f, 0.05f, -11.80f, -0.50f, -20.00f, 11.80f, 6.00f, -9.00f
+            10.6f, 1.16f, 0.80f, 0.42f, 0.34f, true, 5.2f, 0.05f, -11.80f, -0.50f, -20.00f, 11.80f, 5.80f, -9.12f
         ),                                                                                                                                              // 24. Backyard lamppost
-        ManorLightDef(0.0f, 2.18f, -18.28f, 8.2f, 1.14f, 0.78f, 0.40f, 0.30f, true, 3.3f, 0.035f, -11.80f, -0.50f, -25.00f, 11.80f, 5.50f, -9.00f),     // 25. Gate arch lantern
-        ManorLightDef(-8.30f, 2.04f, -15.40f, 5.2f, 1.06f, 0.84f, 0.52f, 0.18f, false, 4.0f, 0.035f, -10.40f, -0.10f, -17.40f, -6.20f, 2.80f, -13.40f)  // 26. Tool shed ceiling pendant
+        ManorLightDef(0.0f, 2.18f, -18.28f, 9.0f, 1.14f, 0.78f, 0.40f, 0.32f, true, 3.3f, 0.035f, -11.80f, -0.50f, -25.00f, 11.80f, 5.40f, -9.12f),     // 25. Gate arch lantern
+        ManorLightDef(-8.30f, 2.04f, -15.40f, 5.8f, 1.06f, 0.84f, 0.52f, 0.20f, false, 4.0f, 0.035f, -10.32f, -0.02f, -17.32f, -6.28f, 2.58f, -13.48f)  // 26. Tool shed ceiling pendant
     )
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
@@ -516,13 +517,16 @@ class HouseRenderer(
             val k = selectedLightIndices[i]
             val l = manorLights[k]
             val flicker = 1.0f + sin(animTimeSec * l.flickerSpeed + k * 1.7f) * l.flickerAmp
-            val modeScale = if (l.isOutdoor) 1.08f else 1.0f
+            // Brighter, clearer illumination from all light sources in Light Mode
+            val modeScale = if (l.isOutdoor) 1.66f else 1.56f
+            val radScale = 1.12f
+            val effRadius = l.radius * radScale
             val gain = flicker * modeScale
             val base = i * 4
             lightPosRadBuf[base] = l.x
             lightPosRadBuf[base + 1] = l.y
             lightPosRadBuf[base + 2] = l.z
-            lightPosRadBuf[base + 3] = l.radius * l.radius
+            lightPosRadBuf[base + 3] = effRadius * effRadius
             lightColorBuf[base] = l.r * gain
             lightColorBuf[base + 1] = l.g * gain
             lightColorBuf[base + 2] = l.b * gain
@@ -530,7 +534,7 @@ class HouseRenderer(
             lightBoundsMinBuf[base] = l.minX
             lightBoundsMinBuf[base + 1] = l.minY
             lightBoundsMinBuf[base + 2] = l.minZ
-            lightBoundsMinBuf[base + 3] = 1.0f / l.radius
+            lightBoundsMinBuf[base + 3] = 1.0f / effRadius
             lightBoundsMaxBuf[base] = l.maxX
             lightBoundsMaxBuf[base + 1] = l.maxY
             lightBoundsMaxBuf[base + 2] = l.maxZ
@@ -739,6 +743,11 @@ class HouseRenderer(
                 s.y = tr.pos.y
                 s.z = tr.pos.z
                 s.triggered = tr.isTriggered
+                s.alpha = if (tr.fadeOutTimer >= 0f) {
+                    (tr.fadeOutTimer / com.example.game.model.BearTrapEntity.FADE_OUT_DURATION_SEC).coerceIn(0f, 1f)
+                } else {
+                    1f
+                }
             }
 
             val worldNoise = w.noiseProps
@@ -928,7 +937,7 @@ class HouseRenderer(
                 0f
             } else {
                 when (batch.materialId) {
-                    TextureAtlasBuilder.TILE_LAMP_GLOW -> 0.78f
+                    TextureAtlasBuilder.TILE_LAMP_GLOW -> 0.96f
                     TextureAtlasBuilder.MAT_EXT_WINDOW_GLOW -> 0.62f
                     else -> 0f
                 }
@@ -1215,19 +1224,19 @@ class HouseRenderer(
             drawVbo(padlockVbo.first, padlockVbo.second, modelMatrix)
         }
 
-        // Backyard Wishing Well rotating windlass + vertical taut rope + hollow stave bucket
-        if (isSphereInFrustum(5.5f, 1.4f, -14.5f, 2.2f)) {
+        // Backyard Well rotating windlass + vertical taut rope + hollow stave bucket rising from deep shaft
+        if (isSphereInFrustum(5.5f, 1.4f, -14.5f, 3.2f)) {
             if (houseAtlasTextureId != boundTexId) {
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, houseAtlasTextureId)
                 boundTexId = houseAtlasTextureId
             }
             Matrix.setIdentityM(modelMatrix, 0)
             Matrix.translateM(modelMatrix, 0, 5.5f, 1.98f, -14.5f)
-            Matrix.rotateM(modelMatrix, 0, wellCrankP * 720f, 1f, 0f, 0f)
+            Matrix.rotateM(modelMatrix, 0, wellCrankP * 1080f, 1f, 0f, 0f)
             setTint(0.92f, 0.86f, 0.78f)
             drawVbo(wellWindlassVbo.first, wellWindlassVbo.second, modelMatrix)
 
-            val by = 0.34f + wellCrankP * (bucketPos.y - 0.34f)
+            val by = -3.10f + wellCrankP * (bucketPos.y - (-3.10f))
             val bailTopY = by + 0.36f
             val ropeLen = (1.98f - bailTopY).coerceAtLeast(0.05f)
             Matrix.setIdentityM(modelMatrix, 0)
@@ -1242,21 +1251,42 @@ class HouseRenderer(
             drawVbo(wellBucketVbo.first, wellBucketVbo.second, modelMatrix)
         }
 
-        // Armed / Snapped Detailed Bear Traps (Frustum culled)
+        // Armed / Snapped / Fading Detailed Bear Traps (Frustum culled)
         if (trapSnaps.isNotEmpty()) {
             if (metalTex != boundTexId) {
                 GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, metalTex)
                 boundTexId = metalTex
             }
             setTint(0.96f, 0.96f, 0.98f)
+            var blendActive = false
             for (i in 0 until trapSnaps.size) {
                 val trap = trapSnaps[i]
-                if (!trap.visible) continue
+                if (!trap.visible || trap.alpha <= 0.01f) continue
                 if (!isSphereInFrustum(trap.x, trap.y + 0.08f, trap.z, 0.60f)) continue
+                val needsBlend = trap.alpha < 0.999f
+                if (needsBlend && !blendActive) {
+                    GLES20.glEnable(GLES20.GL_BLEND)
+                    GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+                    GLES20.glDepthMask(false)
+                    blendActive = true
+                } else if (!needsBlend && blendActive) {
+                    GLES20.glVertexAttrib1f(shader.aAlphaLoc, 1.0f)
+                    GLES20.glDepthMask(true)
+                    GLES20.glDisable(GLES20.GL_BLEND)
+                    blendActive = false
+                }
+                if (needsBlend) {
+                    GLES20.glVertexAttrib1f(shader.aAlphaLoc, trap.alpha)
+                }
                 Matrix.setIdentityM(modelMatrix, 0)
                 Matrix.translateM(modelMatrix, 0, trap.x, trap.y + 0.004f, trap.z)
                 val (tVbo, tCount) = if (trap.triggered) bearTrapClosedVbo else bearTrapOpenVbo
                 drawVbo(tVbo, tCount, modelMatrix)
+            }
+            if (blendActive) {
+                GLES20.glVertexAttrib1f(shader.aAlphaLoc, 1.0f)
+                GLES20.glDepthMask(true)
+                GLES20.glDisable(GLES20.GL_BLEND)
             }
         }
 
@@ -1470,8 +1500,10 @@ class HouseRenderer(
             snap.aiState != HaseebAiState.WAITING_AT_HIDE &&
             snap.aiState != HaseebAiState.KNOCKING_OUT_PLAYER &&
             snap.aiState != HaseebAiState.BALCONY_THROW &&
-            snap.aiState != HaseebAiState.STUNNED
+            snap.aiState != HaseebAiState.STUNNED &&
+            snap.aiState != HaseebAiState.PLACING_TRAP
         val peer = snap.crouchPeerBlend.coerceIn(0f, 1f)
+        val place = snap.trapPlaceBlend.coerceIn(0f, 1f)
         val push = snap.doorPushBlend.coerceIn(0f, 1f)
         val lunge = snap.lungeBlend.coerceIn(0f, 1f)
 
@@ -1479,9 +1511,10 @@ class HouseRenderer(
         val armSwing = if (isMoving) sin(snap.walkCycle) * 28f else 0f
         val leftKneeBend = if (isMoving) maxOf(0f, -cos(snap.walkCycle)) * 26f else 0f
         val rightKneeBend = if (isMoving) maxOf(0f, cos(snap.walkCycle)) * 26f else 0f
-        val bodyBob = (if (isMoving) abs(sin(snap.walkCycle)) * 0.036f else 0f) - peer * 0.24f
+        val bodyBob = (if (isMoving) abs(sin(snap.walkCycle)) * 0.036f else 0f) - peer * 0.24f - place * 0.36f
 
-        val creepyHunch = (if (snap.aiState == HaseebAiState.STUNNED) 26f else snap.bodyLeanDeg) + lunge * 14f + peer * 10f
+        val creepyHunch = (if (snap.aiState == HaseebAiState.STUNNED) 26f else snap.bodyLeanDeg) +
+            lunge * 14f + peer * 10f + place * 42f
         // Normalize knockoutSwingDeg (-118 -> +90) into a clean 0..1 strike progress
         val koProgress = if (snap.aiState == HaseebAiState.KNOCKING_OUT_PLAYER) {
             ((snap.knockoutSwingDeg + 118f) / 208f).coerceIn(0f, 1f)
@@ -1501,21 +1534,24 @@ class HouseRenderer(
         Matrix.rotateM(subMatrix, 0, creepyHunch, 1f, 0f, 0f)
         drawVbo(haseebTorsoVbo.first, haseebTorsoVbo.second, subMatrix)
 
-        // Head (with erratic horror head-twitch roll + yaw during idle/search)
+        // Head (with erratic horror head-twitch roll + yaw during idle/search, looking down while setting trap)
         val headOffsetZ = 0.05f + creepyHunch * 0.008f
+        val headOffsetY = 1.44f - place * 0.14f
         System.arraycopy(modelMatrix, 0, subMatrix, 0, 16)
-        Matrix.translateM(subMatrix, 0, 0f, 1.44f, headOffsetZ)
+        Matrix.translateM(subMatrix, 0, 0f, headOffsetY, headOffsetZ)
         Matrix.rotateM(subMatrix, 0, snap.headShakeDeg + snap.headTwitchDeg, 0f, 1f, 0f)
         when (snap.aiState) {
             HaseebAiState.WAITING_AT_HIDE -> Matrix.rotateM(subMatrix, 0, 16f + peer * 8f, 1f, 0f, 0f)
             HaseebAiState.STUNNED -> Matrix.rotateM(subMatrix, 0, 28f, 1f, 0f, 0f)
+            HaseebAiState.PLACING_TRAP -> Matrix.rotateM(subMatrix, 0, 26f * place, 1f, 0f, 0f)
             else -> Matrix.rotateM(subMatrix, 0, 4f + snap.headTwitchDeg * 0.55f, 0f, 0f, 1f)
         }
         drawVbo(haseebHeadVbo.first, haseebHeadVbo.second, subMatrix)
 
         // Articulated Left Arm (Upper Arm + Elbow Joint + Forearm)
+        val shoulderY = 1.38f - place * 0.14f
         System.arraycopy(modelMatrix, 0, subMatrix, 0, 16)
-        Matrix.translateM(subMatrix, 0, -0.25f, 1.38f, headOffsetZ)
+        Matrix.translateM(subMatrix, 0, -0.25f, shoulderY, headOffsetZ)
         var lElbow = -14f
         when (snap.aiState) {
             HaseebAiState.BALCONY_THROW -> {
@@ -1537,6 +1573,11 @@ class HouseRenderer(
                 Matrix.rotateM(subMatrix, 0, -18f, 0f, 1f, 0f)
                 lElbow = -38f
             }
+            HaseebAiState.PLACING_TRAP -> {
+                Matrix.rotateM(subMatrix, 0, -56f * place, 1f, 0f, 0f)
+                Matrix.rotateM(subMatrix, 0, 18f * place, 0f, 0f, 1f)
+                lElbow = -14f - 18f * place
+            }
             HaseebAiState.CHASING -> {
                 Matrix.rotateM(subMatrix, 0, -62f - lunge * 24f + armSwing * 0.28f, 1f, 0f, 0f)
                 lElbow = -26f
@@ -1554,7 +1595,7 @@ class HouseRenderer(
 
         // Articulated Right Arm (Upper Arm + Elbow Joint + Forearm, plus bat strike)
         System.arraycopy(modelMatrix, 0, subMatrix, 0, 16)
-        Matrix.translateM(subMatrix, 0, 0.25f, 1.38f, headOffsetZ)
+        Matrix.translateM(subMatrix, 0, 0.25f, shoulderY, headOffsetZ)
         var rElbow = -14f
         when (snap.aiState) {
             HaseebAiState.BALCONY_THROW -> {
@@ -1581,6 +1622,11 @@ class HouseRenderer(
                 Matrix.rotateM(subMatrix, 0, -16f, 0f, 0f, 1f)
                 rElbow = -44f + koProgress * 28f
             }
+            HaseebAiState.PLACING_TRAP -> {
+                Matrix.rotateM(subMatrix, 0, -52f * place, 1f, 0f, 0f)
+                Matrix.rotateM(subMatrix, 0, -16f * place, 0f, 0f, 1f)
+                rElbow = -14f - 16f * place
+            }
             HaseebAiState.CHASING -> {
                 val pushPitch = push * -22f
                 Matrix.rotateM(subMatrix, 0, -64f - lunge * 24f + pushPitch - armSwing * 0.35f, 1f, 0f, 0f)
@@ -1605,8 +1651,9 @@ class HouseRenderer(
             Matrix.rotateM(jointMatrix, 0, 148f, 1f, 0f, 0f)
             Matrix.rotateM(jointMatrix, 0, -10f, 0f, 0f, 1f)
         } else {
-            Matrix.rotateM(jointMatrix, 0, 96f, 1f, 0f, 0f)
-            Matrix.rotateM(jointMatrix, 0, 8f, 0f, 0f, 1f)
+            // Tuck bat up/sideways while kneeling so it never clips into the floor
+            Matrix.rotateM(jointMatrix, 0, 96f + place * 42f, 1f, 0f, 0f)
+            Matrix.rotateM(jointMatrix, 0, 8f - place * 26f, 0f, 0f, 1f)
         }
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, houseAtlasTextureId)
         setTint(1.0f, 0.98f, 0.96f)
@@ -1620,24 +1667,24 @@ class HouseRenderer(
             setTint(1.02f, 0.99f, 0.98f)
         }
 
-        // Articulated Left Leg (Thigh + Knee Joint + Shin/Foot)
+        // Articulated Left Leg (Thigh + Knee Joint + Shin/Foot — steps forward into kneel when placing trap)
         System.arraycopy(modelMatrix, 0, subMatrix, 0, 16)
         Matrix.translateM(subMatrix, 0, -0.10f, 0.78f, 0f)
-        Matrix.rotateM(subMatrix, 0, legSwing - peer * 34f, 1f, 0f, 0f)
+        Matrix.rotateM(subMatrix, 0, legSwing - peer * 34f - place * 66f, 1f, 0f, 0f)
         drawVbo(haseebLeftThighVbo.first, haseebLeftThighVbo.second, subMatrix)
         System.arraycopy(subMatrix, 0, jointMatrix, 0, 16)
         Matrix.translateM(jointMatrix, 0, 0f, -0.40f, 0f)
-        Matrix.rotateM(jointMatrix, 0, leftKneeBend + peer * 54f, 1f, 0f, 0f)
+        Matrix.rotateM(jointMatrix, 0, leftKneeBend + peer * 54f + place * 96f, 1f, 0f, 0f)
         drawVbo(haseebLeftShinVbo.first, haseebLeftShinVbo.second, jointMatrix)
 
-        // Articulated Right Leg (Thigh + Knee Joint + Shin/Foot)
+        // Articulated Right Leg (Thigh + Knee Joint + Shin/Foot — drops back knee down when placing trap)
         System.arraycopy(modelMatrix, 0, subMatrix, 0, 16)
         Matrix.translateM(subMatrix, 0, 0.10f, 0.78f, 0f)
-        Matrix.rotateM(subMatrix, 0, -legSwing - peer * 34f, 1f, 0f, 0f)
+        Matrix.rotateM(subMatrix, 0, -legSwing - peer * 34f + place * 14f, 1f, 0f, 0f)
         drawVbo(haseebRightThighVbo.first, haseebRightThighVbo.second, subMatrix)
         System.arraycopy(subMatrix, 0, jointMatrix, 0, 16)
         Matrix.translateM(jointMatrix, 0, 0f, -0.40f, 0f)
-        Matrix.rotateM(jointMatrix, 0, rightKneeBend + peer * 54f, 1f, 0f, 0f)
+        Matrix.rotateM(jointMatrix, 0, rightKneeBend + peer * 54f + place * 88f, 1f, 0f, 0f)
         drawVbo(haseebRightShinVbo.first, haseebRightShinVbo.second, jointMatrix)
     }
 

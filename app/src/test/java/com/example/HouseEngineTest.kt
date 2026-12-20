@@ -50,7 +50,7 @@ class HouseEngineTest {
         assertTrue("Should have hiding spots (beds & wardrobes)", world.hideSpots.size >= 4)
         assertTrue("Should have searchable drawers including Shed drawer", world.drawers.size >= 6)
         assertTrue("Should have searchable openable cabinets", world.cabinets.size >= 8)
-        assertTrue("Should have armed bear traps", world.bearTraps.size >= 2)
+        assertTrue("Zero bear traps should spawn at game start", world.bearTraps.isEmpty())
 
         // Verify 2nd-floor Foyer stairwell has both East (-1.11) and West (-2.89) guardrail colliders
         val hasEastGuard = world.wallAndPropColliders.any { it.containsXZ(-1.11f, 1.0f) && it.maxY >= 3.9f }
@@ -374,15 +374,14 @@ class HouseEngineTest {
         val engine = HouseEngine(audio, haseeb)
         engine.newGame(difficulty = DifficultyLevel.PRACTICE, darkMode = false, seed = 55L)
 
-        // Wishing Well cranking starts false and flips cleanly on interact
+        // Well cranking starts false and advances via manual crankWellDelta
         assertFalse(engine.world.well.isCranked)
-        engine.world.well.isCranked = true
+        engine.openWellCrank()
+        assertTrue(engine.isWellCrankOpen)
+        engine.crankWellDelta(1.0f)
         assertTrue(engine.world.well.isCranked)
+        assertFalse(engine.isWellCrankOpen)
 
-        // Stepping in bear trap freezes until pried open via interact()
-        val trap = engine.world.bearTraps.first()
-        assertFalse(trap.isTriggered)
-        trap.isTriggered = false
         assertTrue("FrontExitLocks requires all 4 seals including alarmWireCut", !engine.frontLocks.allUnlocked)
         audio.release()
     }
@@ -445,7 +444,7 @@ class HouseEngineTest {
     }
 
     @Test
-    fun bearTrapStunsHaseebAndRearmsAfterCooldown() {
+    fun bearTrapIgnoresHaseebHoldsPlayerLongerAndFadesOutInThreeSeconds() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val audio = GameAudioEngine(context)
         val haseeb = HaseebAiController(audio)
@@ -456,11 +455,12 @@ class HouseEngineTest {
             engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
         }
 
-        val trap = engine.world.bearTraps.first()
-        trap.isTriggered = false
-        trap.rearmCooldown = 0f
+        assertTrue("No bear traps should spawn automatically at start", engine.world.bearTraps.isEmpty())
 
-        // Move Haseeb right onto the armed bear trap
+        val trap = com.example.game.model.BearTrapEntity("trap_test", Vec3(0.1f, 0.0f, 1.5f))
+        engine.world.bearTraps.add(trap)
+
+        // Haseeb walks right onto the trap — must NOT trigger or stun Haseeb
         haseeb.restoreFromSave(
             position = Vec3(trap.pos.x, trap.pos.y, trap.pos.z),
             yawDeg = 0f,
@@ -468,17 +468,44 @@ class HouseEngineTest {
             stunRemainingSec = 0f
         )
         engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
+        assertFalse("Bear trap must NOT trigger on Haseeb", trap.isTriggered)
+        assertEquals(HaseebAiState.PATROL, engine.haseebSnapshot.aiState)
 
-        assertTrue("Armed bear trap should spring when Haseeb steps on it", trap.isTriggered)
-        assertEquals(com.example.game.model.BearTrapTarget.HASEEB, trap.trappedTarget)
-        assertEquals(HaseebAiState.STUNNED, engine.haseebSnapshot.aiState)
-        assertTrue("Haseeb should have positive stun duration", engine.haseebSnapshot.stunRemainingSec > 1.0f)
-
-        // Fast-forward rearmCooldown -> trap must re-arm automatically
-        trap.rearmCooldown = 0.04f
+        // Move Haseeb away, step player into trap
+        haseeb.restoreFromSave(
+            position = Vec3(7.0f, 0.0f, -4.0f),
+            yawDeg = 0f,
+            aiState = HaseebAiState.PATROL,
+            stunRemainingSec = 0f
+        )
+        val posField = engine.javaClass.getDeclaredField("playerPos")
+        posField.isAccessible = true
+        posField.set(engine, Vec3(trap.pos.x, trap.pos.y, trap.pos.z))
         engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
-        assertFalse("Sprung bear trap must re-arm after cooldown expires", trap.isTriggered)
-        assertEquals(com.example.game.model.BearTrapTarget.NONE, trap.trappedTarget)
+
+        assertTrue("Armed bear trap must catch player", trap.isTriggered)
+        assertTrue("Player must be held longer than 4.5s", engine.trappedTimer > 4.5f)
+
+        // Release player via repeated pry mashes -> trap starts 3s fade-out
+        var guard = 0
+        while (engine.isTrappedInBearTrap && guard < 30) {
+            engine.interact()
+            guard++
+        }
+        assertFalse("Player should escape bear trap by prying", engine.isTrappedInBearTrap)
+        assertTrue("Trap must begin ~3s fade-out after release", trap.fadeOutTimer in 2.5f..3.01f)
+
+        // Still present halfway through fade-out
+        repeat(30) {
+            engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
+        }
+        assertTrue("Trap should still be fading at 1.5s", engine.world.bearTraps.contains(trap))
+
+        // Gone after 3 seconds total
+        repeat(36) {
+            engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
+        }
+        assertFalse("Trap must be removed after 3s fade-out completes", engine.world.bearTraps.contains(trap))
         audio.release()
     }
 
@@ -1065,14 +1092,14 @@ class HouseEngineTest {
             engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
         }
 
-        // 1. Wishing Well crank progress animates smoothly to 1f
-        engine.world.well.isCranked = true
-        repeat(35) {
-            engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
+        // 1. Well crank progress advances manually (4 seconds at 0.25/sec)
+        engine.openWellCrank()
+        repeat(80) {
+            engine.crankWellDelta(0.05f / 4.0f)
         }
         assertTrue(
-            "Wishing well crankProgress should reach 1f after ~1.75s (got ${engine.world.well.crankProgress})",
-            engine.world.well.crankProgress >= 0.99f
+            "Well crankProgress should reach 1f after 4.0s manual cranking (got ${engine.world.well.crankProgress})",
+            engine.world.well.crankProgress >= 0.99f && engine.world.well.isCranked
         )
 
         // 2. Decor props must never shatter on impact (breakChanceOnThrow == 0f across all items)
@@ -2170,6 +2197,38 @@ class HouseEngineTest {
             target is com.example.game.world.InteractTarget.ItemTarget && target.item.id == wellItem!!.id
         )
 
+        // Across multiple seeds, Iron Safe and Well MUST always hold usable escape/defense items (never empty, never decor)
+        val decorTypes = setOf(
+            ItemType.CERAMIC_VASE, ItemType.METAL_KETTLE, ItemType.VINTAGE_RADIO,
+            ItemType.BRASS_CANDLESTICK, ItemType.PORCELAIN_MUG, ItemType.TABLE_LAMP
+        )
+        for (s in listOf(1L, 7L, 42L, 99L, 2025L)) {
+            val w = HouseLayoutBuilder.build(seed = s)
+            val sItem = w.items.firstOrNull { it.containerId == "door_safe" }
+            val wItem = w.items.firstOrNull { it.containerId == "well_bucket" }
+            assertNotNull("Iron Safe must not be empty (seed=$s)", sItem)
+            assertNotNull("Well must not be empty (seed=$s)", wItem)
+            assertFalse("Iron Safe must hold usable item, not decor (seed=$s, got=${sItem!!.type})", sItem.type in decorTypes)
+            assertFalse("Well must hold usable item, not decor/mug (seed=$s, got=${wItem!!.type})", wItem.type in decorTypes)
+            assertTrue(
+                "SAFE_KEY must never spawn inside Safe or Well (seed=$s)",
+                sItem.type != ItemType.SAFE_KEY && wItem.type != ItemType.SAFE_KEY
+            )
+        }
+
+        // Verify individual escape door lock cursor labels including Front Keypad (Power Fuse) & Gate Steel Latch (Wrench)
+        posField.set(engine, Vec3(0.96f, 0.0f, 8.20f))
+        yawField.setFloat(engine, 180f) // look +Z toward Front Door
+        pitchField.setFloat(engine, -8f)
+        raycastMethod.invoke(engine)
+        assertEquals("Keypad (Power Fuse)", engine.currentTarget?.prompt)
+
+        posField.set(engine, Vec3(0.0f, 0.0f, -17.30f))
+        yawField.setFloat(engine, 0f) // look -Z toward Backyard Gate
+        pitchField.setFloat(engine, -20f)
+        raycastMethod.invoke(engine)
+        assertEquals("Steel Latch (Wrench)", engine.currentTarget?.prompt)
+
         audio.release()
     }
 
@@ -2375,5 +2434,176 @@ class HouseEngineTest {
         assertEquals(null, vm.crosshairState.value.prompt)
 
         vm.audioEngine.release()
+    }
+
+    @Test
+    fun haseebCrossesBasementDoorWithoutOpenCloseLoop() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val audio = GameAudioEngine(context)
+        val world = HouseLayoutBuilder.build(seed = 31L)
+        val haseeb = HaseebAiController(audio)
+        haseeb.configureWorld(
+            waypoints = world.waypoints,
+            doors = world.doors,
+            colliders = world.wallAndPropColliders,
+            characterBarriers = world.characterBarrierColliders,
+            floorSupports = world.floorSupports,
+            stairRamps = world.stairRamps,
+            losBlockingBoxes = world.losBlockingBoxes,
+            hideSpots = world.hideSpots
+        ) { _, _ -> true }
+        val basementDoor = world.doors.first { it.id == "door_basement" }
+
+        fun stepDoors(dt: Float) {
+            for (d in world.doors) {
+                val targetYaw = if (d.isOpen) d.openYawDeg else d.closedYawDeg
+                val rate = if (d.isOpen) 8f else 9f
+                d.currentYawDeg += (targetYaw - d.currentYawDeg) * (dt * rate).coerceAtMost(1f)
+                if (!d.isOpen && kotlin.math.abs(d.currentYawDeg - d.closedYawDeg) <= 1.5f) {
+                    d.currentYawDeg = d.closedYawDeg
+                }
+            }
+        }
+
+        // 1. Walk DOWN from foyer (0.1, 0.0, 1.5) into basement (-1.5, -3.0, -7.3) with live door swing animation
+        basementDoor.isOpen = false
+        basementDoor.currentYawDeg = basementDoor.closedYawDeg
+        haseeb.onGameStarted(1, DifficultyLevel.NORMAL)
+        haseeb.restoreFromSave(Vec3(0.1f, 0.0f, 1.5f), yawDeg = 90f, aiState = HaseebAiState.PATROL, stunRemainingSec = 0f)
+        haseeb.onNoiseEmitted(NoiseEvent(1L, Vec3(2.04f, -3.0f, -7.3f), radius = 35f, intensity = 0.95f, sourceLabel = "Cellar"))
+
+        var wasOpen = basementDoor.isOpen
+        var togglesDown = 0
+        repeat(260) {
+            stepDoors(0.05f)
+            haseeb.onTick(0.05f, playerPos = Vec3(-8f, 3f, 6f), isPlayerHidden = true, isPlayerCrouching = true) {}
+            if (basementDoor.isOpen != wasOpen) {
+                togglesDown++
+                wasOpen = basementDoor.isOpen
+            }
+        }
+        assertTrue("Haseeb must descend into basement (y=${haseeb.snapshot.position.y})", haseeb.snapshot.position.y < -2.2f)
+        assertTrue("Basement door must not thrash open/close descending (toggles=$togglesDown)", togglesDown <= 2)
+        assertFalse("Basement door must close behind Haseeb after descending", basementDoor.isOpen)
+
+        // 2. Walk UP from basement bottom (2.04, -3.0, -7.3) back to foyer (2.0, 0.0, 5.3)
+        basementDoor.isOpen = false
+        basementDoor.currentYawDeg = basementDoor.closedYawDeg
+        haseeb.restoreFromSave(Vec3(2.04f, -3.0f, -7.3f), yawDeg = 0f, aiState = HaseebAiState.PATROL, stunRemainingSec = 0f)
+        haseeb.onNoiseEmitted(NoiseEvent(2L, Vec3(2.0f, 0.0f, 5.3f), radius = 35f, intensity = 0.95f, sourceLabel = "Foyer"))
+
+        wasOpen = basementDoor.isOpen
+        var togglesUp = 0
+        repeat(260) {
+            stepDoors(0.05f)
+            haseeb.onTick(0.05f, playerPos = Vec3(-8f, 3f, 6f), isPlayerHidden = true, isPlayerCrouching = true) {}
+            if (basementDoor.isOpen != wasOpen) {
+                togglesUp++
+                wasOpen = basementDoor.isOpen
+            }
+        }
+        assertTrue("Haseeb must climb back to foyer (y=${haseeb.snapshot.position.y}, z=${haseeb.snapshot.position.z})", haseeb.snapshot.position.y > -0.2f && haseeb.snapshot.position.z > 1.5f)
+        assertTrue("Basement door must not thrash open/close ascending (toggles=$togglesUp)", togglesUp <= 2)
+        assertFalse("Basement door must close behind Haseeb after ascending", basementDoor.isOpen)
+
+        audio.release()
+    }
+
+    @Test
+    fun haseebStopsAndAnimatesWhilePlacingBearTrapThenResumes() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val audio = GameAudioEngine(context)
+        val world = HouseLayoutBuilder.build(seed = 17L)
+        val haseeb = HaseebAiController(audio)
+        haseeb.configureWorld(
+            waypoints = world.waypoints,
+            doors = world.doors,
+            colliders = world.wallAndPropColliders,
+            characterBarriers = world.characterBarrierColliders,
+            floorSupports = world.floorSupports,
+            stairRamps = world.stairRamps,
+            losBlockingBoxes = world.losBlockingBoxes,
+            hideSpots = world.hideSpots
+        ) { _, _ -> false }
+        haseeb.onGameStarted(1, DifficultyLevel.NORMAL)
+        val startPos = Vec3(0.1f, 0.0f, 1.5f)
+        haseeb.restoreFromSave(startPos, yawDeg = 0f, aiState = HaseebAiState.PATROL, stunRemainingSec = 0f)
+
+        var placedCount = 0
+        haseeb.startPlacingTrap(durationSec = 2.0f, targetPos = Vec3(0.1f, 0.0f, 2.0f)) {
+            placedCount++
+        }
+        assertEquals(HaseebAiState.PLACING_TRAP, haseeb.snapshot.aiState)
+        assertEquals(0, placedCount)
+
+        var maxBlend = 0f
+        repeat(10) { // 0.50s — kneeling down, trap not yet released
+            haseeb.onTick(0.05f, playerPos = Vec3(-8f, 3f, 6f), isPlayerHidden = true, isPlayerCrouching = true) {}
+            maxBlend = maxOf(maxBlend, haseeb.snapshot.trapPlaceBlend)
+            assertEquals("Haseeb must stay stopped while placing trap", startPos.x, haseeb.snapshot.position.x, 0.001f)
+            assertEquals("Haseeb must stay stopped while placing trap", startPos.z, haseeb.snapshot.position.z, 0.001f)
+        }
+        assertTrue("trapPlaceBlend should ramp up during kneel ($maxBlend)", maxBlend > 0.7f)
+        assertEquals("Trap should not spawn before midpoint", 0, placedCount)
+
+        repeat(12) { // 1.10s total — midpoint crossed, trap placed
+            haseeb.onTick(0.05f, playerPos = Vec3(-8f, 3f, 6f), isPlayerHidden = true, isPlayerCrouching = true) {}
+            maxBlend = maxOf(maxBlend, haseeb.snapshot.trapPlaceBlend)
+            assertEquals(startPos.x, haseeb.snapshot.position.x, 0.001f)
+            assertEquals(startPos.z, haseeb.snapshot.position.z, 0.001f)
+        }
+        assertEquals("Trap should spawn once when hands reach floor", 1, placedCount)
+        assertEquals("Full kneel blend should reach 1.0", 1.0f, maxBlend, 0.01f)
+
+        repeat(22) { // finish standing back up (~2.20s total)
+            haseeb.onTick(0.05f, playerPos = Vec3(-8f, 3f, 6f), isPlayerHidden = true, isPlayerCrouching = true) {}
+        }
+        assertEquals("Haseeb must resume PATROL after placing trap", HaseebAiState.PATROL, haseeb.snapshot.aiState)
+        assertEquals("trapPlaceBlend must return to 0 after standing", 0f, haseeb.snapshot.trapPlaceBlend, 0.001f)
+
+        audio.release()
+    }
+
+    @Test
+    fun haseebMeshPartsHaveCleanSingleLegUvsAndNoCrotchGap() {
+        val parts = com.example.game.render.HaseebCharacterMesh.buildAllParts()
+        fun checkUvs(name: String, arr: FloatArray) {
+            assertEquals("$name stride", 0, arr.size % 11)
+            var i = 0
+            while (i < arr.size) {
+                val u = arr[i + 6]
+                val v = arr[i + 7]
+                assertTrue("$name finite u", u.isFinite() && u in 0f..1f)
+                assertTrue("$name finite v", v.isFinite() && v in 0f..1f)
+                i += 11
+            }
+        }
+        checkUvs("torso", parts.torso)
+        checkUvs("leftThigh", parts.leftThigh)
+        checkUvs("rightThigh", parts.rightThigh)
+        checkUvs("leftShin", parts.leftShin)
+        checkUvs("rightShin", parts.rightShin)
+        checkUvs("leftLeg", parts.leftLeg)
+        checkUvs("rightLeg", parts.rightLeg)
+
+        // Verify thigh UVs stay strictly inside the single left pant leg slice (no crotch gap / rug / side logo)
+        var i = 0
+        while (i < parts.leftThigh.size) {
+            val u = parts.leftThigh[i + 6]
+            val v = parts.leftThigh[i + 7]
+            assertTrue("thigh u=$u should stay inside single leg [0.505..0.595]", u in 0.505f..0.595f)
+            assertTrue("thigh v=$v should stay inside clean thigh band [0.04..0.26]", v in 0.04f..0.26f)
+            i += 11
+        }
+        // Verify shin trouser vertices (y > -0.295f) stay in the plain dark sweatpant region without stripes
+        i = 0
+        while (i < parts.leftShin.size) {
+            val y = parts.leftShin[i + 1]
+            val v = parts.leftShin[i + 7]
+            if (y > -0.29f) {
+                assertTrue("shin upper cloth v=$v should stay inside plain dark cloth [0.015..0.115]", v in 0.015f..0.115f)
+            }
+            i += 11
+        }
     }
 }

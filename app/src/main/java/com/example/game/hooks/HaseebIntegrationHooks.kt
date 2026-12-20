@@ -18,7 +18,8 @@ enum class HaseebAiState {
     DISAPPOINTED_SEARCH,
     STUNNED,
     KNOCKING_OUT_PLAYER,
-    BALCONY_THROW
+    BALCONY_THROW,
+    PLACING_TRAP
 }
 
 data class HaseebSnapshot(
@@ -38,7 +39,8 @@ data class HaseebSnapshot(
     val headTwitchDeg: Float = 0f,
     val doorPushBlend: Float = 0f,
     val lungeBlend: Float = 0f,
-    val crouchPeerBlend: Float = 0f
+    val crouchPeerBlend: Float = 0f,
+    val trapPlaceBlend: Float = 0f
 )
 
 interface HaseebController {
@@ -66,6 +68,11 @@ interface HaseebController {
         onPlayerCaught: () -> Unit
     )
     fun applyStun(durationSec: Float, sourceLabel: String) {}
+    fun startPlacingTrap(
+        durationSec: Float = 2.0f,
+        targetPos: Vec3? = null,
+        onPlaceImpact: () -> Unit = {}
+    ) {}
     fun restoreFromSave(position: Vec3, yawDeg: Float, aiState: HaseebAiState, stunRemainingSec: Float) {}
     fun setBalconyCutscenePose(pos: Vec3, yawDeg: Float, armThrowDeg: Float)
     fun reset()

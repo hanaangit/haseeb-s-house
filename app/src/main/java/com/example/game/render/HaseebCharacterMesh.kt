@@ -12,7 +12,12 @@ object HaseebCharacterMesh {
 
     private val UV_TORSO_FRONT = floatArrayOf(0.02f, 0.03f, 0.23f, 0.46f)
     private val UV_TORSO_BACK = floatArrayOf(0.27f, 0.03f, 0.48f, 0.46f)
-    private val UV_PANTS_FRONT = floatArrayOf(0.55f, 0.03f, 0.70f, 0.39f)
+    private val UV_TORSO_HEM_FRONT = floatArrayOf(0.03f, 0.40f, 0.22f, 0.46f)
+    private val UV_TORSO_HEM_BACK = floatArrayOf(0.28f, 0.40f, 0.47f, 0.46f)
+    private val UV_HOODIE_SIDE = floatArrayOf(0.29f, 0.16f, 0.46f, 0.42f)
+    // Single left pant leg cleanly cropped inside col 2 (no crotch gap, rug sliver, or side logo)
+    private val UV_PANTS_THIGH = floatArrayOf(0.510f, 0.055f, 0.588f, 0.245f)
+    private val UV_PANTS_PLAIN = floatArrayOf(0.510f, 0.020f, 0.588f, 0.108f)
     private val UV_SLEEVE = floatArrayOf(0.77f, 0.04f, 0.98f, 0.46f)
 
     // Tightly cropped face region so hoodie collar never bleeds onto the jawline
@@ -190,19 +195,29 @@ object HaseebCharacterMesh {
             }
         }.toFloatArray()
 
-        // 2. Slender Menacing Torso + Tattered Coat Skirt Hem & Raised Collar
+        // 2. Slender Menacing Torso + Fitted Hoodie Waistband & Sweatpant Pelvis Bridge
         val torso = LowPolyMeshBuilder().apply {
-            // Tattered coat hem flaring subtly below the belt
+            // Fitted sweatpant pelvis/hip bridge matching thigh fabric (no black rectangle over crotch)
             addOrganicRings(
                 rings = listOf(
-                    Ring(y = -0.11f, rx = 0.198f, rz = 0.132f, zOffset = -0.005f),
-                    Ring(y = 0.01f, rx = 0.178f, rz = 0.114f, zOffset = 0.000f)
+                    Ring(y = -0.075f, rx = 0.162f, rz = 0.098f, zOffset = 0.000f),
+                    Ring(y = -0.015f, rx = 0.170f, rz = 0.106f, zOffset = 0.000f)
                 ),
-                segments = 12,
-                uvFront = UV_HOODIE_DARK,
-                uvBack = UV_HOODIE_DARK,
-                uvSide = UV_HOODIE_DARK,
-                tintR = 0.78f, tintG = 0.76f, tintB = 0.78f
+                segments = 14,
+                uvFront = UV_PANTS_PLAIN,
+                uvBack = UV_PANTS_PLAIN,
+                uvSide = UV_PANTS_PLAIN
+            )
+            // Subtle fitted hoodie bottom hem band matching belly/back charcoal shade
+            addOrganicRings(
+                rings = listOf(
+                    Ring(y = -0.022f, rx = 0.174f, rz = 0.110f, zOffset = 0.000f),
+                    Ring(y = 0.018f, rx = 0.176f, rz = 0.112f, zOffset = 0.001f)
+                ),
+                segments = 14,
+                uvFront = UV_TORSO_HEM_FRONT,
+                uvBack = UV_TORSO_HEM_BACK,
+                uvSide = UV_HOODIE_SIDE
             )
             // Broad shouldered coat torso
             addOrganicRings(
@@ -216,7 +231,7 @@ object HaseebCharacterMesh {
                 segments = 14,
                 uvFront = UV_TORSO_FRONT,
                 uvBack = UV_TORSO_BACK,
-                uvSide = UV_HOODIE_DARK
+                uvSide = UV_HOODIE_SIDE
             )
         }.toFloatArray()
 
@@ -231,7 +246,7 @@ object HaseebCharacterMesh {
                 ),
                 segments = 10,
                 uvFront = UV_SLEEVE,
-                uvBack = UV_HOODIE_DARK,
+                uvBack = UV_HOODIE_SIDE,
                 uvSide = UV_SLEEVE
             )
             addOrganicRings(
@@ -247,19 +262,31 @@ object HaseebCharacterMesh {
             )
         }.toFloatArray()
 
-        // 4. Tapered Human Legs + Heavy Work Boots
+        // 4. Tapered Human Legs + Heavy Work Boots (clean single-leg stripes on thigh, plain cloth shin)
         fun buildLeg(): FloatArray = LowPolyMeshBuilder().apply {
+            // Lower shin (plain dark charcoal sweatpant cloth matching thigh fabric)
             addOrganicRings(
                 rings = listOf(
                     Ring(y = -0.71f, rx = 0.058f, rz = 0.062f),
-                    Ring(y = -0.45f, rx = 0.074f, rz = 0.078f),
-                    Ring(y = -0.18f, rx = 0.092f, rz = 0.096f),
-                    Ring(y = 0.02f, rx = 0.104f, rz = 0.106f)
+                    Ring(y = -0.52f, rx = 0.069f, rz = 0.073f),
+                    Ring(y = -0.35f, rx = 0.080f, rz = 0.084f)
                 ),
-                segments = 10,
-                uvFront = UV_PANTS_FRONT,
-                uvBack = UV_PANTS_DARK,
-                uvSide = UV_PANTS_FRONT
+                segments = 12,
+                uvFront = UV_PANTS_PLAIN,
+                uvBack = UV_PANTS_PLAIN,
+                uvSide = UV_PANTS_PLAIN
+            )
+            // Upper thigh (clean single leg with twin teal stripes wrapping 360°)
+            addOrganicRings(
+                rings = listOf(
+                    Ring(y = -0.36f, rx = 0.080f, rz = 0.084f),
+                    Ring(y = -0.18f, rx = 0.092f, rz = 0.095f),
+                    Ring(y = 0.02f, rx = 0.098f, rz = 0.100f)
+                ),
+                segments = 12,
+                uvFront = UV_PANTS_THIGH,
+                uvBack = UV_PANTS_THIGH,
+                uvSide = UV_PANTS_THIGH
             )
             addOrganicRings(
                 rings = listOf(
@@ -285,7 +312,7 @@ object HaseebCharacterMesh {
                 ),
                 segments = 12,
                 uvFront = UV_SLEEVE,
-                uvBack = UV_HOODIE_DARK,
+                uvBack = UV_HOODIE_SIDE,
                 uvSide = UV_SLEEVE
             )
         }.toFloatArray()
@@ -300,7 +327,7 @@ object HaseebCharacterMesh {
                 ),
                 segments = 10,
                 uvFront = UV_SLEEVE,
-                uvBack = UV_HOODIE_DARK,
+                uvBack = UV_HOODIE_SIDE,
                 uvSide = UV_SLEEVE
             )
             // Rolled wrist cuff band
@@ -333,28 +360,28 @@ object HaseebCharacterMesh {
             addOrganicRings(
                 rings = listOf(
                     Ring(y = -0.41f, rx = 0.076f, rz = 0.080f),
-                    Ring(y = -0.22f, rx = 0.092f, rz = 0.096f),
-                    Ring(y = 0.02f, rx = 0.104f, rz = 0.106f)
+                    Ring(y = -0.22f, rx = 0.090f, rz = 0.094f),
+                    Ring(y = 0.02f, rx = 0.098f, rz = 0.100f)
                 ),
                 segments = 12,
-                uvFront = UV_PANTS_FRONT,
-                uvBack = UV_PANTS_DARK,
-                uvSide = UV_PANTS_FRONT
+                uvFront = UV_PANTS_THIGH,
+                uvBack = UV_PANTS_THIGH,
+                uvSide = UV_PANTS_THIGH
             )
         }.toFloatArray()
 
         fun buildShin(): FloatArray = LowPolyMeshBuilder().apply {
-            // Trouser shin + cuff flare
+            // Trouser shin + cuff flare (clean matching dark sweatpant cloth, no duplicate stripes)
             addOrganicRings(
                 rings = listOf(
                     Ring(y = -0.31f, rx = 0.060f, rz = 0.064f),
                     Ring(y = -0.16f, rx = 0.069f, rz = 0.073f),
                     Ring(y = 0.02f, rx = 0.076f, rz = 0.078f)
                 ),
-                segments = 10,
-                uvFront = UV_PANTS_FRONT,
-                uvBack = UV_PANTS_DARK,
-                uvSide = UV_PANTS_FRONT
+                segments = 12,
+                uvFront = UV_PANTS_PLAIN,
+                uvBack = UV_PANTS_PLAIN,
+                uvSide = UV_PANTS_PLAIN
             )
             // Heavy boot shaft, ankle & rounded toe box
             addOrganicRings(

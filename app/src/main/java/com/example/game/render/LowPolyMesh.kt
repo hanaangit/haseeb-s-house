@@ -1332,20 +1332,56 @@ class MultiMaterialMeshBuilder {
             -nxSlope, -nySlope, 0f, rr * 0.72f, rg * 0.72f, rbl * 0.72f
         )
 
-        // Gable triangular ends (North -Z & South +Z)
+        // Closed horizontal underside soffit sealing all eave overhangs to the wall tops
         val gb = bucket(gableMatId)
         val (gr, gg, gbl) = gableTint
+        val soffitY = eaveY - 0.01f
+        val baseY = eaveY - 0.06f
+        val uSoff = (halfW * 2f) / defaultTileScaleMeters(gableMatId)
+        val vSoff = (halfD * 2f) / defaultTileScaleMeters(gableMatId)
+        gb.addQuad(
+            minX, soffitY, maxZ, 0f, vSoff,
+            minX, soffitY, minZ, 0f, 0f,
+            maxX, soffitY, minZ, uSoff, 0f,
+            maxX, soffitY, maxZ, uSoff, vSoff,
+            0f, -1f, 0f, gr * 0.78f, gg * 0.78f, gbl * 0.78f
+        )
+
+        // Small overhanging fascia skirt along West/East eaves and North/South gable bases
+        addBox(minX, baseY, minZ, minX + 0.09f, eaveY + 0.04f, maxZ, gr * 0.80f, gg * 0.80f, gbl * 0.80f, gableMatId)
+        addBox(maxX - 0.09f, baseY, minZ, maxX, eaveY + 0.04f, maxZ, gr * 0.80f, gg * 0.80f, gbl * 0.80f, gableMatId)
+        addBox(minX, baseY, minZ, maxX, eaveY + 0.04f, minZ + 0.09f, gr * 0.82f, gg * 0.82f, gbl * 0.82f, gableMatId)
+        addBox(minX, baseY, maxZ - 0.09f, maxX, eaveY + 0.04f, maxZ, gr * 0.82f, gg * 0.82f, gbl * 0.82f, gableMatId)
+
+        // Double-sided gable triangular ends (North -Z & South +Z) slightly overlapping below eaveY
+        val gBaseY = eaveY - 0.04f
+        val zN = minZ + 0.03f
+        val zS = maxZ - 0.03f
+        // North (-Z) outward + inward
         gb.addTri(
-            maxX - 0.03f, eaveY, minZ + 0.03f, 1f, 1f,
-            minX + 0.03f, eaveY, minZ + 0.03f, 0f, 1f,
-            cx, ridgeY - 0.02f, minZ + 0.03f, 0.5f, 0f,
+            maxX - 0.03f, gBaseY, zN, 1f, 1f,
+            minX + 0.03f, gBaseY, zN, 0f, 1f,
+            cx, ridgeY - 0.02f, zN, 0.5f, 0f,
             0f, 0f, -1f, gr, gg, gbl
         )
         gb.addTri(
-            minX + 0.03f, eaveY, maxZ - 0.03f, 0f, 1f,
-            maxX - 0.03f, eaveY, maxZ - 0.03f, 1f, 1f,
-            cx, ridgeY - 0.02f, maxZ - 0.03f, 0.5f, 0f,
+            minX + 0.03f, gBaseY, zN, 0f, 1f,
+            maxX - 0.03f, gBaseY, zN, 1f, 1f,
+            cx, ridgeY - 0.02f, zN, 0.5f, 0f,
+            0f, 0f, 1f, gr * 0.72f, gg * 0.72f, gbl * 0.72f
+        )
+        // South (+Z) outward + inward
+        gb.addTri(
+            minX + 0.03f, gBaseY, zS, 0f, 1f,
+            maxX - 0.03f, gBaseY, zS, 1f, 1f,
+            cx, ridgeY - 0.02f, zS, 0.5f, 0f,
             0f, 0f, 1f, gr, gg, gbl
+        )
+        gb.addTri(
+            maxX - 0.03f, gBaseY, zS, 1f, 1f,
+            minX + 0.03f, gBaseY, zS, 0f, 1f,
+            cx, ridgeY - 0.02f, zS, 0.5f, 0f,
+            0f, 0f, -1f, gr * 0.72f, gg * 0.72f, gbl * 0.72f
         )
     }
 }

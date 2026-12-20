@@ -237,6 +237,22 @@ object BackyardTerrain {
                 val i2 = r * stride + (c + 1)
                 val i3 = r * stride + c
 
+                // Cut open mouth inside the backyard Well masonry ring (5.5, -14.5) so no grass corners poke into the deep shaft
+                var insideWell = false
+                val c0x = gridX[i0] - 5.5f; val c0z = gridZ[i0] + 14.5f
+                val c1x = gridX[i1] - 5.5f; val c1z = gridZ[i1] + 14.5f
+                val c2x = gridX[i2] - 5.5f; val c2z = gridZ[i2] + 14.5f
+                val c3x = gridX[i3] - 5.5f; val c3z = gridZ[i3] + 14.5f
+                val holeRSq = 0.78f * 0.78f
+                if (c0x * c0x + c0z * c0z < holeRSq ||
+                    c1x * c1x + c1z * c1z < holeRSq ||
+                    c2x * c2x + c2z * c2z < holeRSq ||
+                    c3x * c3x + c3z * c3z < holeRSq
+                ) {
+                    insideWell = true
+                }
+                if (insideWell) continue
+
                 // Encode (grassShade, mudAlpha, gravelAlpha) directly into vertex color for 1-pass shader splat
                 terrainBuilder.addQuadWithNormals(
                     gridX[i0], gridY[i0], gridZ[i0], gridNx[i0], gridNy[i0], gridNz[i0], gridX[i0] * terrainInv, gridZ[i0] * terrainInv, gridShade[i0], gridMudA[i0], gridGravelA[i0],

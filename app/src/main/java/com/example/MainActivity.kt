@@ -135,6 +135,8 @@ class MainActivity : ComponentActivity() {
                                         onMoveInput = viewModel::setMoveInput,
                                         onLookDelta = viewModel::addLookDelta,
                                         onInteract = viewModel::onInteractClicked,
+                                        onWellCrankDelta = viewModel::onWellCrankDelta,
+                                        onCloseWellCrank = viewModel::onCloseWellCrank,
                                         onToggleCrouch = viewModel::onCrouchClicked,
                                         onToggleFlashlight = viewModel::onFlashlightClicked,
                                         onThrowItem = viewModel::onThrowClicked,

@@ -572,8 +572,13 @@ data class BearTrapEntity(
     var isTriggered: Boolean = false,
     var rearmCooldown: Float = 0f,
     var trappedTarget: BearTrapTarget = BearTrapTarget.NONE,
-    var setterGraceSec: Float = 0f
-)
+    var setterGraceSec: Float = 0f,
+    var fadeOutTimer: Float = -1f
+) {
+    companion object {
+        const val FADE_OUT_DURATION_SEC = 3.0f
+    }
+}
 
 data class WellEntity(
     val interactBox: Aabb,
@@ -673,6 +678,9 @@ data class HudUiState(
     val haseebStunnedSec: Float = 0f,
     val isTrappedInBearTrap: Boolean = false,
     val bearTrapEscapeProgress: Float = 0f,
+    val showWellCrankOverlay: Boolean = false,
+    val wellCrankProgress: Float = 0f,
+    val wellIsCranked: Boolean = false,
     val wasPulledFromHiding: Boolean = false,
     val haseebAlertBanner: String? = null,
     val knockoutFlashAlpha: Float = 0f,

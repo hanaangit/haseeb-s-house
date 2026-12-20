@@ -128,8 +128,9 @@ class HouseShader {
                 float distSq = dot(toLight, toLight);
                 if (distSq >= posRadSq.w) return vec3(0.0);
 
-                vec3 eLo = clamp((pos - bMinInvRad.xyz + 0.11) * 4.54545, 0.0, 1.0);
-                vec3 eHi = clamp((bMax - pos + 0.11) * 4.54545, 0.0, 1.0);
+                // Strict interior room bounds (small 0.015m tolerance for vertices lying flush on inner faces) — zero wall bleed!
+                vec3 eLo = clamp((pos - bMinInvRad.xyz + 0.015) * 40.0, 0.0, 1.0);
+                vec3 eHi = clamp((bMax - pos + 0.015) * 40.0, 0.0, 1.0);
                 float roomMask = eLo.x * eLo.y * eLo.z * eHi.x * eHi.y * eHi.z;
                 if (roomMask <= 0.001) return vec3(0.0);
 
@@ -160,7 +161,7 @@ class HouseShader {
 
                 if (uDarkMode < 0.5) {
                     float upMix = n.y * 0.5 + 0.5;
-                    vec3 lgt = mix(vec3(0.20, 0.21, 0.24), vec3(0.35, 0.34, 0.38), upMix);
+                    vec3 lgt = mix(vec3(0.24, 0.25, 0.29), vec3(0.42, 0.41, 0.46), upMix);
 
                     float outSideX = clamp((abs(pos.x) - 11.42) * 5.0, 0.0, 1.0);
                     float outFrontZ = clamp((pos.z - 9.44) * 5.0, 0.0, 1.0);
