@@ -3,10 +3,7 @@
 
   # 🏠 Haseeb's House
   **The greatest escape game of all time.**
-
-  ![Platform](https://shields.io)
-  ![Build](https://shields.io)
-  ![Status](https://shields.io)
+created by one of the best developers
 </div>
 
 ---
