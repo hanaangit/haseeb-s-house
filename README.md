@@ -14,9 +14,9 @@ You are trapped inside Haseeb's house, and there is only one way out. Explore ro
 
 ## 📸 Gameplay & Screenshots
 
-| Room Exploration | Puzzle Solving |
+| Main Menu | Game |
 | :---: | :---: |
-| <img src="src/assets/images/screenshot1.png" width="350"> | <img src="src/assets/images/screenshot2.png" width="350"> |
+| <img src="src/assets/images/screenshot1.jpg" width="350"> | <img src="src/assets/images/screenshot2.jpg" width="350"> |
 
 ## 🛠️ Built With
 * **Kotlin / Java** & **Gradle** (`build.gradle.kts`)
