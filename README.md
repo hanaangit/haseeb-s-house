@@ -2,7 +2,8 @@
   <img src="src/assets/images/your-logo-or-cover.png" alt="Haseeb's House Banner" width="600">
 
   # 🏠 Haseeb's House
- ## ****The greatest escape game of all time.****
+ ## **The greatest escape game of all time.**
+ 
 **created by one of the best developers**
 </div>
 
