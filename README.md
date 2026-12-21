@@ -20,31 +20,6 @@ You are trapped inside Haseeb's house, and there is only one way out. Explore ro
 | :---: | :---: |
 | <img src="src/assets/images/screenshot1.png" width="350"> | <img src="src/assets/images/screenshot2.png" width="350"> |
 
-## ✨ Features
-* **Immersive Rooms:** Navigate through different parts of Haseeb's house.
-* **Challenging Puzzles:** Find items and crack codes to unlock doors.
-* **Custom Artwork:** Hand-crafted visuals and assets.
-
-## 🚀 How to Run Locally
-
-1. **Clone the repository:**
-   ```bash
-   git clone https://github.com
-   cd haseeb-s-house
-   ```
-
-2. **Configure environment variables:**
-   Copy the example environment file and add any required keys:
-   ```bash
-   cp .env.example .env
-   ```
-
-3. **Build and run with Gradle:**
-   ```bash
-   ./gradlew run
-   ```
-   *(Or open the project directly in **Android Studio** / **IntelliJ IDEA** and hit Run.)*
-
 ## 🛠️ Built With
 * **Kotlin / Java** & **Gradle** (`build.gradle.kts`)
 * **GitHub Actions** (`.github/workflows`)
