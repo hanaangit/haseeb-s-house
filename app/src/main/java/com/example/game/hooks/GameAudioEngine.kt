@@ -110,13 +110,30 @@ class GameAudioEngine(private val context: Context) {
 
     private var momWherePlayer: MediaPlayer? = null
     private var mommyHorrorPlayer: MediaPlayer? = null
+    private var bgEventPlayer: MediaPlayer? = null
     private var jumpscareScreamPlayer: MediaPlayer? = null
     private var forgivePleaPlayer: MediaPlayer? = null
     private var momWhereFadeJob: Job? = null
     private var mommyFadeJob: Job? = null
+    private var bgEventFadeJob: Job? = null
     private var taserPlayJob: Job? = null
     @Volatile
     private var activeTaserTrack: AudioTrack? = null
+
+    @Volatile
+    private var currentMomWherePan = 0f
+
+    @Volatile
+    private var currentMommyPan = 0f
+
+    @Volatile
+    private var currentBgEventPan = 0f
+
+    @Volatile
+    private var currentBgEventEnv = 0f
+
+    @Volatile
+    private var currentBgEventPeakGain = 0.60f
 
     @Volatile
     var momWherePlayCount: Int = 0
@@ -127,13 +144,41 @@ class GameAudioEngine(private val context: Context) {
         private set
 
     @Volatile
+    var scaryLaughPlayCount: Int = 0
+        private set
+
+    @Volatile
+    var womanScreamPlayCount: Int = 0
+        private set
+
+    @Volatile
+    var horrorWindPlayCount: Int = 0
+        private set
+
+    @Volatile
+    var iSeeYouPlayCount: Int = 0
+        private set
+
+    @Volatile
     private var momWhereCooldownSec: Float = 0f
 
     @Volatile
     private var mommyHorrorCooldownSec: Float = 0f
 
     @Volatile
-    private var horrorVoiceGapSec: Float = 18f
+    private var scaryLaughCooldownSec: Float = 0f
+
+    @Volatile
+    private var womanScreamCooldownSec: Float = 0f
+
+    @Volatile
+    private var horrorWindCooldownSec: Float = 0f
+
+    @Volatile
+    private var iSeeYouCooldownSec: Float = 0f
+
+    @Volatile
+    private var horrorVoiceGapSec: Float = 45f
 
     @Volatile
     var isMomWherePlaying: Boolean = false
@@ -141,6 +186,14 @@ class GameAudioEngine(private val context: Context) {
 
     @Volatile
     var isMommyHorrorPlaying: Boolean = false
+        private set
+
+    @Volatile
+    var isBgEventPlaying: Boolean = false
+        private set
+
+    @Volatile
+    var activeBgEventKey: String? = null
         private set
 
     @Volatile
@@ -170,9 +223,14 @@ class GameAudioEngine(private val context: Context) {
 
     companion object {
         const val MAX_AMBIENT_VOICE_PLAYS_PER_GAME = 2
-        const val AMBIENT_VOICE_COOLDOWN_SEC = 120f
-        const val INITIAL_HORROR_VOICE_DELAY_SEC = 18f
-        const val SHARED_VOICE_GAP_SEC = 12f
+        const val MAX_SCARY_LAUGH_PLAYS_PER_GAME = 1
+        const val MAX_WOMAN_SCREAM_PLAYS_PER_GAME = 1
+        const val MAX_HORROR_WIND_PLAYS_PER_GAME = 2
+        const val MAX_I_SEE_YOU_PLAYS_PER_GAME = 1
+        const val AMBIENT_VOICE_COOLDOWN_SEC = 210f
+        const val INITIAL_HORROR_VOICE_DELAY_SEC = 45f
+        const val SHARED_VOICE_GAP_SEC = 55f
+        const val SCARY_LAUGH_MIN_HASEEB_DIST = 8.5f
         const val JUMPSCARE_CHANCE = 0.60f
         const val MOM_WHERE_FADE_IN_MS = 450L
         const val MOM_WHERE_FADE_OUT_MS = 2000L
@@ -182,7 +240,7 @@ class GameAudioEngine(private val context: Context) {
         const val HUNT_AMBIENT_DUCK_GAIN = 0.22f
         const val HUNT_AMBIENT_DUCK_DOWN_MS = 450L
         const val HUNT_AMBIENT_DUCK_UP_MS = 750L
-        private const val RANDOM_VOICE_RATE_PER_SEC = 0.032f
+        private const val RANDOM_VOICE_RATE_PER_SEC = 0.0055f
         private const val TASER_SAMPLE_RATE = 22050
         private const val TASER_DURATION_SEC = 2.2f
     }
@@ -310,6 +368,9 @@ class GameAudioEngine(private val context: Context) {
                 }
                 if (isMommyHorrorPlaying) {
                     applyMommyVolume()
+                }
+                if (isBgEventPlaying) {
+                    applyBgEventVolume()
                 }
                 if (isForgivePleaPlaying) {
                     val fv = field.coerceIn(0.80f, 1f)
@@ -464,12 +525,14 @@ class GameAudioEngine(private val context: Context) {
         randomNoiseJob = scope.launch {
             var nextIndex = Random.nextInt(2)
             while (isActive && isRandomNoisesActive) {
-                val waitMs = Random.nextLong(22_000L, 42_000L)
+                // Rare, generously spaced ambient noises — never obligated to play every match
+                val waitMs = Random.nextLong(75_000L, 150_000L)
                 delay(waitMs)
                 if (!isActive || !isRandomNoisesActive) break
                 if (isHuntMusicPlaying || isAnySpecialHorrorAudioActive() || isPausedOrStopped) continue
                 if (ambientNoisePlayer != null || dayShowingPlayer != null || wakeUpBedPlayer != null) continue
                 if (horrorVoiceGapSec > 0f) continue
+                if (Random.nextFloat() < 0.45f) continue
 
                 val resId = if (nextIndex == 0) R.raw.background_noise_1 else R.raw.background_noise_2
                 nextIndex = (nextIndex + 1) % 2
@@ -930,14 +993,27 @@ class GameAudioEngine(private val context: Context) {
         }
     }
 
+    private fun computeStereoPanGains(gain: Float, pan: Float): Pair<Float, Float> {
+        val clamped = gain.coerceIn(0f, 1f)
+        val absPan = abs(pan).coerceIn(0f, 1f)
+        val left = (clamped * if (pan >= 0f) (1f - absPan * 0.72f) else 1f).coerceIn(0f, 1f)
+        val right = (clamped * if (pan <= 0f) (1f - absPan * 0.72f) else 1f).coerceIn(0f, 1f)
+        return left to right
+    }
+
     private fun applyMomWhereVolume() {
-        val vol = (0.95f * sfxVolume * currentMomWhereEnv * currentAmbientDuck).coerceIn(0f, 1f)
-        runCatching { momWherePlayer?.setVolume(vol, vol) }
+        val (l, r) = computeStereoPanGains(0.95f * sfxVolume * currentMomWhereEnv * currentAmbientDuck, currentMomWherePan)
+        runCatching { momWherePlayer?.setVolume(l, r) }
     }
 
     private fun applyMommyVolume() {
-        val vol = (0.94f * sfxVolume * currentMommyEnv * currentAmbientDuck).coerceIn(0f, 1f)
-        runCatching { mommyHorrorPlayer?.setVolume(vol, vol) }
+        val (l, r) = computeStereoPanGains(0.94f * sfxVolume * currentMommyEnv * currentAmbientDuck, currentMommyPan)
+        runCatching { mommyHorrorPlayer?.setVolume(l, r) }
+    }
+
+    private fun applyBgEventVolume() {
+        val (l, r) = computeStereoPanGains(currentBgEventPeakGain * sfxVolume * currentBgEventEnv * currentAmbientDuck, currentBgEventPan)
+        runCatching { bgEventPlayer?.setVolume(l, r) }
     }
 
     private fun fadeAmbientDuckTo(targetDuck: Float, durationMs: Long) {
@@ -953,17 +1029,20 @@ class GameAudioEngine(private val context: Context) {
                 applyAmbientVolume(currentAmbientGain * currentAmbientDuck * musicVolume, currentAmbientPan)
                 applyMomWhereVolume()
                 applyMommyVolume()
+                applyBgEventVolume()
                 delay(stepDelay)
             }
             currentAmbientDuck = targetDuck
             applyAmbientVolume(currentAmbientGain * currentAmbientDuck * musicVolume, currentAmbientPan)
             applyMomWhereVolume()
             applyMommyVolume()
+            applyBgEventVolume()
         }
     }
 
     private fun playOneShotAmbientMp3(resId: Int) {
         ambientFadeJob?.cancel()
+        horrorVoiceGapSec = maxOf(horrorVoiceGapSec, SHARED_VOICE_GAP_SEC)
         runCatching {
             ambientNoisePlayer?.stop()
             ambientNoisePlayer?.release()
@@ -978,6 +1057,7 @@ class GameAudioEngine(private val context: Context) {
                     ambientFadeJob = null
                     ambientNoisePlayer = null
                     currentAmbientGain = 0f
+                    horrorVoiceGapSec = maxOf(horrorVoiceGapSec, SHARED_VOICE_GAP_SEC)
                 }
                 runCatching { completed.release() }
             }
@@ -985,8 +1065,8 @@ class GameAudioEngine(private val context: Context) {
             mp.start()
             ambientFadeJob = scope.launch {
                 val durationMs = runCatching { mp.duration.toLong() }.getOrDefault(0L)
-                val fadeInMs = 450L
-                val peakGain = 0.82f
+                val fadeInMs = 520L
+                val peakGain = 0.78f
                 while (isActive && isRandomNoisesActive && !isPausedOrStopped && ambientNoisePlayer === mp) {
                     if (isAnySpecialHorrorAudioActive()) {
                         stopAmbientNoiseImmediate()
@@ -1025,12 +1105,14 @@ class GameAudioEngine(private val context: Context) {
     // SPECIAL HORROR AUDIO (ZERO-OVERLAP COORDINATED)
     // =========================================================================
     fun isAnySpecialHorrorAudioActive(): Boolean {
-        return isMomWherePlaying || isMommyHorrorPlaying || isJumpscareScreamPlaying || isForgivePleaPlaying
+        return isMomWherePlaying || isMommyHorrorPlaying || isBgEventPlaying || isJumpscareScreamPlaying || isForgivePleaPlaying
     }
 
     fun getMomWhereCooldownRemainingSec(): Float = momWhereCooldownSec
 
     fun getMommyHorrorCooldownRemainingSec(): Float = mommyHorrorCooldownSec
+
+    fun getScaryLaughCooldownRemainingSec(): Float = scaryLaughCooldownSec
 
     fun getForgivePleaDurationSec(): Float = forgivePleaDurationSec
 
@@ -1042,8 +1124,16 @@ class GameAudioEngine(private val context: Context) {
         stopAmbientNoiseImmediate()
         momWherePlayCount = 0
         mommyHorrorPlayCount = 0
+        scaryLaughPlayCount = 0
+        womanScreamPlayCount = 0
+        horrorWindPlayCount = 0
+        iSeeYouPlayCount = 0
         momWhereCooldownSec = 0f
         mommyHorrorCooldownSec = 0f
+        scaryLaughCooldownSec = 0f
+        womanScreamCooldownSec = 0f
+        horrorWindCooldownSec = 0f
+        iSeeYouCooldownSec = 0f
         horrorVoiceGapSec = INITIAL_HORROR_VOICE_DELAY_SEC
         isForgivePleaCompleted = false
     }
@@ -1052,11 +1142,13 @@ class GameAudioEngine(private val context: Context) {
         stopAmbientNoiseImmediate()
         stopMomWhereImmediate()
         stopMommyHorrorImmediate()
+        stopBgEventImmediate()
     }
 
     fun stopAllSpecialHorrorAudio() {
         stopMomWhereImmediate()
         stopMommyHorrorImmediate()
+        stopBgEventImmediate()
         stopJumpscareScreamImmediate()
         stopForgivePleaImmediate()
         restoreMenuDuckIfNeeded()
@@ -1124,15 +1216,34 @@ class GameAudioEngine(private val context: Context) {
         restoreMenuDuckIfNeeded()
     }
 
+    private fun stopBgEventImmediate() {
+        bgEventFadeJob?.cancel()
+        bgEventFadeJob = null
+        currentBgEventEnv = 0f
+        val player = bgEventPlayer
+        bgEventPlayer = null
+        val wasPlaying = isBgEventPlaying
+        isBgEventPlaying = false
+        activeBgEventKey = null
+        runCatching {
+            if (player?.isPlaying == true) player.stop()
+            player?.release()
+        }
+        if (wasPlaying) {
+            horrorVoiceGapSec = maxOf(horrorVoiceGapSec, SHARED_VOICE_GAP_SEC)
+        }
+    }
+
     /**
-     * Ticks cooldowns and optionally triggers either `voice_mom_where_were_you`
-     * or `voice_mommy_horror` with strict 120s cooldown, max 2 plays per game,
-     * and zero overlap with any other horror audio, hunt music, or cutscene.
-     * Returns the key of the triggered clip ("mom_where" / "mommy_horror") or null.
+     * Ticks cooldowns and rarely triggers one spatialized, Dolby-aware background horror event
+     * with generous spacing (45s startup delay, 55s shared quiet gap, 210s per-clip cooldown)
+     * and zero overlap with any other audio event, hunt music, or cutscene.
+     * `scary_laugh` only triggers when Haseeb is far away (>= 8.5m).
      */
     fun tickRandomHorrorVoices(
         dt: Float,
         canTrigger: Boolean,
+        haseebDistance: Float = Float.POSITIVE_INFINITY,
         randomFloat: (() -> Float)? = null
     ): String? {
         if (dt <= 0f) return null
@@ -1141,6 +1252,18 @@ class GameAudioEngine(private val context: Context) {
         }
         if (!isMommyHorrorPlaying && mommyHorrorCooldownSec > 0f) {
             mommyHorrorCooldownSec = (mommyHorrorCooldownSec - dt).coerceAtLeast(0f)
+        }
+        if (activeBgEventKey != "scary_laugh" && scaryLaughCooldownSec > 0f) {
+            scaryLaughCooldownSec = (scaryLaughCooldownSec - dt).coerceAtLeast(0f)
+        }
+        if (activeBgEventKey != "woman_scream" && womanScreamCooldownSec > 0f) {
+            womanScreamCooldownSec = (womanScreamCooldownSec - dt).coerceAtLeast(0f)
+        }
+        if (activeBgEventKey != "horror_wind" && horrorWindCooldownSec > 0f) {
+            horrorWindCooldownSec = (horrorWindCooldownSec - dt).coerceAtLeast(0f)
+        }
+        if (activeBgEventKey != "i_see_you" && iSeeYouCooldownSec > 0f) {
+            iSeeYouCooldownSec = (iSeeYouCooldownSec - dt).coerceAtLeast(0f)
         }
         if (!isAnySpecialHorrorAudioActive() && ambientNoisePlayer == null && horrorVoiceGapSec > 0f) {
             horrorVoiceGapSec = (horrorVoiceGapSec - dt).coerceAtLeast(0f)
@@ -1151,28 +1274,207 @@ class GameAudioEngine(private val context: Context) {
         if (dayShowingPlayer != null || wakeUpBedPlayer != null) return null
         if (horrorVoiceGapSec > 0f) return null
 
-        val momEligible = momWherePlayCount < MAX_AMBIENT_VOICE_PLAYS_PER_GAME && momWhereCooldownSec <= 0f
-        val mommyEligible = mommyHorrorPlayCount < MAX_AMBIENT_VOICE_PLAYS_PER_GAME && mommyHorrorCooldownSec <= 0f
-        if (!momEligible && !mommyEligible) return null
+        val eligible = ArrayList<String>(6)
+        if (momWherePlayCount < MAX_AMBIENT_VOICE_PLAYS_PER_GAME && momWhereCooldownSec <= 0f) {
+            eligible.add("mom_where")
+        }
+        if (mommyHorrorPlayCount < MAX_AMBIENT_VOICE_PLAYS_PER_GAME && mommyHorrorCooldownSec <= 0f) {
+            eligible.add("mommy_horror")
+        }
+        if (scaryLaughPlayCount < MAX_SCARY_LAUGH_PLAYS_PER_GAME &&
+            scaryLaughCooldownSec <= 0f &&
+            haseebDistance >= SCARY_LAUGH_MIN_HASEEB_DIST
+        ) {
+            eligible.add("scary_laugh")
+        }
+        if (womanScreamPlayCount < MAX_WOMAN_SCREAM_PLAYS_PER_GAME && womanScreamCooldownSec <= 0f) {
+            eligible.add("woman_scream")
+        }
+        if (horrorWindPlayCount < MAX_HORROR_WIND_PLAYS_PER_GAME && horrorWindCooldownSec <= 0f) {
+            eligible.add("horror_wind")
+        }
+        if (iSeeYouPlayCount < MAX_I_SEE_YOU_PLAYS_PER_GAME && iSeeYouCooldownSec <= 0f) {
+            eligible.add("i_see_you")
+        }
+        if (eligible.isEmpty()) return null
 
         val nextRand = randomFloat ?: { Random.nextFloat() }
         val threshold = (RANDOM_VOICE_RATE_PER_SEC * dt).coerceIn(0f, 1f)
+        if (nextRand() >= threshold) return null
 
-        return when {
-            momEligible && mommyEligible -> {
-                if (nextRand() < threshold) {
-                    if (nextRand() < 0.5f) {
-                        if (playMomWhereWereYou()) "mom_where" else null
-                    } else {
-                        if (playMommyHorror()) "mommy_horror" else null
-                    }
-                } else {
-                    null
+        val pickIdx = (nextRand() * eligible.size).toInt().coerceIn(0, eligible.lastIndex)
+        val picked = eligible[pickIdx]
+        val started = when (picked) {
+            "mom_where" -> playMomWhereWereYou()
+            "mommy_horror" -> playMommyHorror()
+            "scary_laugh" -> playSpatialBgEvent(
+                key = "scary_laugh",
+                resId = R.raw.bg_scary_laugh,
+                contentType = AudioAttributes.CONTENT_TYPE_SONIFICATION,
+                reverbPreset = PresetReverb.PRESET_LARGEHALL,
+                peakGain = 0.46f,
+                fadeInMs = 600L,
+                fadeOutMs = 3000L,
+                distant = true,
+                panSweep = false
+            )
+            "woman_scream" -> playSpatialBgEvent(
+                key = "woman_scream",
+                resId = R.raw.bg_woman_scream,
+                contentType = AudioAttributes.CONTENT_TYPE_SONIFICATION,
+                reverbPreset = PresetReverb.PRESET_LARGEHALL,
+                peakGain = 0.62f,
+                fadeInMs = 180L,
+                fadeOutMs = 1200L,
+                distant = true,
+                panSweep = false
+            )
+            "horror_wind" -> playSpatialBgEvent(
+                key = "horror_wind",
+                resId = R.raw.bg_horror_wind,
+                contentType = AudioAttributes.CONTENT_TYPE_MUSIC,
+                reverbPreset = PresetReverb.PRESET_LARGEROOM,
+                peakGain = 0.58f,
+                fadeInMs = 1100L,
+                fadeOutMs = 2600L,
+                distant = false,
+                panSweep = true
+            )
+            "i_see_you" -> playSpatialBgEvent(
+                key = "i_see_you",
+                resId = R.raw.bg_i_see_you,
+                contentType = AudioAttributes.CONTENT_TYPE_SPEECH,
+                reverbPreset = PresetReverb.PRESET_MEDIUMROOM,
+                peakGain = 0.66f,
+                fadeInMs = 350L,
+                fadeOutMs = 1400L,
+                distant = false,
+                panSweep = false
+            )
+            else -> false
+        }
+        return if (started) picked else null
+    }
+
+    private fun playSpatialBgEvent(
+        key: String,
+        resId: Int,
+        contentType: Int,
+        reverbPreset: Short,
+        peakGain: Float,
+        fadeInMs: Long,
+        fadeOutMs: Long,
+        distant: Boolean,
+        panSweep: Boolean
+    ): Boolean {
+        if (isPausedOrStopped || isHuntMusicPlaying || isAnySpecialHorrorAudioActive()) return false
+        stopAmbientNoiseImmediate()
+        when (key) {
+            "scary_laugh" -> {
+                if (scaryLaughPlayCount >= MAX_SCARY_LAUGH_PLAYS_PER_GAME || scaryLaughCooldownSec > 0f) return false
+                scaryLaughPlayCount++
+                scaryLaughCooldownSec = AMBIENT_VOICE_COOLDOWN_SEC
+            }
+            "woman_scream" -> {
+                if (womanScreamPlayCount >= MAX_WOMAN_SCREAM_PLAYS_PER_GAME || womanScreamCooldownSec > 0f) return false
+                womanScreamPlayCount++
+                womanScreamCooldownSec = AMBIENT_VOICE_COOLDOWN_SEC
+            }
+            "horror_wind" -> {
+                if (horrorWindPlayCount >= MAX_HORROR_WIND_PLAYS_PER_GAME || horrorWindCooldownSec > 0f) return false
+                horrorWindPlayCount++
+                horrorWindCooldownSec = AMBIENT_VOICE_COOLDOWN_SEC
+            }
+            "i_see_you" -> {
+                if (iSeeYouPlayCount >= MAX_I_SEE_YOU_PLAYS_PER_GAME || iSeeYouCooldownSec > 0f) return false
+                iSeeYouPlayCount++
+                iSeeYouCooldownSec = AMBIENT_VOICE_COOLDOWN_SEC
+            }
+            else -> return false
+        }
+
+        horrorVoiceGapSec = SHARED_VOICE_GAP_SEC
+        isBgEventPlaying = true
+        activeBgEventKey = key
+        currentBgEventPeakGain = peakGain
+        currentBgEventEnv = 0f
+        val side = if (Random.nextBoolean()) 1f else -1f
+        val basePan = if (distant) side * (0.68f + Random.nextFloat() * 0.24f) else side * (0.48f + Random.nextFloat() * 0.34f)
+        currentBgEventPan = basePan.coerceIn(-0.92f, 0.92f)
+
+        if (menuThemePlayer != null && !isPausedOrStopped) {
+            fadeMenuGainTo(computeTargetMenuGain(), durationMs = 350L)
+        }
+
+        val mp = createPreparedSpeechOrAudioPlayer(resId = resId, contentType = contentType)
+        if (mp == null) {
+            isBgEventPlaying = false
+            activeBgEventKey = null
+            restoreMenuDuckIfNeeded()
+            return true
+        }
+        runCatching {
+            attachManorReverb(mp.audioSessionId, reverbPreset)
+            mp.setVolume(0f, 0f)
+            mp.setOnCompletionListener { completed ->
+                bgEventFadeJob?.cancel()
+                bgEventFadeJob = null
+                currentBgEventEnv = 0f
+                runCatching { completed.release() }
+                if (bgEventPlayer === completed) {
+                    bgEventPlayer = null
+                    isBgEventPlaying = false
+                    activeBgEventKey = null
+                    horrorVoiceGapSec = maxOf(horrorVoiceGapSec, SHARED_VOICE_GAP_SEC)
+                    restoreMenuDuckIfNeeded()
                 }
             }
-            momEligible -> if (nextRand() < threshold && playMomWhereWereYou()) "mom_where" else null
-            else -> if (nextRand() < threshold && playMommyHorror()) "mommy_horror" else null
+            mp.setOnErrorListener { failed, _, _ ->
+                bgEventFadeJob?.cancel()
+                bgEventFadeJob = null
+                currentBgEventEnv = 0f
+                runCatching { failed.release() }
+                if (bgEventPlayer === failed) {
+                    bgEventPlayer = null
+                    isBgEventPlaying = false
+                    activeBgEventKey = null
+                    horrorVoiceGapSec = maxOf(horrorVoiceGapSec, SHARED_VOICE_GAP_SEC)
+                    restoreMenuDuckIfNeeded()
+                }
+                true
+            }
+            bgEventPlayer = mp
+            mp.start()
+
+            bgEventFadeJob?.cancel()
+            bgEventFadeJob = scope.launch {
+                val durationMs = runCatching { mp.duration.toLong() }.getOrDefault(0L)
+                while (isActive && bgEventPlayer === mp && isBgEventPlaying) {
+                    val posMs = runCatching { mp.currentPosition.toLong() }.getOrDefault(0L)
+                    if (panSweep && durationMs > 0L) {
+                        val frac = (posMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+                        currentBgEventPan = (-side * 0.78f) + (side * 1.56f * frac)
+                    }
+                    val fadeIn = if (fadeInMs > 0L) {
+                        (posMs.toFloat() / fadeInMs.toFloat()).coerceIn(0f, 1f)
+                    } else 1f
+                    val fadeOut = if (durationMs > fadeOutMs) {
+                        val remaining = (durationMs - posMs).coerceAtLeast(0L)
+                        if (remaining < fadeOutMs) {
+                            val linear = (remaining.toFloat() / fadeOutMs.toFloat()).coerceIn(0f, 1f)
+                            linear * linear
+                        } else 1f
+                    } else 1f
+                    currentBgEventEnv = minOf(fadeIn, fadeOut)
+                    applyBgEventVolume()
+                    delay(45L)
+                }
+            }
+        }.onFailure {
+            stopBgEventImmediate()
+            restoreMenuDuckIfNeeded()
         }
+        return true
     }
 
     private fun playMomWhereWereYou(): Boolean {
@@ -1183,6 +1485,7 @@ class GameAudioEngine(private val context: Context) {
         momWhereCooldownSec = AMBIENT_VOICE_COOLDOWN_SEC
         horrorVoiceGapSec = SHARED_VOICE_GAP_SEC
         isMomWherePlaying = true
+        currentMomWherePan = (Random.nextFloat() * 1.2f - 0.6f).coerceIn(-0.6f, 0.6f)
 
         if (menuThemePlayer != null && !isPausedOrStopped) {
             fadeMenuGainTo(computeTargetMenuGain(), durationMs = 350L)
@@ -1199,6 +1502,7 @@ class GameAudioEngine(private val context: Context) {
             return true
         }
         runCatching {
+            attachManorReverb(mp.audioSessionId, PresetReverb.PRESET_LARGEROOM)
             currentMomWhereEnv = 0f
             mp.setVolume(0f, 0f)
             mp.setOnCompletionListener { completed ->
@@ -1265,6 +1569,7 @@ class GameAudioEngine(private val context: Context) {
         mommyHorrorCooldownSec = AMBIENT_VOICE_COOLDOWN_SEC
         horrorVoiceGapSec = SHARED_VOICE_GAP_SEC
         isMommyHorrorPlaying = true
+        currentMommyPan = (Random.nextFloat() * 1.2f - 0.6f).coerceIn(-0.6f, 0.6f)
 
         if (menuThemePlayer != null && !isPausedOrStopped) {
             fadeMenuGainTo(computeTargetMenuGain(), durationMs = 350L)
@@ -1280,6 +1585,7 @@ class GameAudioEngine(private val context: Context) {
             return true
         }
         runCatching {
+            attachManorReverb(mp.audioSessionId, PresetReverb.PRESET_LARGEHALL)
             currentMommyEnv = 0f
             mp.setVolume(0f, 0f)
             mp.setOnCompletionListener { completed ->
@@ -1365,6 +1671,7 @@ class GameAudioEngine(private val context: Context) {
             return true
         }
         runCatching {
+            attachManorReverb(mp.audioSessionId, PresetReverb.PRESET_MEDIUMROOM)
             val vol = sfxVolume.coerceIn(0.75f, 1f)
             mp.setVolume(vol, vol)
             mp.setOnCompletionListener { completed ->
@@ -1417,6 +1724,7 @@ class GameAudioEngine(private val context: Context) {
             return false
         }
         runCatching {
+            attachManorReverb(mp.audioSessionId, PresetReverb.PRESET_MEDIUMROOM)
             val durMs = mp.duration
             forgivePleaDurationSec = if (durMs > 200) durMs / 1000f else 2.95f
             val vol = sfxVolume.coerceIn(0.80f, 1f)
@@ -1466,6 +1774,7 @@ class GameAudioEngine(private val context: Context) {
         runCatching {
             dayShowingPlayer?.release()
             dayShowingPlayer = createMediaPlayerWithSpatial(R.raw.sfx_day_showing, looping = false)?.apply {
+                attachManorReverb(audioSessionId, PresetReverb.PRESET_LARGEHALL)
                 val vol = (0.85f * sfxVolume).coerceIn(0f, 1f)
                 setVolume(vol, vol)
                 setOnCompletionListener { mp ->
@@ -1482,6 +1791,7 @@ class GameAudioEngine(private val context: Context) {
         runCatching {
             wakeUpBedPlayer?.release()
             wakeUpBedPlayer = createMediaPlayerWithSpatial(R.raw.sfx_wake_up_bed, looping = false)?.apply {
+                attachManorReverb(audioSessionId, PresetReverb.PRESET_MEDIUMROOM)
                 val vol = (0.88f * sfxVolume).coerceIn(0f, 1f)
                 setVolume(vol, vol)
                 setOnCompletionListener { mp ->
@@ -1607,7 +1917,7 @@ class GameAudioEngine(private val context: Context) {
                 ).coerceAtLeast(2048)
                 val attrs = buildGameAudioAttributes(
                     contentType = AudioAttributes.CONTENT_TYPE_SONIFICATION,
-                    spatialized = false
+                    spatialized = true
                 )
                 val format = AudioFormat.Builder()
                     .setEncoding(AudioFormat.ENCODING_PCM_16BIT)

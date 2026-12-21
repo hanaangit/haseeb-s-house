@@ -276,19 +276,6 @@ fun GameHudScreen(
             )
         }
 
-        // 2a. Mom whisper / horror voice VHS + darkened vignette overlay (smooth fade in/out, zero GPU shader cost)
-        val momVhsAlpha by animateFloatAsState(
-            targetValue = if (uiState.isMomAudioPlaying && uiState.screenState == GameScreenState.PLAYING) 1f else 0f,
-            animationSpec = tween(
-                durationMillis = if (uiState.isMomAudioPlaying) 520 else 850,
-                easing = FastOutSlowInEasing
-            ),
-            label = "mom_vhs_alpha"
-        )
-        if (momVhsAlpha > 0.005f) {
-            MomVoiceVhsOverlay(alpha = momVhsAlpha)
-        }
-
         // 2b. Wake-Up Eyelid Blink Overlay (instant enter prevents post-death bed flash)
         AnimatedVisibility(
             visible = uiState.isWakingUp || uiState.wakeEyelidOpen < 0.99f,
@@ -1677,93 +1664,6 @@ private fun HidingVignetteOverlay() {
             color = ManorVoid.copy(alpha = 0.88f),
             topLeft = Offset(0f, size.height * 0.86f),
             size = androidx.compose.ui.geometry.Size(size.width, size.height * 0.14f)
-        )
-    }
-}
-
-@Composable
-private fun MomVoiceVhsOverlay(alpha: Float) {
-    val transition = rememberInfiniteTransition(label = "mom_vhs_anim")
-    val trackingPos by transition.animateFloat(
-        initialValue = -0.15f,
-        targetValue = 1.15f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2800, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "vhs_tracking"
-    )
-    val flicker by transition.animateFloat(
-        initialValue = 0.88f,
-        targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 190, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "vhs_flicker"
-    )
-
-    Canvas(
-        modifier = Modifier
-            .fillMaxSize()
-            .testTag("mom_voice_vhs_overlay")
-    ) {
-        val a = alpha.coerceIn(0f, 1f)
-        val w = size.width
-        val h = size.height
-
-        // Subtle darkening wash with cool desaturated VHS tint
-        drawRect(
-            color = Color(0xFF0A0D12).copy(alpha = 0.34f * a * flicker)
-        )
-
-        // Heavy radial vignette closing in around edges
-        drawRect(
-            brush = Brush.radialGradient(
-                0.0f to Color.Transparent,
-                0.38f to Color(0xFF050608).copy(alpha = 0.14f * a),
-                0.72f to Color(0xFF040507).copy(alpha = 0.56f * a),
-                1.0f to Color(0xFF020203).copy(alpha = 0.84f * a),
-                radius = size.maxDimension * 0.62f
-            )
-        )
-
-        // Thin horizontal VHS scanlines (spaced generously for crisp mobile perf)
-        val lineStep = 8f
-        val lineColor = Color.Black.copy(alpha = 0.18f * a)
-        var y = 0f
-        while (y < h) {
-            drawRect(
-                color = lineColor,
-                topLeft = Offset(0f, y),
-                size = Size(w, 2f)
-            )
-            y += lineStep
-        }
-
-        // Subtle VHS rolling tracking bar
-        val bandY = trackingPos * h
-        drawRect(
-            color = Color(0xFF9EB0C4).copy(alpha = 0.08f * a),
-            topLeft = Offset(0f, bandY - 20f),
-            size = Size(w, 40f)
-        )
-        drawRect(
-            color = Color(0xFFD6E0EA).copy(alpha = 0.10f * a),
-            topLeft = Offset(0f, bandY - 3f),
-            size = Size(w, 6f)
-        )
-
-        // Chromatic top/bottom edge bleed
-        drawRect(
-            color = Color(0xFF280608).copy(alpha = 0.18f * a),
-            topLeft = Offset.Zero,
-            size = Size(w, h * 0.04f)
-        )
-        drawRect(
-            color = Color(0xFF08141C).copy(alpha = 0.22f * a),
-            topLeft = Offset(0f, h * 0.96f),
-            size = Size(w, h * 0.04f)
         )
     }
 }

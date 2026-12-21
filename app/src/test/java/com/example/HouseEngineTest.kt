@@ -2720,72 +2720,90 @@ class HouseEngineTest {
         val audio = GameAudioEngine(context)
         audio.resetHorrorEventState()
 
-        // Initially blocked by startup delay buffer (18s)
+        // Initially blocked by extended startup delay buffer (45s)
         val tooEarly = audio.tickRandomHorrorVoices(dt = 1.0f, canTrigger = true) { 0.0f }
         assertEquals(null, tooEarly)
 
         // Advance past initial delay
-        audio.tickRandomHorrorVoices(dt = 18.0f, canTrigger = true) { 1.0f }
+        audio.tickRandomHorrorVoices(dt = 45.0f, canTrigger = true) { 1.0f }
 
-        // First trigger picks mom_where (first roll 0.0f < threshold, second roll 0.1f < 0.5f)
+        // Scary laugh must NOT be eligible when Haseeb is close (4.0m < 8.5m)
+        // Eligible order when Haseeb is close: [mom_where, mommy_horror, woman_scream, horror_wind, i_see_you] (5 items)
         var rollIdx = 0
-        val pickMomRolls = floatArrayOf(0.0f, 0.1f)
-        val first = audio.tickRandomHorrorVoices(dt = 0.05f, canTrigger = true) {
-            pickMomRolls[rollIdx++ % pickMomRolls.size]
+        val pickIdx2 = floatArrayOf(0.0f, 0.45f) // idx 2 -> woman_scream (NOT scary_laugh!)
+        val closePick = audio.tickRandomHorrorVoices(dt = 0.05f, canTrigger = true, haseebDistance = 4.0f) {
+            pickIdx2[rollIdx++ % pickIdx2.size]
         }
-        assertEquals("mom_where", first)
-        assertEquals(1, audio.momWherePlayCount)
-        assertEquals(0, audio.mommyHorrorPlayCount)
-        assertTrue(audio.getMomWhereCooldownRemainingSec() >= 119f)
+        assertEquals("woman_scream", closePick)
+        assertEquals(0, audio.scaryLaughPlayCount)
+        assertEquals(1, audio.womanScreamPlayCount)
 
-        // Even while mom_where is active or during shared gap, mommy_horror must NOT overlap
-        val blockedDuringGap = audio.tickRandomHorrorVoices(dt = 0.05f, canTrigger = true) { 0.0f }
+        // Blocked during 55s shared quiet gap
+        val blockedDuringGap = audio.tickRandomHorrorVoices(dt = 0.05f, canTrigger = true, haseebDistance = 15.0f) { 0.0f }
         assertEquals(null, blockedDuringGap)
 
-        // Simulate audio completion (if stub MediaPlayer stayed active) and pass shared gap only (13s)
+        // Pass only 30s (still < 55s shared gap) -> still blocked
         audio.stopAllSpecialHorrorAudio()
-        audio.tickRandomHorrorVoices(dt = 13.0f, canTrigger = true) { 1.0f }
+        audio.tickRandomHorrorVoices(dt = 30.0f, canTrigger = true, haseebDistance = 15.0f) { 1.0f }
+        assertEquals(null, audio.tickRandomHorrorVoices(dt = 0.05f, canTrigger = true, haseebDistance = 15.0f) { 0.0f })
 
-        // Now mommy_horror is eligible while mom_where is still on 120s cooldown
-        val second = audio.tickRandomHorrorVoices(dt = 0.05f, canTrigger = true) { 0.0f }
-        assertEquals("mommy_horror", second)
-        assertEquals(1, audio.mommyHorrorPlayCount)
-        assertTrue(audio.getMommyHorrorCooldownRemainingSec() >= 119f)
-
-        // Trigger remaining 1 play of each voice (strictly waiting 121s cooldown each time)
-        for (round in 2..2) {
-            audio.stopAllSpecialHorrorAudio()
-            audio.tickRandomHorrorVoices(dt = 121.0f, canTrigger = true) { 1.0f }
-
-            rollIdx = 0
-            val pMom = audio.tickRandomHorrorVoices(dt = 0.05f, canTrigger = true) {
-                pickMomRolls[rollIdx++ % pickMomRolls.size]
-            }
-            assertEquals("Round $round mom_where", "mom_where", pMom)
-            assertEquals(round, audio.momWherePlayCount)
-
-            audio.stopAllSpecialHorrorAudio()
-            audio.tickRandomHorrorVoices(dt = 13.0f, canTrigger = true) { 1.0f }
-
-            val pMommy = audio.tickRandomHorrorVoices(dt = 0.05f, canTrigger = true) { 0.0f }
-            assertEquals("Round $round mommy_horror", "mommy_horror", pMommy)
-            assertEquals(round, audio.mommyHorrorPlayCount)
+        // Finish remaining shared gap -> scary_laugh IS now eligible when Haseeb is far (15.0m >= 8.5m)
+        // Eligible order: [mom_where, mommy_horror, scary_laugh, horror_wind, i_see_you] (5 items) -> idx 2 = scary_laugh
+        audio.tickRandomHorrorVoices(dt = 26.0f, canTrigger = true, haseebDistance = 15.0f) { 1.0f }
+        rollIdx = 0
+        val laughPick = audio.tickRandomHorrorVoices(dt = 0.05f, canTrigger = true, haseebDistance = 15.0f) {
+            pickIdx2[rollIdx++ % pickIdx2.size]
         }
+        assertEquals("scary_laugh", laughPick)
+        assertEquals(1, audio.scaryLaughPlayCount)
+        assertTrue(audio.getScaryLaughCooldownRemainingSec() >= 209f)
 
-        // After 2 plays each, neither may EVER trigger again in the same game
+        // Trigger mom_where (idx 0) after shared gap
         audio.stopAllSpecialHorrorAudio()
-        audio.tickRandomHorrorVoices(dt = 300.0f, canTrigger = true) { 1.0f }
-        assertEquals(null, audio.tickRandomHorrorVoices(dt = 0.05f, canTrigger = true) { 0.0f })
+        audio.tickRandomHorrorVoices(dt = 56.0f, canTrigger = true, haseebDistance = 15.0f) { 1.0f }
+        val momPick = audio.tickRandomHorrorVoices(dt = 0.05f, canTrigger = true, haseebDistance = 15.0f) { 0.0f }
+        assertEquals("mom_where", momPick)
+        assertEquals(1, audio.momWherePlayCount)
+        assertTrue(audio.getMomWhereCooldownRemainingSec() >= 209f)
+
+        // Trigger remaining mom_where, mommy_horror (2), horror_wind (2), i_see_you (1) verifying cooldown/caps
+        audio.stopAllSpecialHorrorAudio()
+        audio.tickRandomHorrorVoices(dt = 211.0f, canTrigger = true, haseebDistance = 15.0f) { 1.0f }
+        // mom_where is now eligible again (2nd play)
+        assertEquals("mom_where", audio.tickRandomHorrorVoices(dt = 0.05f, canTrigger = true, haseebDistance = 15.0f) { 0.0f })
+        assertEquals(2, audio.momWherePlayCount)
+
+        // Drain mommy_horror (2), horror_wind (2), i_see_you (1) in list order (roll index 0)
+        val expectedCounts = listOf("mommy_horror", "mommy_horror", "horror_wind", "horror_wind", "i_see_you")
+        for (expected in expectedCounts) {
+            audio.stopAllSpecialHorrorAudio()
+            audio.tickRandomHorrorVoices(dt = 211.0f, canTrigger = true, haseebDistance = 15.0f) { 1.0f }
+            val got = audio.tickRandomHorrorVoices(dt = 0.05f, canTrigger = true, haseebDistance = 15.0f) { 0.0f }
+            assertEquals("Expected $expected", expected, got)
+        }
         assertEquals(2, audio.momWherePlayCount)
         assertEquals(2, audio.mommyHorrorPlayCount)
+        assertEquals(1, audio.scaryLaughPlayCount)
+        assertEquals(1, audio.womanScreamPlayCount)
+        assertEquals(2, audio.horrorWindPlayCount)
+        assertEquals(1, audio.iSeeYouPlayCount)
+
+        // Once every clip hits its per-game cap, nothing may trigger again
+        audio.stopAllSpecialHorrorAudio()
+        audio.tickRandomHorrorVoices(dt = 500.0f, canTrigger = true, haseebDistance = 20.0f) { 1.0f }
+        assertEquals(null, audio.tickRandomHorrorVoices(dt = 0.05f, canTrigger = true, haseebDistance = 20.0f) { 0.0f })
 
         // Blocked while hunt music is active even after reset
         audio.resetHorrorEventState()
         assertEquals(0, audio.momWherePlayCount)
         assertEquals(0, audio.mommyHorrorPlayCount)
-        audio.tickRandomHorrorVoices(dt = 20.0f, canTrigger = true) { 1.0f }
+        assertEquals(0, audio.scaryLaughPlayCount)
+        assertEquals(0, audio.womanScreamPlayCount)
+        assertEquals(0, audio.horrorWindPlayCount)
+        assertEquals(0, audio.iSeeYouPlayCount)
+        audio.tickRandomHorrorVoices(dt = 50.0f, canTrigger = true, haseebDistance = 20.0f) { 1.0f }
         audio.setHuntMusicActive(true)
-        assertEquals(null, audio.tickRandomHorrorVoices(dt = 0.05f, canTrigger = true) { 0.0f })
+        assertEquals(null, audio.tickRandomHorrorVoices(dt = 0.05f, canTrigger = true, haseebDistance = 20.0f) { 0.0f })
 
         audio.release()
     }

@@ -1515,10 +1515,19 @@ class HouseEngine(
                 }
             }
 
-            // Random horror voices during calm active gameplay (never overlapping hunt/cutscene/wake-up)
+            // Random horror voices & spatial bg events during calm active gameplay (rare, spaced out, never overlapping)
+            val haseebDist = if (haseebSnapshot.isActive) {
+                val dx = haseebSnapshot.position.x - playerPos.x
+                val dy = haseebSnapshot.position.y - playerPos.y
+                val dz = haseebSnapshot.position.z - playerPos.z
+                kotlin.math.sqrt(dx * dx + dy * dy + dz * dz)
+            } else {
+                Float.POSITIVE_INFINITY
+            }
             audioEngine.tickRandomHorrorVoices(
                 dt = dt,
-                canTrigger = !isWakingUp && !isCollapsing && !isBalconyCutscene && !isDay1PleaActive && !isChasedByHaseeb
+                canTrigger = !isWakingUp && !isCollapsing && !isBalconyCutscene && !isDay1PleaActive && !isChasedByHaseeb,
+                haseebDistance = haseebDist
             )
 
             tickBearTraps(dt)
