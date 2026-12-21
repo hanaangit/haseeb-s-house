@@ -152,21 +152,21 @@ class LowPolyMeshBuilder(
         val botG = (g - faceShade * 1.2f).coerceIn(0f, 1f)
         val botB = (b - faceShade * 1.2f).coerceIn(0f, 1f)
 
-        // +Y & -Y subdivided grid (X x Z)
+        // +Y & -Y subdivided grid (X x Z) with exact shared boundary coordinates (zero hairline gaps)
         for (ix in 0 until subX) {
             val fx0 = ix.toFloat() / subX
             val fx1 = (ix + 1).toFloat() / subX
-            val x0 = minX + sx * fx0
-            val x1 = minX + sx * fx1
-            val ut0 = uvTop[0] + (uvTop[2] - uvTop[0]) * fx0
-            val ut1 = uvTop[0] + (uvTop[2] - uvTop[0]) * fx1
+            val x0 = if (ix == 0) minX else minX + sx * fx0
+            val x1 = if (ix == subX - 1) maxX else minX + sx * fx1
+            val ut0 = if (ix == 0) uvTop[0] else uvTop[0] + (uvTop[2] - uvTop[0]) * fx0
+            val ut1 = if (ix == subX - 1) uvTop[2] else uvTop[0] + (uvTop[2] - uvTop[0]) * fx1
             for (iz in 0 until subZ) {
                 val fz0 = iz.toFloat() / subZ
                 val fz1 = (iz + 1).toFloat() / subZ
-                val z0 = minZ + sz * fz0
-                val z1 = minZ + sz * fz1
-                val vt0 = uvTop[1] + (uvTop[3] - uvTop[1]) * fz0
-                val vt1 = uvTop[1] + (uvTop[3] - uvTop[1]) * fz1
+                val z0 = if (iz == 0) minZ else minZ + sz * fz0
+                val z1 = if (iz == subZ - 1) maxZ else minZ + sz * fz1
+                val vt0 = if (iz == 0) uvTop[1] else uvTop[1] + (uvTop[3] - uvTop[1]) * fz0
+                val vt1 = if (iz == subZ - 1) uvTop[3] else uvTop[1] + (uvTop[3] - uvTop[1]) * fz1
                 addQuad(x0, maxY, z1, ut0, vt1, x1, maxY, z1, ut1, vt1, x1, maxY, z0, ut1, vt0, x0, maxY, z0, ut0, vt0, 0f, 1f, 0f, topR, topG, topB)
                 addQuad(x0, minY, z0, ut0, vt0, x1, minY, z0, ut1, vt0, x1, minY, z1, ut1, vt1, x0, minY, z1, ut0, vt1, 0f, -1f, 0f, botR, botG, botB)
             }

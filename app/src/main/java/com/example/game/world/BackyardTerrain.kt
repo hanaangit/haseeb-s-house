@@ -240,40 +240,46 @@ object BackyardTerrain {
             }
         }
 
+        // Exact grid-index cutout windows so we can stitch 100% watertight collars back to the well & hatch
+        val wellCutMinX = 4.50f
+        val wellCutMaxX = 6.50f
+        val wellCutMinZ = -15.50f
+        val wellCutMaxZ = -13.50f
+        var wellC0 = cols; var wellC1 = -1; var wellR0 = rows; var wellR1 = -1
+        var hatC0 = cols; var hatC1 = -1; var hatR0 = rows; var hatR1 = -1
+        for (r in 0 until rows) {
+            val zMin = BACKYARD_MIN_Z + r * dz
+            val zMax = zMin + dz
+            for (c in 0 until cols) {
+                val xMin = BACKYARD_MIN_X + c * dx
+                val xMax = xMin + dx
+                if (xMax > wellCutMinX && xMin < wellCutMaxX && zMax > wellCutMinZ && zMin < wellCutMaxZ) {
+                    if (c < wellC0) wellC0 = c
+                    if (c > wellC1) wellC1 = c
+                    if (r < wellR0) wellR0 = r
+                    if (r > wellR1) wellR1 = r
+                }
+                if (xMax > TUNNEL_HATCH_MIN_X && xMin < TUNNEL_HATCH_MAX_X &&
+                    zMax > TUNNEL_HATCH_MIN_Z && zMin < TUNNEL_HATCH_MAX_Z
+                ) {
+                    if (c < hatC0) hatC0 = c
+                    if (c > hatC1) hatC1 = c
+                    if (r < hatR0) hatR0 = r
+                    if (r > hatR1) hatR1 = r
+                }
+            }
+        }
+
         for (r in 0 until rows) {
             for (c in 0 until cols) {
+                if (c in wellC0..wellC1 && r in wellR0..wellR1) continue
+                if (c in hatC0..hatC1 && r in hatR0..hatR1) continue
+
                 // CCW winding for +Y upward normal: (x0,z1), (x1,z1), (x1,z0), (x0,z0)
                 val i0 = (r + 1) * stride + c
                 val i1 = (r + 1) * stride + (c + 1)
                 val i2 = r * stride + (c + 1)
                 val i3 = r * stride + c
-
-                // Cut open mouth inside the backyard Well masonry ring (5.5, -14.5) so no grass corners poke into the deep shaft
-                var insideWell = false
-                val c0x = gridX[i0] - 5.5f; val c0z = gridZ[i0] + 14.5f
-                val c1x = gridX[i1] - 5.5f; val c1z = gridZ[i1] + 14.5f
-                val c2x = gridX[i2] - 5.5f; val c2z = gridZ[i2] + 14.5f
-                val c3x = gridX[i3] - 5.5f; val c3z = gridZ[i3] + 14.5f
-                val holeRSq = 0.78f * 0.78f
-                if (c0x * c0x + c0z * c0z < holeRSq ||
-                    c1x * c1x + c1z * c1z < holeRSq ||
-                    c2x * c2x + c2z * c2z < holeRSq ||
-                    c3x * c3x + c3z * c3z < holeRSq
-                ) {
-                    insideWell = true
-                }
-                if (insideWell) continue
-
-                // Cut open hatchway inside the Tool Shed floor for the Basement-to-Shed crouch tunnel
-                val minQx = minOf(gridX[i0], gridX[i1], gridX[i2], gridX[i3])
-                val maxQx = maxOf(gridX[i0], gridX[i1], gridX[i2], gridX[i3])
-                val minQz = minOf(gridZ[i0], gridZ[i1], gridZ[i2], gridZ[i3])
-                val maxQz = maxOf(gridZ[i0], gridZ[i1], gridZ[i2], gridZ[i3])
-                if (maxQx > TUNNEL_HATCH_MIN_X && minQx < TUNNEL_HATCH_MAX_X &&
-                    maxQz > TUNNEL_HATCH_MIN_Z && minQz < TUNNEL_HATCH_MAX_Z
-                ) {
-                    continue
-                }
 
                 // Encode (grassShade, mudAlpha, gravelAlpha) directly into vertex color for 1-pass shader splat
                 terrainBuilder.addQuadWithNormals(
@@ -283,6 +289,66 @@ object BackyardTerrain {
                     gridX[i3], gridY[i3], gridZ[i3], gridNx[i3], gridNy[i3], gridNz[i3], gridX[i3] * terrainInv, gridZ[i3] * terrainInv, gridShade[i3], gridMudA[i3], gridGravelA[i3]
                 )
             }
+        }
+
+        // Watertight stitched damp-earth apron around Wishing Well outer plinth (r=0.88 tucked safely inside r=0.95 stone plinth & outside r=0.65 shaft)
+        if (wellC0 <= wellC1 && wellR0 <= wellR1) {
+            val wCx = 5.5f
+            val wCz = -14.5f
+            val plinthInnerR = 0.88f
+            fun projectToWellCircle(vx: Float, vz: Float): Pair<Float, Float> {
+                val ox = vx - wCx
+                val oz = vz - wCz
+                val len = sqrt(ox * ox + oz * oz).coerceAtLeast(1e-4f)
+                return (wCx + ox / len * plinthInnerR) to (wCz + oz / len * plinthInnerR)
+            }
+            fun emitWellApronQuad(iA: Int, iB: Int) {
+                val ax = gridX[iA]; val ay = gridY[iA]; val az = gridZ[iA]
+                val bx = gridX[iB]; val by = gridY[iB]; val bz = gridZ[iB]
+                val (pax, paz) = projectToWellCircle(ax, az)
+                val (pbx, pbz) = projectToWellCircle(bx, bz)
+                terrainBuilder.addQuadWithNormals(
+                    ax, ay, az, gridNx[iA], gridNy[iA], gridNz[iA], ax * terrainInv, az * terrainInv, gridShade[iA], gridMudA[iA], gridGravelA[iA],
+                    bx, by, bz, gridNx[iB], gridNy[iB], gridNz[iB], bx * terrainInv, bz * terrainInv, gridShade[iB], gridMudA[iB], gridGravelA[iB],
+                    pbx, 0.0f, pbz, 0f, 1f, 0f, pbx * terrainInv, pbz * terrainInv, 0.90f, 0.92f, 0.0f,
+                    pax, 0.0f, paz, 0f, 1f, 0f, pax * terrainInv, paz * terrainInv, 0.90f, 0.92f, 0.0f
+                )
+            }
+            val topR = wellR0
+            val botR = wellR1 + 1
+            val leftC = wellC0
+            val rightC = wellC1 + 1
+            // South edge (+X), East edge (-Z), North edge (-X), West edge (+Z) — all CCW +Y upward
+            for (c in leftC until rightC) emitWellApronQuad(botR * stride + c, botR * stride + (c + 1))
+            for (r in botR downTo topR + 1) emitWellApronQuad(r * stride + rightC, (r - 1) * stride + rightC)
+            for (c in rightC downTo leftC + 1) emitWellApronQuad(topR * stride + c, topR * stride + (c - 1))
+            for (r in topR until botR) emitWellApronQuad(r * stride + leftC, (r + 1) * stride + leftC)
+        }
+
+        // Watertight flat damp-earth shed floor collar bridging skipped grid boundary flush to exact tunnel hatch opening
+        if (hatC0 <= hatC1 && hatR0 <= hatR1) {
+            val ox0 = gridX[hatR0 * stride + hatC0]
+            val ox1 = gridX[hatR0 * stride + (hatC1 + 1)]
+            val oz0 = gridZ[hatR0 * stride + hatC0]
+            val oz1 = gridZ[(hatR1 + 1) * stride + hatC0]
+            val ix0 = TUNNEL_HATCH_MIN_X
+            val ix1 = TUNNEL_HATCH_MAX_X
+            val iz0 = TUNNEL_HATCH_MIN_Z
+            val iz1 = TUNNEL_HATCH_MAX_Z
+            fun emitShedCollarQuad(x0: Float, x1: Float, z0: Float, z1: Float) {
+                if (x1 - x0 <= 1e-4f || z1 - z0 <= 1e-4f) return
+                terrainBuilder.addQuadWithNormals(
+                    x0, 0f, z1, 0f, 1f, 0f, x0 * terrainInv, z1 * terrainInv, 0.90f, 0.95f, 0.0f,
+                    x1, 0f, z1, 0f, 1f, 0f, x1 * terrainInv, z1 * terrainInv, 0.90f, 0.95f, 0.0f,
+                    x1, 0f, z0, 0f, 1f, 0f, x1 * terrainInv, z0 * terrainInv, 0.90f, 0.95f, 0.0f,
+                    x0, 0f, z0, 0f, 1f, 0f, x0 * terrainInv, z0 * terrainInv, 0.90f, 0.95f, 0.0f
+                )
+            }
+            // North strip, South strip, West strip, East strip (all flat y=0.0f matching flattened shed floor)
+            emitShedCollarQuad(ox0, ox1, oz0, iz0)
+            emitShedCollarQuad(ox0, ox1, iz1, oz1)
+            emitShedCollarQuad(ox0, ix0, iz0, iz1)
+            emitShedCollarQuad(ix1, ox1, iz0, iz1)
         }
 
         // Organic scattered stepping pebbles & grass clumps along the melted borders

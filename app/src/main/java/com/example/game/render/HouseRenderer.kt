@@ -1513,6 +1513,8 @@ class HouseRenderer(
         val push = snap.doorPushBlend.coerceIn(0f, 1f)
         val lunge = snap.lungeBlend.coerceIn(0f, 1f)
         val stareHold = snap.aiState == HaseebAiState.KNOCKING_OUT_PLAYER && snap.stareHold
+        val grab = if (stareHold) snap.grabBlend.coerceIn(0f, 1f) else 0f
+        val grabTremor = if (stareHold) sin(animTimeSec * 4.2f) * 2.2f * grab else 0f
 
         val legSwing = if (isMoving) sin(snap.walkCycle) * 34f else 0f
         val armSwing = if (isMoving) sin(snap.walkCycle) * 28f else 0f
@@ -1605,9 +1607,16 @@ class HouseRenderer(
                 lElbow = -32f
             }
             HaseebAiState.KNOCKING_OUT_PLAYER -> {
-                Matrix.rotateM(subMatrix, 0, if (stareHold) -18f else -42f, 1f, 0f, 0f)
-                Matrix.rotateM(subMatrix, 0, if (stareHold) -8f else -18f, 0f, 1f, 0f)
-                lElbow = if (stareHold) -20f else -38f
+                if (stareHold) {
+                    // Smoothly reach forward and grip player's collar/shoulder during Day 1 plea
+                    Matrix.rotateM(subMatrix, 0, -18f - grab * 62f + grabTremor, 1f, 0f, 0f)
+                    Matrix.rotateM(subMatrix, 0, -8f + grab * 22f, 0f, 1f, 0f)
+                    lElbow = -20f - grab * 10f
+                } else {
+                    Matrix.rotateM(subMatrix, 0, -42f, 1f, 0f, 0f)
+                    Matrix.rotateM(subMatrix, 0, -18f, 0f, 1f, 0f)
+                    lElbow = -38f
+                }
             }
             HaseebAiState.PLACING_TRAP -> {
                 Matrix.rotateM(subMatrix, 0, -56f * place, 1f, 0f, 0f)
@@ -1651,10 +1660,10 @@ class HouseRenderer(
             }
             HaseebAiState.KNOCKING_OUT_PLAYER -> {
                 if (stareHold) {
-                    // Keep the bat arm relaxed low at his side so Haseeb's face is completely clear during Day 1 plea
-                    Matrix.rotateM(subMatrix, 0, -14f, 1f, 0f, 0f)
-                    Matrix.rotateM(subMatrix, 0, 12f, 0f, 0f, 1f)
-                    rElbow = -18f
+                    // Smoothly lower bat arm at his side so Haseeb's face is completely clear during Day 1 plea
+                    Matrix.rotateM(subMatrix, 0, -24f + grab * 12f, 1f, 0f, 0f)
+                    Matrix.rotateM(subMatrix, 0, 8f + grab * 6f, 0f, 0f, 1f)
+                    rElbow = -24f + grab * 8f
                 } else {
                     // World-Y horizontal sweep FIRST so arm swings across instead of twisting like a corkscrew,
                     // followed by overhead-to-forward diagonal X chop so the nailed barrel impacts head-on.
@@ -2423,9 +2432,6 @@ class HouseRenderer(
                 ItemType.PEPPER_SPRAY -> MeshShapes.buildPepperSpray()
                 ItemType.SHOCK_TASER -> MeshShapes.buildShockTaser()
                 ItemType.TABLE_LAMP -> MeshShapes.buildTableLamp()
-                ItemType.CERAMIC_VASE ->
-                    ObjMeshLoader.loadAsset(context, "models/ceramic_vase.obj", targetHeight = 0.322f)
-                        ?: MeshShapes.buildCeramicVaseFallback()
                 ItemType.METAL_KETTLE -> MeshShapes.buildMetalKettle()
                 ItemType.VINTAGE_RADIO -> MeshShapes.buildVintageRadio()
                 ItemType.BRASS_CANDLESTICK -> MeshShapes.buildBrassCandlestick()

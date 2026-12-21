@@ -417,7 +417,8 @@ class HaseebAiController(
             bodyLeanDeg = 6f,
             aiState = HaseebAiState.KNOCKING_OUT_PLAYER,
             alertLabel = null,
-            stareHold = true
+            stareHold = true,
+            grabBlend = 0f
         )
     }
 
@@ -581,8 +582,14 @@ class HaseebAiController(
         val dx = posX - evPos.x
         val dz = posZ - evPos.z
         val dist = sqrt(dx * dx + dz * dz) + abs(posY - evPos.y) * 1.55f
+        val isUnlimitedRangeNoise = event.intensity >= 0.72f ||
+            event.sourceLabel.startsWith("Thrown", ignoreCase = true) ||
+            event.sourceLabel.startsWith("Dropped", ignoreCase = true) ||
+            event.sourceLabel.startsWith("Swapped", ignoreCase = true) ||
+            event.sourceLabel.contains("Drop", ignoreCase = true) ||
+            event.sourceLabel.contains("Trap", ignoreCase = true)
         val hearRange = event.radius * 1.45f * hearingMult
-        if (dist > hearRange) return
+        if (!isUnlimitedRangeNoise && dist > hearRange) return
 
         // If player is currently hidden and makes noise right at their hiding spot, expose it
         if (wasPlayerHiddenLastTick && hasLastPlayerPos) {
@@ -716,16 +723,20 @@ class HaseebAiController(
             yawDeg = smoothAngleToward(yawDeg, targetYaw, 380f * dt)
 
             if (holdBeforeKnockoutSwing) {
+                stateTimer += dt
+                val gRaw = (stateTimer / 0.50f).coerceIn(0f, 1f)
+                val grabEase = gRaw * gRaw * (3f - 2f * gRaw)
                 snapshot = snapshot.copy(
                     isActive = true,
                     position = Vec3(posX, posY, posZ),
                     yawDeg = yawDeg,
                     knockoutSwingDeg = 0f,
                     headShakeDeg = 0f,
-                    bodyLeanDeg = 6f,
+                    bodyLeanDeg = 6f + grabEase * 6f,
                     aiState = HaseebAiState.KNOCKING_OUT_PLAYER,
                     alertLabel = null,
-                    stareHold = true
+                    stareHold = true,
+                    grabBlend = grabEase
                 )
                 return
             }

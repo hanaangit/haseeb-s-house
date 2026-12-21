@@ -791,7 +791,7 @@ fun AnimatedVisibilityScope.HowToEscapeDialog(onDismiss: () -> Unit) {
                 GuideRow(
                     Icons.Default.Key,
                     "Two Escape Routes",
-                    "Front Door: Padlock Key, Crowbar, Basement Fuse & Cutting Pliers. Backyard Gate: Heavy Wrench & Gate Key."
+                    "Front Door: Front Door Padlock Key, Crowbar, Basement Fuse & Cutting Pliers. Backyard Gate: Heavy Wrench & Backyard Gate Key."
                 )
                 GuideRow(
                     Icons.Default.DoorFront,

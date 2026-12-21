@@ -611,7 +611,7 @@ fun GameHudScreen(
                     modifier = Modifier.testTag("day1_plea_subtitle")
                 ) {
                     Text(
-                        text = uiState.day1PleaSubtitle ?: "Haseeb, please forgive me",
+                        text = uiState.day1PleaSubtitle ?: "YOU: Haseeb, please forgive me",
                         style = MaterialTheme.typography.titleMedium,
                         color = BoneParchment,
                         textAlign = TextAlign.Center,
@@ -1137,8 +1137,8 @@ private fun TopHudBar(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
                 ) {
                     val noiseFill by animateFloatAsState(
-                        targetValue = uiState.noiseLevel.coerceIn(0.06f, 1f),
-                        animationSpec = tween(90),
+                        targetValue = uiState.noiseLevel.coerceIn(0.04f, 1f),
+                        animationSpec = tween(55),
                         label = "noise_fill"
                     )
                     val noiseIconTint by animateColorAsState(

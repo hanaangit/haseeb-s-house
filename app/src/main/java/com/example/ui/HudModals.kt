@@ -104,7 +104,7 @@ fun EscapeChecklistCard(
                 }
             }
             ParchmentDivider()
-            ChecklistRow("Brass Padlock (Padlock Key)", uiState.frontLocks.padlockUnlocked)
+            ChecklistRow("Brass Padlock (Front Door Padlock Key)", uiState.frontLocks.padlockUnlocked)
             ChecklistRow("Wooden Plank (Crowbar)", uiState.frontLocks.plankRemoved)
             ChecklistRow("Security Wire (Cutting Pliers)", uiState.frontLocks.alarmWireCut)
             ChecklistRow("Power Lock (Basement Fuse)", uiState.frontLocks.powerRestored)
@@ -117,7 +117,7 @@ fun EscapeChecklistCard(
             )
             ParchmentDivider()
             ChecklistRow("Steel Bolt Latch (Heavy Wrench)", uiState.backyardLocks.wrenchUnbolted)
-            ChecklistRow("Gate Padlock (Gate Key)", uiState.backyardLocks.gateKeyUnlocked)
+            ChecklistRow("Gate Padlock (Backyard Gate Key)", uiState.backyardLocks.gateKeyUnlocked)
         }
     }
 }

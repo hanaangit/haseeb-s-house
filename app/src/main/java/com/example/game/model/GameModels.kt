@@ -125,7 +125,7 @@ enum class ItemType(
     val breakChanceOnThrow: Float = 0f
 ) {
     PADLOCK_KEY(
-        displayName = "Padlock Key",
+        displayName = "Front Door Padlock Key",
         shortHint = "Unlocks the heavy brass padlock on the Front Door.",
         colorRgb = Triple(0.95f, 0.78f, 0.22f)
     ),
@@ -150,7 +150,7 @@ enum class ItemType(
         colorRgb = Triple(0.96f, 0.50f, 0.16f)
     ),
     GATE_KEY(
-        displayName = "Gate Key",
+        displayName = "Backyard Gate Key",
         shortHint = "Unlocks the heavy iron padlock on the Backyard Gate.",
         colorRgb = Triple(0.46f, 0.86f, 0.56f)
     ),
@@ -177,13 +177,6 @@ enum class ItemType(
         displayName = "Table Lamp",
         shortHint = "Heavy manor lamp. Throw to distract or lure Haseeb.",
         colorRgb = Triple(0.94f, 0.84f, 0.56f),
-        isDecorProp = true,
-        breakChanceOnThrow = 0f
-    ),
-    CERAMIC_VASE(
-        displayName = "Ceramic Vase",
-        shortHint = "Heavy porcelain vase. Throw to clatter and lure Haseeb.",
-        colorRgb = Triple(0.82f, 0.44f, 0.36f),
         isDecorProp = true,
         breakChanceOnThrow = 0f
     ),
@@ -302,11 +295,6 @@ fun ItemType.physicsSpec(): ItemPhysicsSpec = when (this) {
         bounciness = 0.24f, rolliness = 0.66f, tippedPitchDeg = 84f, tippedRollDeg = 0f,
         halfX = 0.125f, height = 0.345f, halfZ = 0.125f, settleRadius = 0.18f
     )
-    ItemType.CERAMIC_VASE -> ItemPhysicsSpec(
-        centerLocalY = 0.161f, projRadius = 0.105f, restContactRadius = 0.090f,
-        bounciness = 0.26f, rolliness = 0.72f, tippedPitchDeg = 88f, tippedRollDeg = 0f,
-        halfX = 0.082f, height = 0.322f, halfZ = 0.082f, settleRadius = 0.17f
-    )
     ItemType.METAL_KETTLE -> ItemPhysicsSpec(
         centerLocalY = 0.091f, projRadius = 0.105f, restContactRadius = 0.003f,
         bounciness = 0.22f, rolliness = 0.15f, tippedPitchDeg = 0f, tippedRollDeg = 0f,
@@ -368,7 +356,6 @@ fun ItemType.naturalSurfaceRestPose(
         ItemType.PEPPER_SPRAY,
         ItemType.PORCELAIN_MUG -> inTightContainer
         ItemType.TABLE_LAMP,
-        ItemType.CERAMIC_VASE,
         ItemType.METAL_KETTLE,
         ItemType.VINTAGE_RADIO,
         ItemType.BRASS_CANDLESTICK -> false

@@ -810,8 +810,8 @@ object HouseLayoutBuilder {
         addFloorSlab(-11.6f, 1.20f, -9.1f, 9.6f, 0.0f, 0.22f, TextureAtlasBuilder.TILE_OAK_FLOOR)
         addFloorSlab(2.88f, 11.6f, -9.1f, 1.2f, 0.0f, 0.22f, TextureAtlasBuilder.TILE_OAK_FLOOR)
         addFloorSlab(2.88f, 11.6f, 1.2f, 9.6f, 0.0f, 0.22f, TextureAtlasBuilder.TILE_KITCHEN)
-        addFloorSlab(1.202f, 2.878f, -0.95f, 9.6f, 0.0f, 0.22f, TextureAtlasBuilder.TILE_OAK_FLOOR)
-        addFloorSlab(1.202f, 2.878f, -9.1f, -6.05f, 0.0f, 0.22f, TextureAtlasBuilder.TILE_OAK_FLOOR)
+        addFloorSlab(1.20f, 2.88f, -0.95f, 9.6f, 0.0f, 0.22f, TextureAtlasBuilder.TILE_OAK_FLOOR)
+        addFloorSlab(1.20f, 2.88f, -9.1f, -6.05f, 0.0f, 0.22f, TextureAtlasBuilder.TILE_OAK_FLOOR)
         // Washroom Dark Warm Slate Floor Tile (Zero blue!)
         addBox(-11.37f, 0.002f, -8.87f, -3.325f, 0.014f, 1.075f, TextureAtlasBuilder.MAT_WASHROOM_SLATE, TINT_WHITE, collide = false)
 
@@ -821,8 +821,8 @@ object HouseLayoutBuilder {
         // Second Floor (Y = 3.0) leaving Foyer Stairwell at X -2.84..-1.16, Z -1.60..3.00
         addFloorSlab(-11.6f, -2.84f, -9.1f, 9.6f, 3.0f, 0.22f, TextureAtlasBuilder.TILE_OAK_FLOOR)
         addFloorSlab(-1.16f, 11.6f, -9.1f, 9.6f, 3.0f, 0.22f, TextureAtlasBuilder.TILE_OAK_FLOOR)
-        addFloorSlab(-2.838f, -1.162f, 3.00f, 9.6f, 3.0f, 0.22f, TextureAtlasBuilder.TILE_OAK_FLOOR)
-        addFloorSlab(-2.838f, -1.162f, -9.1f, -1.60f, 3.0f, 0.22f, TextureAtlasBuilder.TILE_OAK_FLOOR)
+        addFloorSlab(-2.84f, -1.16f, 3.00f, 9.6f, 3.0f, 0.22f, TextureAtlasBuilder.TILE_OAK_FLOOR)
+        addFloorSlab(-2.84f, -1.16f, -9.1f, -1.60f, 3.0f, 0.22f, TextureAtlasBuilder.TILE_OAK_FLOOR)
 
         // Upper South Balcony above Front Porch (X -3.2..3.2, Z 9.62..12.6, Y = 3.0)
         addFloorSlab(-3.2f, 3.2f, 9.622f, 12.6f, 3.0f, 0.22f, TextureAtlasBuilder.TILE_BASEMENT_STONE)
@@ -1635,39 +1635,27 @@ object HouseLayoutBuilder {
         addCeilingPendantLamp(-8.30f, 2.48f, -15.40f)
 
         // =========================================================================
-        // 6B. BASEMENT → TOOL SHED CROUCH-ONLY UNDERGROUND TUNNEL
+        // 6B. BASEMENT → TOOL SHED NATURAL ROUNDED UNDERGROUND PASSAGE
         // =========================================================================
-        // Low damp stone corridor leaving Basement West wall (x=-6.0, z=-6.45..-5.35, y=-3.0..-1.72),
-        // turning North under backyard earth (stays below y=0.0 until entering the Tool Shed hatch!).
+        // Organic arched earthen crawl tunnel leaving Basement West wall (x=-6.0, z=-6.45..-5.35, y=-3.0..-1.72),
+        // curving smoothly North beneath backyard soil and climbing on a continuous gravel slope into the Tool Shed.
         val tunMinX = -8.24f
         val tunMaxX = -7.16f
+        val tunMidX = (tunMinX + tunMaxX) * 0.5f // -7.70f
         val tunMinZFlat = -9.20f
         val tunBendMinZ = -6.45f
         val tunBendMaxZ = -5.35f
         val tunFloorY = -3.00f
         val tunCeilY = -1.72f // 1.28m crawl clearance (blocks standing 1.85m, fits crouching 1.05m)
-
-        // Floor supports for flat lower tunnel bend & straight North run
-        floors.add(FloorSupport(tunMinX - 0.08f, -5.90f, tunBendMinZ - 0.06f, tunBendMaxZ + 0.06f, tunFloorY))
-        floors.add(FloorSupport(tunMinX - 0.08f, tunMaxX + 0.08f, tunMinZFlat - 0.08f, tunBendMinZ + 0.08f, tunFloorY))
-        // Floor slabs (visual stone bed)
-        addBox(tunMinX - 0.14f, tunFloorY - 0.16f, tunBendMinZ - 0.14f, -6.00f, tunFloorY, tunBendMaxZ + 0.14f, TextureAtlasBuilder.TILE_BASEMENT_STONE, Triple(0.68f, 0.70f, 0.74f), collide = false)
-        addBox(tunMinX - 0.14f, tunFloorY - 0.16f, tunMinZFlat, tunMaxX + 0.14f, tunFloorY, tunBendMinZ - 0.14f, TextureAtlasBuilder.TILE_BASEMENT_STONE, Triple(0.68f, 0.70f, 0.74f), collide = false)
-        // Side stone walls & end caps around flat L-bend (stopped cleanly at x=-6.12f to avoid casing z-fighting)
-        addBox(tunMinX - 0.16f, tunFloorY, tunMinZFlat, tunMinX, tunCeilY + 0.16f, tunBendMaxZ + 0.16f, TextureAtlasBuilder.TILE_BASEMENT_STONE, Triple(0.62f, 0.64f, 0.68f), collide = true, blocksLos = true)
-        addBox(tunMinX, tunFloorY, tunBendMaxZ, -6.12f, tunCeilY + 0.16f, tunBendMaxZ + 0.16f, TextureAtlasBuilder.TILE_BASEMENT_STONE, Triple(0.62f, 0.64f, 0.68f), collide = true, blocksLos = true)
-        addBox(tunMaxX, tunFloorY, tunBendMinZ - 0.16f, -6.12f, tunCeilY + 0.16f, tunBendMinZ, TextureAtlasBuilder.TILE_BASEMENT_STONE, Triple(0.62f, 0.64f, 0.68f), collide = true, blocksLos = true)
-        addBox(tunMaxX, tunFloorY, tunMinZFlat, tunMaxX + 0.16f, tunCeilY + 0.16f, tunBendMinZ - 0.16f, TextureAtlasBuilder.TILE_BASEMENT_STONE, Triple(0.62f, 0.64f, 0.68f), collide = true, blocksLos = true)
-        // Flat low ceilings (strictly 1.28m above -3.00f floor)
-        addBox(tunMinX, tunCeilY, tunBendMinZ, -6.12f, tunCeilY + 0.16f, tunBendMaxZ, TextureAtlasBuilder.TILE_BASEMENT_STONE, Triple(0.56f, 0.58f, 0.62f), collide = true, blocksLos = true)
-        addBox(tunMinX, tunCeilY, tunMinZFlat, tunMaxX, tunCeilY + 0.16f, tunBendMinZ, TextureAtlasBuilder.TILE_BASEMENT_STONE, Triple(0.56f, 0.58f, 0.62f), collide = true, blocksLos = true)
-
-        // Segment B: Gentle underground ramp z=-9.20 (y=-3.00) -> z=-12.05 (y=-1.62) — 100% UNDERGROUND below backyard slab (-0.24f)!
         val rampMidZ = -12.05f
         val rampMidY = -1.62f
         val rampTopZ = -13.85f
         val hatchEdgeZ = -14.15f
         val rampTopY = 0.00f
+
+        // Exact collision floor supports & continuous smooth StairRamps (NO stairs/steps anywhere!)
+        floors.add(FloorSupport(tunMinX - 0.08f, -5.90f, tunBendMinZ - 0.06f, tunBendMaxZ + 0.06f, tunFloorY))
+        floors.add(FloorSupport(tunMinX - 0.08f, tunMaxX + 0.08f, tunMinZFlat - 0.08f, tunBendMinZ + 0.08f, tunFloorY))
         stairs.add(
             StairRamp(
                 minX = tunMinX - 0.06f, maxX = tunMaxX + 0.06f,
@@ -1676,8 +1664,6 @@ object HouseLayoutBuilder {
                 containMinZ = rampMidZ, containMaxZ = tunMinZFlat + 0.12f
             )
         )
-        // Segment C: Upper shed cellar ramp z=-12.05 (y=-1.62) -> z=-13.85 (y=0.00) inside Tool Shed South bay hatch cutout
-        // Leaves a 0.30m level stone landing (-14.15..-13.85) at y=0.00 so crouching feet clear the backyard slab edge at -14.20.
         stairs.add(
             StairRamp(
                 minX = tunMinX - 0.06f, maxX = tunMaxX + 0.06f,
@@ -1686,114 +1672,326 @@ object HouseLayoutBuilder {
                 containMinZ = rampTopZ - 0.10f, containMaxZ = rampMidZ
             )
         )
-        // Stepped damp cut-stone ramp & strictly crouch-height ceiling slabs for Segment B (10 steps)
-        val segBCount = 10
-        for (i in 0 until segBCount) {
-            val t0 = i.toFloat() / segBCount
-            val t1 = (i + 1).toFloat() / segBCount
+
+        // Invisible collision walls & low crouch-only ceilings matching the full tunnel envelope
+        colliders.add(Aabb(tunMinX - 0.16f, tunFloorY, tunMinZFlat, tunMinX, tunCeilY + 0.16f, tunBendMaxZ + 0.16f))
+        losBlockers.add(Aabb(tunMinX - 0.16f, tunFloorY, tunMinZFlat, tunMinX, tunCeilY + 0.16f, tunBendMaxZ + 0.16f))
+        colliders.add(Aabb(tunMinX, tunFloorY, tunBendMaxZ, -6.12f, tunCeilY + 0.16f, tunBendMaxZ + 0.16f))
+        losBlockers.add(Aabb(tunMinX, tunFloorY, tunBendMaxZ, -6.12f, tunCeilY + 0.16f, tunBendMaxZ + 0.16f))
+        colliders.add(Aabb(tunMaxX, tunFloorY, tunBendMinZ - 0.16f, -6.12f, tunCeilY + 0.16f, tunBendMinZ))
+        losBlockers.add(Aabb(tunMaxX, tunFloorY, tunBendMinZ - 0.16f, -6.12f, tunCeilY + 0.16f, tunBendMinZ))
+        colliders.add(Aabb(tunMaxX, tunFloorY, tunMinZFlat, tunMaxX + 0.16f, tunCeilY + 0.16f, tunBendMinZ - 0.16f))
+        losBlockers.add(Aabb(tunMaxX, tunFloorY, tunMinZFlat, tunMaxX + 0.16f, tunCeilY + 0.16f, tunBendMinZ - 0.16f))
+        // Flat crouch ceilings (y=-1.72.. -1.56)
+        colliders.add(Aabb(tunMinX, tunCeilY, tunBendMinZ, -6.12f, tunCeilY + 0.16f, tunBendMaxZ))
+        losBlockers.add(Aabb(tunMinX, tunCeilY, tunBendMinZ, -6.12f, tunCeilY + 0.16f, tunBendMaxZ))
+        colliders.add(Aabb(tunMinX, tunCeilY, tunMinZFlat, tunMaxX, tunCeilY + 0.16f, tunBendMinZ))
+        losBlockers.add(Aabb(tunMinX, tunCeilY, tunMinZFlat, tunMaxX, tunCeilY + 0.16f, tunBendMinZ))
+
+        // Sloped tunnel collision envelope (pure invisible colliders/losBlockers so visual shell stays 100% organic!)
+        val segBCollCount = 8
+        for (i in 0 until segBCollCount) {
+            val t0 = i.toFloat() / segBCollCount
+            val t1 = (i + 1).toFloat() / segBCollCount
             val z0 = tunMinZFlat + (rampMidZ - tunMinZFlat) * t0
             val z1 = tunMinZFlat + (rampMidZ - tunMinZFlat) * t1
-            val y0 = tunFloorY + (rampMidY - tunFloorY) * t0
             val y1 = tunFloorY + (rampMidY - tunFloorY) * t1
-            val stepTop = 0.5f * (y0 + y1)
-            val stepBot = minOf(y0, y1) - 0.20f
-            mesh.addChamferedBox(tunMinX, stepBot, z1, tunMaxX, stepTop, z0, bevel = 0.012f, r = 0.68f, g = 0.70f, b = 0.74f, materialId = TextureAtlasBuilder.TILE_BASEMENT_STONE)
-            // Side masonry cheeks & low ceiling cap (y1 + 1.36m clears crouching radius on slope while blocking standing 1.85m!)
-            val ceilBot = y1 + 1.36f
-            addBox(tunMinX - 0.16f, stepBot, z1, tunMinX, ceilBot + 0.16f, z0, TextureAtlasBuilder.TILE_BASEMENT_STONE, Triple(0.60f, 0.62f, 0.66f), collide = true, blocksLos = true)
-            addBox(tunMaxX, stepBot, z1, tunMaxX + 0.16f, ceilBot + 0.16f, z0, TextureAtlasBuilder.TILE_BASEMENT_STONE, Triple(0.60f, 0.62f, 0.66f), collide = true, blocksLos = true)
-            addBox(tunMinX, ceilBot, z1, tunMaxX, ceilBot + 0.16f, z0, TextureAtlasBuilder.TILE_BASEMENT_STONE, Triple(0.54f, 0.56f, 0.60f), collide = true, blocksLos = true)
+            val ceilBot = y1 + 1.34f
+            colliders.add(Aabb(tunMinX - 0.16f, y1 - 0.35f, z1, tunMinX, ceilBot + 0.16f, z0))
+            colliders.add(Aabb(tunMaxX, y1 - 0.35f, z1, tunMaxX + 0.16f, ceilBot + 0.16f, z0))
+            colliders.add(Aabb(tunMinX, ceilBot, z1, tunMaxX, ceilBot + 0.16f, z0))
+            losBlockers.add(Aabb(tunMinX, ceilBot, z1, tunMaxX, ceilBot + 0.16f, z0))
         }
-        // Segment C: Bumpy underground gravel slope inside Tool Shed (no brick stairs, organic undulations!)
-        val gravelBucket = mesh.bucket(TextureAtlasBuilder.MAT_GRAVEL_PATH)
-        fun tunnelGravelBump(x: Float, z: Float, endFade: Float): Float {
-            val h = kotlin.math.sin(x * 7.8f + z * 5.2f) * 0.022f +
-                kotlin.math.cos(x * 11.3f - z * 8.7f) * 0.015f +
-                kotlin.math.sin(z * 14.1f + x * 3.4f) * 0.010f
-            return h * endFade
-        }
-        val segCZSteps = 14
-        val segCXSteps = 5
-        val tunW = tunMaxX - tunMinX
-        for (iz in 0 until segCZSteps) {
-            val t0 = iz.toFloat() / segCZSteps
-            val t1 = (iz + 1).toFloat() / segCZSteps
+        val segCCollCount = 8
+        for (i in 0 until segCCollCount) {
+            val t0 = i.toFloat() / segCCollCount
+            val t1 = (i + 1).toFloat() / segCCollCount
             val z0 = rampMidZ + (rampTopZ - rampMidZ) * t0
             val z1 = rampMidZ + (rampTopZ - rampMidZ) * t1
-            val baseY0 = rampMidY + (rampTopY - rampMidY) * t0
-            val baseY1 = rampMidY + (rampTopY - rampMidY) * t1
-            val fade0 = kotlin.math.sin(t0 * Math.PI).toFloat().coerceIn(0f, 1f)
-            val fade1 = kotlin.math.sin(t1 * Math.PI).toFloat().coerceIn(0f, 1f)
-            for (ix in 0 until segCXSteps) {
-                val u0 = ix.toFloat() / segCXSteps
-                val u1 = (ix + 1).toFloat() / segCXSteps
-                val x0 = tunMinX + tunW * u0
-                val x1 = tunMinX + tunW * u1
-                val xf0 = kotlin.math.sin(u0 * Math.PI).toFloat().coerceIn(0.25f, 1f)
-                val xf1 = kotlin.math.sin(u1 * Math.PI).toFloat().coerceIn(0.25f, 1f)
-                val y00 = baseY0 + tunnelGravelBump(x0, z0, fade0 * xf0)
-                val y10 = baseY0 + tunnelGravelBump(x1, z0, fade0 * xf1)
-                val y11 = baseY1 + tunnelGravelBump(x1, z1, fade1 * xf1)
-                val y01 = baseY1 + tunnelGravelBump(x0, z1, fade1 * xf0)
-                val nx = ((y00 - y10) + (y01 - y11)) * 0.5f / (tunW / segCXSteps)
-                val nz = ((y00 - y01) + (y10 - y11)) * 0.5f / ((rampTopZ - rampMidZ) / segCZSteps)
-                val invLen = 1f / kotlin.math.sqrt(nx * nx + 1f + nz * nz)
-                val nnx = nx * invLen
-                val nny = invLen
-                val nnz = nz * invLen
-                val shade0 = (0.76f + tunnelGravelBump(x0, z0, 1f) * 3.8f).coerceIn(0.58f, 0.96f)
-                val shade1 = (0.76f + tunnelGravelBump(x1, z1, 1f) * 3.8f).coerceIn(0.58f, 0.96f)
-                val uvX0 = x0 * 0.85f
-                val uvX1 = x1 * 0.85f
-                val uvZ0 = z0 * 0.85f
-                val uvZ1 = z1 * 0.85f
-                gravelBucket.addQuadWithNormals(
-                    x0, y01, z1, nnx, nny, nnz, uvX0, uvZ1, shade0 * 0.92f, shade0 * 0.90f, shade0 * 0.86f,
-                    x1, y11, z1, nnx, nny, nnz, uvX1, uvZ1, shade1 * 0.92f, shade1 * 0.90f, shade1 * 0.86f,
-                    x1, y10, z0, nnx, nny, nnz, uvX1, uvZ0, shade1 * 0.92f, shade1 * 0.90f, shade1 * 0.86f,
-                    x0, y00, z0, nnx, nny, nnz, uvX0, uvZ0, shade0 * 0.92f, shade0 * 0.90f, shade0 * 0.86f
+            val y1 = rampMidY + (rampTopY - rampMidY) * t1
+            val ceilBot = (y1 + 1.38f).coerceAtMost(1.36f)
+            colliders.add(Aabb(tunMinX - 0.16f, y1 - 0.35f, z1, tunMinX, 1.48f, z0))
+            colliders.add(Aabb(tunMaxX, y1 - 0.35f, z1, tunMaxX + 0.16f, 1.48f, z0))
+            colliders.add(Aabb(tunMinX, ceilBot, z1, tunMaxX, ceilBot + 0.16f, z0))
+            losBlockers.add(Aabb(tunMinX, ceilBot, z1, tunMaxX, ceilBot + 0.16f, z0))
+        }
+        // Shed hatch entry mouth crouch-height lintel collider (z=-14.27..-13.85)
+        colliders.add(Aabb(tunMinX - 0.16f, 0.00f, hatchEdgeZ - 0.12f, tunMinX, 1.48f, rampTopZ))
+        colliders.add(Aabb(tunMaxX, 0.00f, hatchEdgeZ - 0.12f, tunMaxX + 0.16f, 1.48f, rampTopZ))
+        colliders.add(Aabb(tunMinX - 0.16f, 1.35f, hatchEdgeZ - 0.12f, tunMaxX + 0.16f, 1.48f, rampTopZ))
+        losBlockers.add(Aabb(tunMinX - 0.16f, 1.35f, hatchEdgeZ - 0.12f, tunMaxX + 0.16f, 1.48f, rampTopZ))
+
+        // Build smooth continuous organic centerline stations from Basement West wall -> bend -> smooth slope -> Shed mouth
+        class TunnelStation(
+            val cx: Float, val cy: Float, val cz: Float,
+            val tx: Float, val tz: Float,
+            val arcS: Float,
+            val portalFade: Float
+        )
+        val stations = ArrayList<TunnelStation>(48)
+        var accS = 0f
+        fun pushStation(cx: Float, cy: Float, cz: Float, tx: Float, tz: Float, portalFade: Float) {
+            if (stations.isNotEmpty()) {
+                val prev = stations.last()
+                val dx = cx - prev.cx
+                val dy = cy - prev.cy
+                val dz = cz - prev.cz
+                accS += kotlin.math.sqrt(dx * dx + dy * dy + dz * dz)
+            }
+            val tLen = kotlin.math.sqrt(tx * tx + tz * tz).coerceAtLeast(1e-4f)
+            stations.add(TunnelStation(cx, cy, cz, tx / tLen, tz / tLen, accS, portalFade))
+        }
+        // 1) Basement West wall straight lead-in (-6.00 -> -6.62, z=-5.90, y=-3.00)
+        for (i in 0..3) {
+            val f = i / 3f
+            pushStation(-6.00f + (-6.62f - (-6.00f)) * f, tunFloorY, -5.90f, -1f, 0f, f.coerceIn(0f, 1f))
+        }
+        // 2) Smooth quarter-circle earthen elbow curving West -> North (center -6.62, -6.98, radius 1.08m)
+        val bendCx = -6.62f
+        val bendCz = -6.98f
+        val bendR = 1.08f
+        val bendSteps = 10
+        for (i in 1..bendSteps) {
+            val a = (Math.PI * 0.5 * i / bendSteps).toFloat() // 0 -> PI/2
+            val sx = bendCx - kotlin.math.sin(a) * bendR
+            val sz = bendCz + kotlin.math.cos(a) * bendR
+            val tx = -kotlin.math.cos(a)
+            val tz = -kotlin.math.sin(a)
+            pushStation(sx, tunFloorY, sz, tx, tz, 1f)
+        }
+        // 3) Flat North lead into the continuous slope (-6.98 -> -9.20, y=-3.00)
+        for (i in 1..7) {
+            val f = i / 7f
+            pushStation(tunMidX, tunFloorY, bendCz + (tunMinZFlat - bendCz) * f, 0f, -1f, 1f)
+        }
+        // 4) Smooth continuous underground ramp Segment B (-9.20..-12.05, y=-3.00..-1.62)
+        for (i in 1..10) {
+            val f = i / 10f
+            val cz = tunMinZFlat + (rampMidZ - tunMinZFlat) * f
+            val cy = tunFloorY + (rampMidY - tunFloorY) * f
+            pushStation(tunMidX, cy, cz, 0f, -1f, 1f)
+        }
+        // 5) Smooth continuous upper gravel slope Segment C (-12.05..-13.85, y=-1.62..0.00)
+        for (i in 1..9) {
+            val f = i / 9f
+            val cz = rampMidZ + (rampTopZ - rampMidZ) * f
+            val cy = rampMidY + (rampTopY - rampMidY) * f
+            pushStation(tunMidX, cy, cz, 0f, -1f, 1f - (f * 0.35f).coerceIn(0f, 0.35f))
+        }
+        // 6) Shed hatch mouth level landing (-13.85..-14.18, y=0.00)
+        for (i in 1..2) {
+            val f = i / 2f
+            pushStation(tunMidX, rampTopY, rampTopZ + (hatchEdgeZ - 0.03f - rampTopZ) * f, 0f, -1f, (1f - f) * 0.4f)
+        }
+
+        val earthBucket = mesh.bucket(TextureAtlasBuilder.MAT_MUD_SOIL)
+        val gravelBucket = mesh.bucket(TextureAtlasBuilder.MAT_GRAVEL_PATH)
+        val archHalfW = 0.62f
+        val archWallH = 1.34f
+        val archSegs = 14
+        val floorCols = 5
+
+        fun dirtBump(s: Float, ang: Float, fade: Float): Float {
+            val b = kotlin.math.sin(s * 3.7f + ang * 3.0f) * 0.038f +
+                kotlin.math.cos(s * 7.1f - ang * 5.0f) * 0.024f +
+                kotlin.math.sin(s * 11.9f + ang * 2.0f) * 0.015f
+            return b * fade
+        }
+        fun gravelFloorBump(x: Float, z: Float, endFade: Float): Float {
+            val b = kotlin.math.sin(x * 7.8f + z * 5.2f) * 0.016f +
+                kotlin.math.cos(x * 11.3f - z * 8.7f) * 0.011f +
+                kotlin.math.sin(z * 14.1f + x * 3.4f) * 0.007f
+            return b * endFade
+        }
+
+        val ringCount = stations.size
+        val vxArch = FloatArray(ringCount * (archSegs + 1))
+        val vyArch = FloatArray(ringCount * (archSegs + 1))
+        val vzArch = FloatArray(ringCount * (archSegs + 1))
+        val nxArch = FloatArray(ringCount * (archSegs + 1))
+        val nyArch = FloatArray(ringCount * (archSegs + 1))
+        val nzArch = FloatArray(ringCount * (archSegs + 1))
+        val shadeArch = FloatArray(ringCount * (archSegs + 1))
+
+        val vxFloor = FloatArray(ringCount * (floorCols + 1))
+        val vyFloor = FloatArray(ringCount * (floorCols + 1))
+        val vzFloor = FloatArray(ringCount * (floorCols + 1))
+        val shadeFloor = FloatArray(ringCount * (floorCols + 1))
+
+        for (i in 0 until ringCount) {
+            val st = stations[i]
+            // Right vector R = T x U = (-tz, 0, tx)
+            val rx = -st.tz
+            val rz = st.tx
+            val rowOff = i * (archSegs + 1)
+            for (j in 0..archSegs) {
+                val u = j.toFloat() / archSegs
+                val theta = (u * Math.PI).toFloat() // 0 = right wall base, PI/2 = apex, PI = left wall base
+                val ct = kotlin.math.cos(theta)
+                val sn = kotlin.math.sin(theta)
+                // Taper organic bump near floor edges & portal mouths so floor meets arch walls watertightly
+                val floorTaper = kotlin.math.sin(theta).coerceIn(0f, 1f)
+                val bump = dirtBump(st.arcS, theta, st.portalFade * (0.35f + 0.65f * floorTaper))
+                val hw = archHalfW + bump * 0.85f
+                val hh = archWallH + bump * 0.72f
+                // Slight natural horseshoe rounding (walls bow out modestly near waist height)
+                val localX = ct * hw
+                val localY = (if (sn > 0f) kotlin.math.sqrt(sn) * 0.35f + sn * 0.65f else 0f) * hh
+                val px = st.cx + rx * localX
+                val py = st.cy + localY - (if (j == 0 || j == archSegs) 0.03f else 0f)
+                val pz = st.cz + rz * localX
+                vxArch[rowOff + j] = px
+                vyArch[rowOff + j] = py
+                vzArch[rowOff + j] = pz
+                // Inward radial normal with slight rocky variation
+                val bumpN = kotlin.math.cos(st.arcS * 6.5f + theta * 5.0f) * 0.22f * st.portalFade
+                val inX = -rx * ct + rx * bumpN * 0.3f
+                val inY = -sn + bumpN * 0.25f
+                val inZ = -rz * ct + rz * bumpN * 0.3f
+                val invLen = 1f / kotlin.math.sqrt(inX * inX + inY * inY + inZ * inZ).coerceAtLeast(1e-4f)
+                nxArch[rowOff + j] = inX * invLen
+                nyArch[rowOff + j] = inY * invLen
+                nzArch[rowOff + j] = inZ * invLen
+                // Subtle AO darkening toward the floor corners and warm earthen variation
+                val ao = 0.56f + 0.28f * sn + dirtBump(st.arcS * 1.4f, theta + 0.7f, 1f) * 2.2f
+                shadeArch[rowOff + j] = ao.coerceIn(0.38f, 0.88f)
+            }
+
+            val fOff = i * (floorCols + 1)
+            for (k in 0..floorCols) {
+                val u = k.toFloat() / floorCols // 0 = left (-rx), 1 = right (+rx)
+                val centered = (u * 2f - 1f)
+                val xLocal = centered * (archHalfW + 0.04f)
+                val px = st.cx + rx * xLocal
+                val pz = st.cz + rz * xLocal
+                val edgeCup = centered * centered * 0.018f
+                val b = gravelFloorBump(px, pz, st.portalFade)
+                vxFloor[fOff + k] = px
+                vyFloor[fOff + k] = st.cy + b + edgeCup
+                vzFloor[fOff + k] = pz
+                shadeFloor[fOff + k] = (0.76f + b * 4.5f - edgeCup * 4.0f).coerceIn(0.55f, 0.94f)
+            }
+        }
+
+        // Emit rounded bumpy earthen arch walls & ceiling (strictly inward-facing CCW winding)
+        for (i in 0 until ringCount - 1) {
+            val s0 = stations[i].arcS * 0.85f
+            val s1 = stations[i + 1].arcS * 0.85f
+            val r0 = i * (archSegs + 1)
+            val r1 = (i + 1) * (archSegs + 1)
+            for (j in 0 until archSegs) {
+                val v0 = j.toFloat() / archSegs * 2.4f
+                val v1 = (j + 1).toFloat() / archSegs * 2.4f
+                val i00 = r0 + j
+                val i01 = r0 + j + 1
+                val i11 = r1 + j + 1
+                val i10 = r1 + j
+                val sh00 = shadeArch[i00]
+                val sh01 = shadeArch[i01]
+                val sh11 = shadeArch[i11]
+                val sh10 = shadeArch[i10]
+                earthBucket.addQuadWithNormals(
+                    vxArch[i00], vyArch[i00], vzArch[i00], nxArch[i00], nyArch[i00], nzArch[i00], s0, v0, sh00 * 0.82f, sh00 * 0.68f, sh00 * 0.56f,
+                    vxArch[i01], vyArch[i01], vzArch[i01], nxArch[i01], nyArch[i01], nzArch[i01], s0, v1, sh01 * 0.82f, sh01 * 0.68f, sh01 * 0.56f,
+                    vxArch[i11], vyArch[i11], vzArch[i11], nxArch[i11], nyArch[i11], nzArch[i11], s1, v1, sh11 * 0.82f, sh11 * 0.68f, sh11 * 0.56f,
+                    vxArch[i10], vyArch[i10], vzArch[i10], nxArch[i10], nyArch[i10], nzArch[i10], s1, v0, sh10 * 0.82f, sh10 * 0.68f, sh10 * 0.56f
                 )
             }
-            // Side earthen/timber walls & low crouch-only ceiling cap
-            val stepBot = minOf(baseY0, baseY1) - 0.24f
-            val ceilBot = (baseY1 + 1.40f).coerceAtMost(1.38f)
-            addBox(tunMinX - 0.14f, stepBot, z1, tunMinX, 1.48f, z0, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = true, blocksLos = true)
-            addBox(tunMaxX, stepBot, z1, tunMaxX + 0.14f, 1.48f, z0, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = true, blocksLos = true)
-            addBox(tunMinX, ceilBot, z1, tunMaxX, ceilBot + 0.10f, z0, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = true, blocksLos = true)
-            // Timber shoring rib posts every 4 segments for improved tunnel realism
-            if (iz % 4 == 0 && iz > 0) {
-                addBox(tunMinX, baseY0 - 0.04f, z0 - 0.04f, tunMinX + 0.05f, ceilBot, z0 + 0.04f, TextureAtlasBuilder.TILE_MAHOGANY, Triple(0.46f, 0.36f, 0.28f), collide = false)
-                addBox(tunMaxX - 0.05f, baseY0 - 0.04f, z0 - 0.04f, tunMaxX, ceilBot, z0 + 0.04f, TextureAtlasBuilder.TILE_MAHOGANY, Triple(0.46f, 0.36f, 0.28f), collide = false)
-                addBox(tunMinX, ceilBot - 0.06f, z0 - 0.04f, tunMaxX, ceilBot, z0 + 0.04f, TextureAtlasBuilder.TILE_MAHOGANY, Triple(0.46f, 0.36f, 0.28f), collide = false)
+
+            // Emit continuous sloped backyard gravel floor (strictly upward +Y CCW winding)
+            val f0 = i * (floorCols + 1)
+            val f1 = (i + 1) * (floorCols + 1)
+            for (k in 0 until floorCols) {
+                val u0 = k.toFloat() / floorCols * 1.15f
+                val u1 = (k + 1).toFloat() / floorCols * 1.15f
+                val k00 = f0 + k
+                val k01 = f0 + k + 1
+                val k11 = f1 + k + 1
+                val k10 = f1 + k
+                val g00 = shadeFloor[k00]
+                val g01 = shadeFloor[k01]
+                val g11 = shadeFloor[k11]
+                val g10 = shadeFloor[k10]
+                gravelBucket.addQuadWithNormals(
+                    vxFloor[k00], vyFloor[k00], vzFloor[k00], 0f, 1f, 0f, u0, s0, g00 * 0.92f, g00 * 0.90f, g00 * 0.86f,
+                    vxFloor[k01], vyFloor[k01], vzFloor[k01], 0f, 1f, 0f, u1, s0, g01 * 0.92f, g01 * 0.90f, g01 * 0.86f,
+                    vxFloor[k11], vyFloor[k11], vzFloor[k11], 0f, 1f, 0f, u1, s1, g11 * 0.92f, g11 * 0.90f, g11 * 0.86f,
+                    vxFloor[k10], vyFloor[k10], vzFloor[k10], 0f, 1f, 0f, u0, s1, g10 * 0.92f, g10 * 0.90f, g10 * 0.86f
+                )
             }
         }
-        // Bumpy gravel top landing inside shed hatch (-14.15..-13.85) seamlessly meeting backyard gravel
-        for (ix in 0 until segCXSteps) {
-            val u0 = ix.toFloat() / segCXSteps
-            val u1 = (ix + 1).toFloat() / segCXSteps
-            val x0 = tunMinX + tunW * u0
-            val x1 = tunMinX + tunW * u1
-            val b0 = tunnelGravelBump(x0, -14.0f, 0.35f)
-            val b1 = tunnelGravelBump(x1, -14.0f, 0.35f)
-            gravelBucket.addQuadWithNormals(
-                x0, b0, hatchEdgeZ, 0f, 1f, 0f, x0 * 0.85f, hatchEdgeZ * 0.85f, 0.76f, 0.74f, 0.70f,
-                x1, b1, hatchEdgeZ, 0f, 1f, 0f, x1 * 0.85f, hatchEdgeZ * 0.85f, 0.76f, 0.74f, 0.70f,
-                x1, 0.0f, rampTopZ, 0f, 1f, 0f, x1 * 0.85f, rampTopZ * 0.85f, 0.78f, 0.76f, 0.72f,
-                x0, 0.0f, rampTopZ, 0f, 1f, 0f, x0 * 0.85f, rampTopZ * 0.85f, 0.78f, 0.76f, 0.72f
+
+        // Seamless arched earthen portal collar framing the Basement West wall opening (faces +X into Basement)
+        val bOff = 0
+        val bOuterZ0 = -6.54f
+        val bOuterZ1 = -5.26f
+        val bOuterTopY = -1.62f
+        val bX = -6.11f
+        for (j in 0 until archSegs) {
+            val i0 = bOff + j
+            val i1 = bOff + j + 1
+            val a0 = j.toFloat() / archSegs
+            val a1 = (j + 1).toFloat() / archSegs
+            val ox0 = bOuterZ1 + (bOuterZ0 - bOuterZ1) * a0
+            val ox1 = bOuterZ1 + (bOuterZ0 - bOuterZ1) * a1
+            val oy0 = if (a0 in 0.16f..0.84f) bOuterTopY else tunFloorY + (bOuterTopY - tunFloorY) * (if (a0 < 0.16f) a0 / 0.16f else (1f - a0) / 0.16f)
+            val oy1 = if (a1 in 0.16f..0.84f) bOuterTopY else tunFloorY + (bOuterTopY - tunFloorY) * (if (a1 < 0.16f) a1 / 0.16f else (1f - a1) / 0.16f)
+            earthBucket.addQuadWithNormals(
+                bX, vyArch[i0], vzArch[i0], 1f, 0f, 0f, a0, 0f, 0.56f, 0.46f, 0.38f,
+                bX, vyArch[i1], vzArch[i1], 1f, 0f, 0f, a1, 0f, 0.56f, 0.46f, 0.38f,
+                bX, oy1, ox1, 1f, 0f, 0f, a1, 0.35f, 0.48f, 0.39f, 0.32f,
+                bX, oy0, ox0, 1f, 0f, 0f, a0, 0.35f, 0.48f, 0.39f, 0.32f
             )
         }
-        addBox(tunMinX - 0.14f, 0.00f, hatchEdgeZ, tunMinX, 1.48f, rampTopZ, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = true, blocksLos = true)
-        addBox(tunMaxX, 0.00f, hatchEdgeZ, tunMaxX + 0.14f, 1.48f, rampTopZ, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = true, blocksLos = true)
-        addBox(tunMinX, 1.36f, hatchEdgeZ, tunMaxX, 1.48f, rampTopZ, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = true, blocksLos = true)
-        // Rustic dark-timber bulkhead hatch collar & crouch-height entry lintel beam (non-overlapping with step caps!)
-        addBox(tunMinX - 0.16f, 0.004f, hatchEdgeZ - 0.12f, tunMaxX + 0.16f, 0.06f, hatchEdgeZ - 0.004f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false)
-        addBox(tunMinX - 0.14f, 0.062f, hatchEdgeZ - 0.12f, tunMinX, 1.48f, hatchEdgeZ - 0.004f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = true, blocksLos = true)
-        addBox(tunMaxX, 0.062f, hatchEdgeZ - 0.12f, tunMaxX + 0.14f, 1.48f, hatchEdgeZ - 0.004f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = true, blocksLos = true)
-        addBox(tunMinX - 0.16f, 1.36f, hatchEdgeZ - 0.12f, tunMaxX + 0.16f, 1.48f, hatchEdgeZ - 0.004f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = true, blocksLos = true)
-        // Subtle glowing caged amber bulkhead bulbs lighting the tunnel bend, mid-ramp, and shed mouth
+
+        // Solid Shed-to-Tunnel earthen portal surround & enclosing mound (faces -Z into Shed + solid outer walls/roof so ZERO see-through!)
+        val sOff = (ringCount - 1) * (archSegs + 1)
+        val shedFaceZ = hatchEdgeZ - 0.03f
+        val shedCollarMinX = tunMinX - 0.26f
+        val shedCollarMaxX = tunMaxX + 0.26f
+        val shedCollarTopY = 1.48f
+        val shedBackZ = rampMidZ - 0.05f
+        for (j in 0 until archSegs) {
+            val i0 = sOff + j
+            val i1 = sOff + j + 1
+            val a0 = j.toFloat() / archSegs
+            val a1 = (j + 1).toFloat() / archSegs
+            val ox0 = shedCollarMaxX + (shedCollarMinX - shedCollarMaxX) * a0
+            val ox1 = shedCollarMaxX + (shedCollarMinX - shedCollarMaxX) * a1
+            val oy0 = if (a0 in 0.18f..0.82f) shedCollarTopY else (shedCollarTopY * (if (a0 < 0.18f) a0 / 0.18f else (1f - a0) / 0.18f))
+            val oy1 = if (a1 in 0.18f..0.82f) shedCollarTopY else (shedCollarTopY * (if (a1 < 0.18f) a1 / 0.18f else (1f - a1) / 0.18f))
+            // Front portal collar facing North (-Z) directly toward player inside Tool Shed
+            earthBucket.addQuadWithNormals(
+                vxArch[i0], vyArch[i0], shedFaceZ, 0f, 0f, -1f, a0, 0f, 0.56f, 0.46f, 0.38f,
+                vxArch[i1], vyArch[i1], shedFaceZ, 0f, 0f, -1f, a1, 0f, 0.56f, 0.46f, 0.38f,
+                ox1, oy1, shedFaceZ, 0f, 0f, -1f, a1, 0.4f, 0.46f, 0.37f, 0.30f,
+                ox0, oy0, shedFaceZ, 0f, 0f, -1f, a0, 0.4f, 0.46f, 0.37f, 0.30f
+            )
+            // Back side of collar ring facing South (+Z) so zero backface peeking from the South wall
+            earthBucket.addQuadWithNormals(
+                ox0, oy0, shedFaceZ + 0.18f, 0f, 0f, 1f, a0, 0.4f, 0.42f, 0.34f, 0.28f,
+                ox1, oy1, shedFaceZ + 0.18f, 0f, 0f, 1f, a1, 0.4f, 0.42f, 0.34f, 0.28f,
+                vxArch[i1], vyArch[i1], shedFaceZ + 0.18f, 0f, 0f, 1f, a1, 0f, 0.50f, 0.40f, 0.33f,
+                vxArch[i0], vyArch[i0], shedFaceZ + 0.18f, 0f, 0f, 1f, a0, 0f, 0.50f, 0.40f, 0.33f
+            )
+        }
+        // Solid outer earthen casing walls, back endwall, and dirt cap placed strictly outside archHalfW (zero intrusion!)
+        addBox(shedCollarMinX, -0.25f, shedFaceZ, tunMidX - archHalfW - 0.02f, shedCollarTopY, shedBackZ, TextureAtlasBuilder.MAT_MUD_SOIL, Triple(0.56f, 0.46f, 0.38f), collide = false)
+        addBox(tunMidX + archHalfW + 0.02f, -0.25f, shedFaceZ, shedCollarMaxX, shedCollarTopY, shedBackZ, TextureAtlasBuilder.MAT_MUD_SOIL, Triple(0.56f, 0.46f, 0.38f), collide = false)
+        addBox(shedCollarMinX, shedCollarTopY - 0.12f, shedFaceZ, shedCollarMaxX, shedCollarTopY, shedBackZ, TextureAtlasBuilder.MAT_MUD_SOIL, Triple(0.52f, 0.42f, 0.34f), collide = false)
+        addBox(shedCollarMinX, -0.25f, shedBackZ - 0.14f, shedCollarMaxX, shedCollarTopY, shedBackZ + 0.02f, TextureAtlasBuilder.MAT_MUD_SOIL, Triple(0.48f, 0.39f, 0.32f), collide = false)
+        // Flush low gravel threshold strip meeting shed dirt floor seamlessly at z=-14.22..-14.15
+        gravelBucket.addQuadWithNormals(
+            tunMinX - 0.06f, 0.004f, shedFaceZ - 0.08f, 0f, 1f, 0f, 0f, 0f, 0.78f, 0.76f, 0.72f,
+            tunMaxX + 0.06f, 0.004f, shedFaceZ - 0.08f, 0f, 1f, 0f, 1.1f, 0f, 0.78f, 0.76f, 0.72f,
+            tunMaxX + 0.06f, 0.002f, shedFaceZ + 0.06f, 0f, 1f, 0f, 1.1f, 0.25f, 0.76f, 0.74f, 0.70f,
+            tunMinX - 0.06f, 0.002f, shedFaceZ + 0.06f, 0f, 1f, 0f, 0f, 0.25f, 0.76f, 0.74f, 0.70f
+        )
+
+        // Subtle glowing caged amber bulkhead bulbs tucked along the upper rounded ceiling
         mesh.addRoundedDome(-7.70f, tunCeilY - 0.04f, -5.90f, 0.065f, 0.045f, 0.065f, 3, 8, 1.0f, 0.90f, 0.72f, TextureAtlasBuilder.TILE_LAMP_GLOW)
         mesh.addRoundedDome(-7.70f, -1.00f, -10.65f, 0.065f, 0.045f, 0.065f, 3, 8, 1.0f, 0.90f, 0.72f, TextureAtlasBuilder.TILE_LAMP_GLOW)
-        mesh.addRoundedDome(-7.70f, 1.32f, -13.55f, 0.062f, 0.042f, 0.062f, 3, 8, 1.0f, 0.88f, 0.68f, TextureAtlasBuilder.TILE_LAMP_GLOW)
+        mesh.addRoundedDome(-7.70f, 1.28f, -13.55f, 0.062f, 0.042f, 0.062f, 3, 8, 1.0f, 0.88f, 0.68f, TextureAtlasBuilder.TILE_LAMP_GLOW)
 
         // Well (X: 5.5, Z: -14.5) — Seamless Watertight Cut-Stone Masonry Shaft (ZERO overlapping blocks / zero z-fighting!)
         val wellCx = 5.5f
@@ -2199,18 +2397,18 @@ object HouseLayoutBuilder {
         fun canItemFit(type: ItemType, size: ContainerSize): Boolean = when (size) {
             ContainerSize.DRAWER -> type !in setOf(
                 ItemType.CROWBAR, ItemType.WRENCH, ItemType.TABLE_LAMP,
-                ItemType.CERAMIC_VASE, ItemType.VINTAGE_RADIO, ItemType.BRASS_CANDLESTICK, ItemType.METAL_KETTLE
+                ItemType.VINTAGE_RADIO, ItemType.BRASS_CANDLESTICK, ItemType.METAL_KETTLE
             )
             ContainerSize.WELL_BUCKET -> type !in setOf(
                 ItemType.CROWBAR, ItemType.WRENCH, ItemType.TABLE_LAMP,
-                ItemType.CERAMIC_VASE, ItemType.VINTAGE_RADIO, ItemType.BRASS_CANDLESTICK, ItemType.METAL_KETTLE
+                ItemType.VINTAGE_RADIO, ItemType.BRASS_CANDLESTICK, ItemType.METAL_KETTLE
             )
             ContainerSize.SMALL_CUPBOARD -> type !in setOf(
                 ItemType.CROWBAR, ItemType.WRENCH, ItemType.TABLE_LAMP,
-                ItemType.CERAMIC_VASE, ItemType.VINTAGE_RADIO, ItemType.BRASS_CANDLESTICK
+                ItemType.VINTAGE_RADIO, ItemType.BRASS_CANDLESTICK
             )
             ContainerSize.MEDIUM_CUPBOARD -> type !in setOf(
-                ItemType.TABLE_LAMP, ItemType.CERAMIC_VASE, ItemType.VINTAGE_RADIO, ItemType.BRASS_CANDLESTICK
+                ItemType.TABLE_LAMP, ItemType.VINTAGE_RADIO, ItemType.BRASS_CANDLESTICK
             )
             ContainerSize.LARGE_CUPBOARD, ContainerSize.SAFE, ContainerSize.TABLETOP -> true
         }
@@ -2395,7 +2593,6 @@ object HouseLayoutBuilder {
 
         // Sparingly populate decor props (~38% of open slots, capped kettles/mugs to reduce clutter)
         val allDecorPool = listOf(
-            ItemType.CERAMIC_VASE,
             ItemType.VINTAGE_RADIO,
             ItemType.BRASS_CANDLESTICK,
             ItemType.METAL_KETTLE,
@@ -2590,9 +2787,9 @@ object HouseLayoutBuilder {
     }
 
     fun getFootstepSurface(pos: Vec3): FootstepSurface {
-        // Shed gravel tunnel slope & landing use gritty gravel footsteps
-        if (pos.x in -8.35f..-7.05f && pos.z in -14.25f..-9.20f && pos.y < 0.35f) return FootstepSurface.GRAVEL
-        if (pos.x in -8.35f..-7.05f && pos.z in -9.20f..-5.20f && pos.y < -0.10f) return FootstepSurface.STONE
+        // Entire underground tunnel (L-bend, flat run, continuous ramp, and shed landing) uses gravel footsteps
+        if (pos.x in -8.35f..-7.05f && pos.z in -14.25f..-5.20f && pos.y < 0.35f) return FootstepSurface.GRAVEL
+        if (pos.x in -8.35f..-5.95f && pos.z in -6.55f..-5.20f && pos.y < -1.1f) return FootstepSurface.GRAVEL
         if (pos.y < -1.1f) return FootstepSurface.STONE
         if (pos.z > 9.6f) return FootstepSurface.STONE
         if (pos.z < -9.05f && pos.y < 2.3f) return FootstepSurface.GRAVEL

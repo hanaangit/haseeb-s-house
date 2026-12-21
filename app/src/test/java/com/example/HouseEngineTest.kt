@@ -1614,13 +1614,13 @@ class HouseEngineTest {
         val propRngField = engine.javaClass.getDeclaredField("propRng")
         propRngField.isAccessible = true
 
-        // 1. Round CERAMIC_VASE bounces and rolls smoothly along the ground before settling
+        // 1. Round TABLE_LAMP bounces and rolls smoothly along the ground before settling
         propRngField.set(engine, kotlin.random.Random(100L))
         posField.set(engine, Vec3(0f, 0f, 5.2f))
         yawField.setFloat(engine, 180f) // +Z? Wait yaw=180 faces +Z toward porch/foyer or wait: -sin(180)=0, -cos(180)=+1 -> +Z! Let's throw toward -Z (yaw=0 -> z=5.2 -> 0)
         yawField.setFloat(engine, 0f)
         pitchField.setFloat(engine, -10f)
-        heldField.set(engine, ItemType.CERAMIC_VASE)
+        heldField.set(engine, ItemType.TABLE_LAMP)
         chargesField.setInt(engine, 1)
         assertTrue(engine.throwHeldItem())
 
@@ -1638,9 +1638,9 @@ class HouseEngineTest {
                 rollEndZ = active.pos.z
             }
         }
-        assertTrue("Thrown vase must enter grounded rolling phase", sawGroundedRoll)
+        assertTrue("Thrown lamp must enter grounded rolling phase", sawGroundedRoll)
         assertTrue(
-            "Rolling vase must travel noticeably across the floor (rolled ${kotlin.math.abs(rollEndZ - rollStartZ)}m)",
+            "Rolling lamp must travel noticeably across the floor (rolled ${kotlin.math.abs(rollEndZ - rollStartZ)}m)",
             kotlin.math.abs(rollEndZ - rollStartZ) > 0.20f
         )
 
@@ -1773,7 +1773,6 @@ class HouseEngineTest {
     fun bundledObjModelsAndSculptedMeshShapesParseCleanly() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val objPaths = listOf(
-            "models/ceramic_vase.obj" to 0.34f,
             "models/crowbar.obj" to 0.45f,
             "models/adjustable_wrench.obj" to 0.375f
         )
@@ -2087,7 +2086,6 @@ class HouseEngineTest {
         val disallowedInDrawersAndWell = setOf(
             ItemType.CROWBAR,
             ItemType.WRENCH,
-            ItemType.CERAMIC_VASE,
             ItemType.TABLE_LAMP,
             ItemType.VINTAGE_RADIO,
             ItemType.BRASS_CANDLESTICK,
@@ -2096,7 +2094,6 @@ class HouseEngineTest {
         val disallowedInSmallCupboards = setOf(
             ItemType.CROWBAR,
             ItemType.WRENCH,
-            ItemType.CERAMIC_VASE,
             ItemType.TABLE_LAMP,
             ItemType.VINTAGE_RADIO,
             ItemType.BRASS_CANDLESTICK
@@ -2201,7 +2198,7 @@ class HouseEngineTest {
 
         // Across multiple seeds, Iron Safe and Well MUST always hold usable escape/defense items (never empty, never decor)
         val decorTypes = setOf(
-            ItemType.CERAMIC_VASE, ItemType.METAL_KETTLE, ItemType.VINTAGE_RADIO,
+            ItemType.METAL_KETTLE, ItemType.VINTAGE_RADIO,
             ItemType.BRASS_CANDLESTICK, ItemType.PORCELAIN_MUG, ItemType.TABLE_LAMP
         )
         for (s in listOf(1L, 7L, 42L, 99L, 2025L)) {
@@ -2384,7 +2381,6 @@ class HouseEngineTest {
             ItemType.PEPPER_SPRAY to MeshShapes.buildPepperSpray(),
             ItemType.SHOCK_TASER to MeshShapes.buildShockTaser(),
             ItemType.TABLE_LAMP to MeshShapes.buildTableLamp(),
-            ItemType.CERAMIC_VASE to MeshShapes.buildCeramicVaseFallback(),
             ItemType.METAL_KETTLE to MeshShapes.buildMetalKettle(),
             ItemType.VINTAGE_RADIO to MeshShapes.buildVintageRadio(),
             ItemType.BRASS_CANDLESTICK to MeshShapes.buildBrassCandlestick(),
@@ -2673,7 +2669,7 @@ class HouseEngineTest {
         val (tunRoom, tunFloor) = HouseLayoutBuilder.getRoomAndFloorName(Vec3(-7.70f, -2.5f, -8.50f))
         assertEquals("Basement Tunnel", tunRoom)
         assertEquals("Underground", tunFloor)
-        assertEquals(FootstepSurface.STONE, HouseLayoutBuilder.getFootstepSurface(Vec3(-7.70f, -2.5f, -8.50f)))
+        assertEquals(FootstepSurface.GRAVEL, HouseLayoutBuilder.getFootstepSurface(Vec3(-7.70f, -2.5f, -8.50f)))
 
         repeat(240) { moveMethod.invoke(engine, 0f, -0.05f) }
         val shedPos = posField.get(engine) as Vec3
@@ -2879,7 +2875,7 @@ class HouseEngineTest {
 
         assertTrue("Day 1 catch must enter collapsing state", engine.isCollapsing)
         assertTrue("Day 1 catch must activate plea sequence first", engine.isDay1PleaActive)
-        assertEquals("Haseeb, please forgive me", engine.day1PleaSubtitle)
+        assertEquals("YOU: Haseeb, please forgive me", engine.day1PleaSubtitle)
         assertEquals("Knockout flash must remain clear during plea", 0f, engine.knockoutFlashAlpha, 0.001f)
         assertEquals("Haseeb must NOT swing during Day 1 plea", 0f, engine.haseebSnapshot.knockoutSwingDeg, 0.001f)
 
@@ -2903,6 +2899,42 @@ class HouseEngineTest {
         assertTrue("After knockout swing completes, game advances to Day 2", transitionedToDay2)
         assertEquals(2, engine.currentDay)
         assertFalse(engine.isDay1PleaActive)
+
+        audio.release()
+    }
+
+    @Test
+    fun chaseDucksActiveBackgroundAudioEventInsteadOfCuttingItOff() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val audio = GameAudioEngine(context)
+        audio.resetHorrorEventState()
+
+        val momPlayingField = audio.javaClass.getDeclaredField("isMomWherePlaying")
+        momPlayingField.isAccessible = true
+        val duckField = audio.javaClass.getDeclaredField("currentAmbientDuck")
+        duckField.isAccessible = true
+
+        momPlayingField.setBoolean(audio, true)
+        assertTrue(audio.isMomAudioPlaying)
+        assertEquals(1.0f, duckField.getFloat(audio), 0.001f)
+
+        // Starting a chase must keep the active audio event alive and fade duck gain quieter
+        audio.setHuntMusicActive(true)
+        assertTrue("Active background audio event must NOT be cut off when chase starts", audio.isMomWherePlaying)
+        Thread.sleep(600L)
+        assertTrue(
+            "Background audio event must duck quieter during chase (got ${duckField.getFloat(audio)})",
+            duckField.getFloat(audio) <= GameAudioEngine.HUNT_AMBIENT_DUCK_GAIN + 0.05f
+        )
+
+        // Stopping the chase must fade duck gain smoothly back up to 1.0
+        audio.setHuntMusicActive(false)
+        assertTrue("Active background audio event must remain alive after chase stops", audio.isMomWherePlaying)
+        Thread.sleep(950L)
+        assertTrue(
+            "Background audio event must fade back in after chase ends (got ${duckField.getFloat(audio)})",
+            duckField.getFloat(audio) >= 0.95f
+        )
 
         audio.release()
     }

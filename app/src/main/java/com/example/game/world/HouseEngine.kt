@@ -190,6 +190,9 @@ class HouseEngine(
     private var hideCamFromPos = Vec3(0f, 0f, 0f)
     private var pullStartPos = Vec3(0f, 0f, 0f)
     private var pullEndPos = Vec3(0f, 0f, 0f)
+    private var catchStartPos = Vec3(0f, 0f, 0f)
+    private var catchTargetPos = Vec3(0f, 0f, 0f)
+    private var catchStartEyeHeight = 1.62f
 
     var trappedTimer = 0f
         private set
@@ -844,7 +847,7 @@ class HouseEngine(
                                 restRollDeg = swapRest.rollDeg
                             )
                         )
-                        emitNoise(playerPos, radius = 5.5f, intensity = 0.45f, label = "Swapped item")
+                        emitNoise(playerPos, radius = 14.0f, intensity = 0.85f, label = "Dropped ${prev.displayName}")
                     }
                     audioEngine.playPickupItem()
                 }
@@ -1066,13 +1069,20 @@ class HouseEngine(
 
                 if (isDay1PleaActive) {
                     day1PleaTimer += dt
-                    eyeHeight = 1.62f
+                    val grabT = (day1PleaTimer / 0.48f).coerceIn(0f, 1f)
+                    val grabEase = grabT * grabT * (3f - 2f * grabT)
+                    playerPos = Vec3(
+                        catchStartPos.x + (catchTargetPos.x - catchStartPos.x) * grabEase,
+                        catchStartPos.y + (catchTargetPos.y - catchStartPos.y) * grabEase,
+                        catchStartPos.z + (catchTargetPos.z - catchStartPos.z) * grabEase
+                    )
+                    eyeHeight = catchStartEyeHeight + (1.62f - catchStartEyeHeight) * grabEase
                     val eyeToHaseebY = (hPos.y + 1.62f) - (playerPos.y + eyeHeight)
                     val horizDist = sqrt(toH.x * toH.x + toH.z * toH.z).coerceAtLeast(0.05f)
                     val targetPitch = Math.toDegrees(atan2(eyeToHaseebY.toDouble(), horizDist.toDouble())).toFloat().coerceIn(-35f, 35f)
-                    yawDeg = (yawDeg + diff * (dt * 22f).coerceAtMost(1f) + 360f) % 360f
-                    pitchDeg += (targetPitch - pitchDeg) * (dt * 20f).coerceAtMost(1f)
-                    cameraRollDeg = 0f
+                    yawDeg = (yawDeg + diff * (dt * (8f + grabEase * 10f)).coerceAtMost(1f) + 360f) % 360f
+                    pitchDeg += (targetPitch - pitchDeg) * (dt * (8f + grabEase * 10f)).coerceAtMost(1f)
+                    cameraRollDeg = sin(grabT * PI).toFloat() * 5.0f
                     knockoutFlashAlpha = 0f
                     haseebController.onTick(dt, playerPos, false, false) {}
 
@@ -1162,7 +1172,7 @@ class HouseEngine(
             elapsedTimeSec += dt
             taserCooldownSec = (taserCooldownSec - dt).coerceAtLeast(0f)
             stunFlashAlpha = (stunFlashAlpha - dt * 1.9f).coerceAtLeast(0f)
-            noiseLevel = (noiseLevel - dt * 0.40f).coerceAtLeast(0f)
+            noiseLevel = (noiseLevel - dt * 0.26f).coerceAtLeast(0f)
             if (hideCamBlending) {
                 hideCamBlendTimer += dt
                 if (hideCamBlendTimer >= hideCamBlendDuration) {
@@ -1326,7 +1336,11 @@ class HouseEngine(
                                         surface = HouseLayoutBuilder.getFootstepSurface(playerPos)
                                     )
                                     if (!crouching && !modGhostMode) {
-                                        emitNoise(playerPos, radius = 4.2f, intensity = 0.26f, label = "Movement")
+                                        val stepIntensity = if (isChasedByHaseeb) 0.62f else 0.42f
+                                        emitNoise(playerPos, radius = if (isChasedByHaseeb) 6.0f else 4.2f, intensity = stepIntensity, label = "Movement")
+                                    } else if (crouching && !modGhostMode) {
+                                        // Faint visual meter feedback for crouch steps without alerting Haseeb
+                                        noiseLevel = maxOf(noiseLevel, 0.14f)
                                     }
                                 }
                             }
@@ -1447,13 +1461,29 @@ class HouseEngine(
                             playerMode = PlayerMode.STANDING
                         } else {
                             wasPulledFromHiding = false
+                            catchStartPos = playerPos
+                            catchStartEyeHeight = eyeHeight
                             val hPos = haseebController.snapshot.position
                             val sep = playerPos - hPos
                             val dist = sep.horizontalDistTo(Vec3(0f, 0f, 0f))
-                            val desiredDist = if (currentDay == 1 && !day1PleaPlayed) 1.22f else 1.05f
-                            if (dist < desiredDist - 0.06f && dist > 0.02f) {
-                                val push = (desiredDist - dist)
-                                moveWithCollision((sep.x / dist) * push, (sep.z / dist) * push)
+                            val desiredDist = if (currentDay == 1 && !day1PleaPlayed) 1.18f else 1.05f
+                            if (currentDay == 1 && !day1PleaPlayed) {
+                                val hRad = Math.toRadians(haseebController.snapshot.yawDeg.toDouble())
+                                val nx = if (dist > 0.05f) sep.x / dist else sin(hRad).toFloat()
+                                val nz = if (dist > 0.05f) sep.z / dist else cos(hRad).toFloat()
+                                val candX = hPos.x + nx * desiredDist
+                                val candZ = hPos.z + nz * desiredDist
+                                catchTargetPos = if (!collidesAt(candX, candZ, 0.30f, playerPos.y + 0.15f, playerPos.y + 1.75f)) {
+                                    Vec3(candX, playerPos.y, candZ)
+                                } else {
+                                    playerPos
+                                }
+                            } else {
+                                catchTargetPos = playerPos
+                                if (dist < desiredDist - 0.06f && dist > 0.02f) {
+                                    val push = (desiredDist - dist)
+                                    moveWithCollision((sep.x / dist) * push, (sep.z / dist) * push)
+                                }
                             }
                         }
                         trappedTimer = 0f
@@ -1514,12 +1544,22 @@ class HouseEngine(
 
     private fun startDay1PleaSequence() {
         isDay1PleaActive = true
-        day1PleaSubtitle = "Haseeb, please forgive me"
+        day1PleaSubtitle = "YOU: Haseeb, please forgive me"
         day1PleaTimer = 0f
         day1PleaAudioCompleted = false
         knockoutFlashAlpha = 0f
-        cameraRollDeg = 0f
-        eyeHeight = 1.62f
+        if (wasPulledFromHiding) {
+            catchStartPos = playerPos
+            catchStartEyeHeight = eyeHeight
+            val hPos = haseebController.snapshot.position
+            val sep = playerPos - hPos
+            val dist = sep.horizontalDistTo(Vec3(0f, 0f, 0f)).coerceAtLeast(0.05f)
+            val candX = hPos.x + (sep.x / dist) * 1.18f
+            val candZ = hPos.z + (sep.z / dist) * 1.18f
+            catchTargetPos = if (!collidesAt(candX, candZ, 0.30f, playerPos.y + 0.15f, playerPos.y + 1.75f)) {
+                Vec3(candX, playerPos.y, candZ)
+            } else playerPos
+        }
         haseebController.beginCatchStareHold()
         val started = audioEngine.playDay1ForgivePlea {
             day1PleaAudioCompleted = true
@@ -2549,7 +2589,7 @@ class HouseEngine(
             frontPadlockBox.rayIntersect(origin, dir, bestDist)?.let { hit ->
                 if (hit < bestDist && !isTargetOccluded(origin, dir, hit, Vec3(0.52f, 0.92f, 9.28f), excludeDoorId = "door_front_exit")) {
                     bestDist = hit
-                    bestTarget = InteractTarget.LockTarget(EscapeLockId.FRONT_PADLOCK, "Padlock (Padlock Key)", true)
+                    bestTarget = InteractTarget.LockTarget(EscapeLockId.FRONT_PADLOCK, "Padlock (Front Door Padlock Key)", true)
                 }
             }
         }
@@ -2589,7 +2629,7 @@ class HouseEngine(
             gatePadlockBox.rayIntersect(origin, dir, bestDist)?.let { hit ->
                 if (hit < bestDist && !isTargetOccluded(origin, dir, hit, Vec3(gateA.x + 0.68f, gateA.y + 0.96f, gateA.z + 0.12f), excludeDoorId = "door_backyard_gate")) {
                     bestDist = hit
-                    bestTarget = InteractTarget.LockTarget(EscapeLockId.BACKYARD_PADLOCK, "Gate Padlock (Gate Key)", true)
+                    bestTarget = InteractTarget.LockTarget(EscapeLockId.BACKYARD_PADLOCK, "Gate Padlock (Backyard Gate Key)", true)
                 }
             }
         }
@@ -2720,14 +2760,14 @@ class HouseEngine(
             }
             DoorLockType.FRONT_EXIT -> when {
                 frontLocks.allUnlocked -> (if (door.isOpen) "Close Front Exit" else "Open Front Exit!") to true
-                heldItem == ItemType.PADLOCK_KEY && !frontLocks.padlockUnlocked -> "Unlock Padlock (Padlock Key)" to true
+                heldItem == ItemType.PADLOCK_KEY && !frontLocks.padlockUnlocked -> "Unlock Padlock (Front Door Padlock Key)" to true
                 heldItem == ItemType.CROWBAR && !frontLocks.plankRemoved -> "Pry Off Wooden Plank (Crowbar)" to true
                 else -> "Front Exit Sealed (${frontLocks.unlockedCount}/4)" to true
             }
             DoorLockType.BACKYARD_GATE -> when {
                 backyardLocks.allUnlocked -> (if (door.isOpen) "Close Backyard Gate" else "Open Backyard Gate!") to true
                 heldItem == ItemType.WRENCH && !backyardLocks.wrenchUnbolted -> "Unbolt Steel Latch (Wrench)" to true
-                heldItem == ItemType.GATE_KEY && !backyardLocks.gateKeyUnlocked -> "Unlock Gate Padlock (Gate Key)" to true
+                heldItem == ItemType.GATE_KEY && !backyardLocks.gateKeyUnlocked -> "Unlock Gate Padlock (Backyard Gate Key)" to true
                 else -> "Backyard Gate Locked (${backyardLocks.unlockedCount}/2)" to true
             }
         }

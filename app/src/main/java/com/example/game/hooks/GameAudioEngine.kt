@@ -2,7 +2,9 @@ package com.example.game.hooks
 
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.AudioFormat
 import android.media.AudioManager
+import android.media.AudioTrack
 import android.media.MediaPlayer
 import android.media.SoundPool
 import android.media.audiofx.PresetReverb
@@ -43,6 +45,7 @@ class GameAudioEngine(private val context: Context) {
     private var menuFadeJob: Job? = null
     private var huntFadeJob: Job? = null
     private var ambientFadeJob: Job? = null
+    private var ambientDuckFadeJob: Job? = null
     private var pauseFadeJob: Job? = null
     private var randomNoiseJob: Job? = null
 
@@ -68,7 +71,16 @@ class GameAudioEngine(private val context: Context) {
     private var currentAmbientGain = 0f
 
     @Volatile
+    private var currentAmbientDuck = 1f
+
+    @Volatile
     private var currentAmbientPan = 0f
+
+    @Volatile
+    private var currentMomWhereEnv = 0f
+
+    @Volatile
+    private var currentMommyEnv = 0f
 
     @Volatile
     private var listenerX = 0f
@@ -100,7 +112,11 @@ class GameAudioEngine(private val context: Context) {
     private var mommyHorrorPlayer: MediaPlayer? = null
     private var jumpscareScreamPlayer: MediaPlayer? = null
     private var forgivePleaPlayer: MediaPlayer? = null
+    private var momWhereFadeJob: Job? = null
     private var mommyFadeJob: Job? = null
+    private var taserPlayJob: Job? = null
+    @Volatile
+    private var activeTaserTrack: AudioTrack? = null
 
     @Volatile
     var momWherePlayCount: Int = 0
@@ -158,9 +174,17 @@ class GameAudioEngine(private val context: Context) {
         const val INITIAL_HORROR_VOICE_DELAY_SEC = 18f
         const val SHARED_VOICE_GAP_SEC = 12f
         const val JUMPSCARE_CHANCE = 0.60f
+        const val MOM_WHERE_FADE_IN_MS = 450L
+        const val MOM_WHERE_FADE_OUT_MS = 2000L
         const val MOMMY_HORROR_FADE_IN_MS = 450L
         const val MOMMY_HORROR_FADE_OUT_MS = 4000L
+        const val AMBIENT_NOISE_FADE_OUT_MS = 2500L
+        const val HUNT_AMBIENT_DUCK_GAIN = 0.22f
+        const val HUNT_AMBIENT_DUCK_DOWN_MS = 450L
+        const val HUNT_AMBIENT_DUCK_UP_MS = 750L
         private const val RANDOM_VOICE_RATE_PER_SEC = 0.032f
+        private const val TASER_SAMPLE_RATE = 22050
+        private const val TASER_DURATION_SEC = 2.2f
     }
 
     private var soundPool: SoundPool? = null
@@ -282,8 +306,10 @@ class GameAudioEngine(private val context: Context) {
                 val bgV = (v * 0.90f).coerceIn(0f, 1f)
                 startupBgPlayer?.setVolume(bgV, bgV)
                 if (isMomWherePlaying) {
-                    val mv = (0.95f * field).coerceIn(0f, 1f)
-                    momWherePlayer?.setVolume(mv, mv)
+                    applyMomWhereVolume()
+                }
+                if (isMommyHorrorPlaying) {
+                    applyMommyVolume()
                 }
                 if (isForgivePleaPlaying) {
                     val fv = field.coerceIn(0.80f, 1f)
@@ -302,7 +328,7 @@ class GameAudioEngine(private val context: Context) {
             field = value.coerceIn(0f, 1f)
             applyMenuVolume(currentMenuGain * field)
             applyHuntVolume(currentHuntGain * field)
-            applyAmbientVolume(currentAmbientGain * field, currentAmbientPan)
+            applyAmbientVolume(currentAmbientGain * currentAmbientDuck * field, currentAmbientPan)
         }
 
     fun updateSpatialListener(
@@ -466,8 +492,8 @@ class GameAudioEngine(private val context: Context) {
         }
 
         if (active) {
-            // Stop ambient horror voices and random one-shots so chase music never overlaps them
-            stopAllAmbientHorrorAudio()
+            // Smoothly duck any already-playing bg audio event quieter instead of cutting it off
+            fadeAmbientDuckTo(HUNT_AMBIENT_DUCK_GAIN, durationMs = HUNT_AMBIENT_DUCK_DOWN_MS)
             huntFadeJob?.cancel()
             huntFadeJob = null
             runCatching {
@@ -486,6 +512,8 @@ class GameAudioEngine(private val context: Context) {
                 }
             }
         } else {
+            // Smoothly fade any still-playing bg audio event back in once the chase ends
+            fadeAmbientDuckTo(1.0f, durationMs = HUNT_AMBIENT_DUCK_UP_MS)
             fadeHuntGainTo(targetGain = 0f, durationMs = 520L, pauseAtZero = true)
         }
     }
@@ -499,6 +527,7 @@ class GameAudioEngine(private val context: Context) {
         menuFadeJob?.cancel()
         huntFadeJob?.cancel()
         ambientFadeJob?.cancel()
+        ambientDuckFadeJob?.cancel()
         pauseFadeJob?.cancel()
 
         if (immediate) {
@@ -527,7 +556,7 @@ class GameAudioEngine(private val context: Context) {
                 currentAmbientGain = startAmbient * rem
                 applyMenuVolume(currentMenuGain * musicVolume)
                 applyHuntVolume(currentHuntGain * musicVolume)
-                applyAmbientVolume(currentAmbientGain * musicVolume, currentAmbientPan)
+                applyAmbientVolume(currentAmbientGain * currentAmbientDuck * musicVolume, currentAmbientPan)
                 delay(stepDelay)
             }
             if (isPausedOrStopped) {
@@ -564,6 +593,7 @@ class GameAudioEngine(private val context: Context) {
         isPausedOrStopped = false
         pauseFadeJob?.cancel()
         pauseFadeJob = null
+        currentAmbientDuck = if (isHunting) HUNT_AMBIENT_DUCK_GAIN else 1f
         startMenuMusic(inGame = inGame)
         if (inGame) {
             setGameplayRandomNoisesActive(true)
@@ -580,6 +610,8 @@ class GameAudioEngine(private val context: Context) {
         menuFadeJob?.cancel()
         huntFadeJob?.cancel()
         ambientFadeJob?.cancel()
+        ambientDuckFadeJob?.cancel()
+        currentAmbientDuck = 1f
         randomNoiseJob?.cancel()
         isRandomNoisesActive = false
         isHuntMusicPlaying = false
@@ -612,6 +644,7 @@ class GameAudioEngine(private val context: Context) {
         stopStartupAhtmgVoice()
         stopWakeAndDayCues()
         stopAllSpecialHorrorAudio()
+        stopTaserTrack()
 
         runCatching { soundPool?.release() }
         soundPool = null
@@ -883,7 +916,7 @@ class GameAudioEngine(private val context: Context) {
                 if (!isActive) return@launch
                 val rem = 1f - (i.toFloat() / steps)
                 currentAmbientGain = startGain * rem
-                applyAmbientVolume(currentAmbientGain * musicVolume, currentAmbientPan)
+                applyAmbientVolume(currentAmbientGain * currentAmbientDuck * musicVolume, currentAmbientPan)
                 delay(stepDelay)
             }
             currentAmbientGain = 0f
@@ -894,6 +927,38 @@ class GameAudioEngine(private val context: Context) {
             if (ambientNoisePlayer === player) {
                 ambientNoisePlayer = null
             }
+        }
+    }
+
+    private fun applyMomWhereVolume() {
+        val vol = (0.95f * sfxVolume * currentMomWhereEnv * currentAmbientDuck).coerceIn(0f, 1f)
+        runCatching { momWherePlayer?.setVolume(vol, vol) }
+    }
+
+    private fun applyMommyVolume() {
+        val vol = (0.94f * sfxVolume * currentMommyEnv * currentAmbientDuck).coerceIn(0f, 1f)
+        runCatching { mommyHorrorPlayer?.setVolume(vol, vol) }
+    }
+
+    private fun fadeAmbientDuckTo(targetDuck: Float, durationMs: Long) {
+        ambientDuckFadeJob?.cancel()
+        ambientDuckFadeJob = scope.launch {
+            val startDuck = currentAmbientDuck
+            val steps = (durationMs / 25L).toInt().coerceAtLeast(1)
+            val stepDelay = (durationMs / steps).coerceAtLeast(16L)
+            for (i in 1..steps) {
+                if (!isActive || isPausedOrStopped) return@launch
+                val t = i.toFloat() / steps
+                currentAmbientDuck = startDuck + (targetDuck - startDuck) * t
+                applyAmbientVolume(currentAmbientGain * currentAmbientDuck * musicVolume, currentAmbientPan)
+                applyMomWhereVolume()
+                applyMommyVolume()
+                delay(stepDelay)
+            }
+            currentAmbientDuck = targetDuck
+            applyAmbientVolume(currentAmbientGain * currentAmbientDuck * musicVolume, currentAmbientPan)
+            applyMomWhereVolume()
+            applyMommyVolume()
         }
     }
 
@@ -908,25 +973,37 @@ class GameAudioEngine(private val context: Context) {
             currentAmbientGain = 0f
             mp.setVolume(0f, 0f)
             mp.setOnCompletionListener { completed ->
-                runCatching { completed.release() }
                 if (ambientNoisePlayer === completed) {
+                    ambientFadeJob?.cancel()
+                    ambientFadeJob = null
                     ambientNoisePlayer = null
                     currentAmbientGain = 0f
                 }
+                runCatching { completed.release() }
             }
             ambientNoisePlayer = mp
             mp.start()
             ambientFadeJob = scope.launch {
-                val steps = 14
-                for (i in 1..steps) {
-                    if (!isActive || !isRandomNoisesActive || isPausedOrStopped || ambientNoisePlayer !== mp) return@launch
-                    if (isAnySpecialHorrorAudioActive() || isHuntMusicPlaying) {
+                val durationMs = runCatching { mp.duration.toLong() }.getOrDefault(0L)
+                val fadeInMs = 450L
+                val peakGain = 0.82f
+                while (isActive && isRandomNoisesActive && !isPausedOrStopped && ambientNoisePlayer === mp) {
+                    if (isAnySpecialHorrorAudioActive()) {
                         stopAmbientNoiseImmediate()
                         return@launch
                     }
-                    currentAmbientGain = 0.82f * (i.toFloat() / steps)
-                    applyAmbientVolume(currentAmbientGain * musicVolume, currentAmbientPan)
-                    delay(32L)
+                    val posMs = runCatching { mp.currentPosition.toLong() }.getOrDefault(0L)
+                    val fadeIn = (posMs.toFloat() / fadeInMs.toFloat()).coerceIn(0f, 1f)
+                    val fadeOut = if (durationMs > AMBIENT_NOISE_FADE_OUT_MS) {
+                        val remaining = (durationMs - posMs).coerceAtLeast(0L)
+                        if (remaining < AMBIENT_NOISE_FADE_OUT_MS) {
+                            val linear = (remaining.toFloat() / AMBIENT_NOISE_FADE_OUT_MS.toFloat()).coerceIn(0f, 1f)
+                            linear * linear
+                        } else 1f
+                    } else 1f
+                    currentAmbientGain = peakGain * minOf(fadeIn, fadeOut)
+                    applyAmbientVolume(currentAmbientGain * currentAmbientDuck * musicVolume, currentAmbientPan)
+                    delay(40L)
                 }
             }
         }
@@ -958,6 +1035,9 @@ class GameAudioEngine(private val context: Context) {
     fun getForgivePleaDurationSec(): Float = forgivePleaDurationSec
 
     fun resetHorrorEventState() {
+        ambientDuckFadeJob?.cancel()
+        ambientDuckFadeJob = null
+        currentAmbientDuck = 1f
         stopAllSpecialHorrorAudio()
         stopAmbientNoiseImmediate()
         momWherePlayCount = 0
@@ -989,6 +1069,9 @@ class GameAudioEngine(private val context: Context) {
     }
 
     private fun stopMomWhereImmediate() {
+        momWhereFadeJob?.cancel()
+        momWhereFadeJob = null
+        currentMomWhereEnv = 0f
         val player = momWherePlayer
         momWherePlayer = null
         val wasPlaying = isMomWherePlaying
@@ -1005,6 +1088,7 @@ class GameAudioEngine(private val context: Context) {
     private fun stopMommyHorrorImmediate() {
         mommyFadeJob?.cancel()
         mommyFadeJob = null
+        currentMommyEnv = 0f
         val player = mommyHorrorPlayer
         mommyHorrorPlayer = null
         val wasPlaying = isMommyHorrorPlaying
@@ -1115,9 +1199,12 @@ class GameAudioEngine(private val context: Context) {
             return true
         }
         runCatching {
-            val vol = (0.95f * sfxVolume).coerceIn(0f, 1f)
-            mp.setVolume(vol, vol)
+            currentMomWhereEnv = 0f
+            mp.setVolume(0f, 0f)
             mp.setOnCompletionListener { completed ->
+                momWhereFadeJob?.cancel()
+                momWhereFadeJob = null
+                currentMomWhereEnv = 0f
                 runCatching { completed.release() }
                 if (momWherePlayer === completed) {
                     momWherePlayer = null
@@ -1127,6 +1214,9 @@ class GameAudioEngine(private val context: Context) {
                 }
             }
             mp.setOnErrorListener { failed, _, _ ->
+                momWhereFadeJob?.cancel()
+                momWhereFadeJob = null
+                currentMomWhereEnv = 0f
                 runCatching { failed.release() }
                 if (momWherePlayer === failed) {
                     momWherePlayer = null
@@ -1138,6 +1228,28 @@ class GameAudioEngine(private val context: Context) {
             }
             momWherePlayer = mp
             mp.start()
+
+            // Smooth fade-in and quadratic fade-out over the final 2 seconds (multiplied by hunt ducking)
+            momWhereFadeJob?.cancel()
+            momWhereFadeJob = scope.launch {
+                val durationMs = runCatching { mp.duration.toLong() }.getOrDefault(0L)
+                while (isActive && momWherePlayer === mp && isMomWherePlaying) {
+                    val posMs = runCatching { mp.currentPosition.toLong() }.getOrDefault(0L)
+                    val fadeIn = if (MOM_WHERE_FADE_IN_MS > 0L) {
+                        (posMs.toFloat() / MOM_WHERE_FADE_IN_MS.toFloat()).coerceIn(0f, 1f)
+                    } else 1f
+                    val fadeOut = if (durationMs > MOM_WHERE_FADE_OUT_MS) {
+                        val remaining = (durationMs - posMs).coerceAtLeast(0L)
+                        if (remaining < MOM_WHERE_FADE_OUT_MS) {
+                            val linear = (remaining.toFloat() / MOM_WHERE_FADE_OUT_MS.toFloat()).coerceIn(0f, 1f)
+                            linear * linear
+                        } else 1f
+                    } else 1f
+                    currentMomWhereEnv = minOf(fadeIn, fadeOut)
+                    applyMomWhereVolume()
+                    delay(45L)
+                }
+            }
         }.onFailure {
             stopMomWhereImmediate()
             restoreMenuDuckIfNeeded()
@@ -1168,10 +1280,12 @@ class GameAudioEngine(private val context: Context) {
             return true
         }
         runCatching {
+            currentMommyEnv = 0f
             mp.setVolume(0f, 0f)
             mp.setOnCompletionListener { completed ->
                 mommyFadeJob?.cancel()
                 mommyFadeJob = null
+                currentMommyEnv = 0f
                 runCatching { completed.release() }
                 if (mommyHorrorPlayer === completed) {
                     mommyHorrorPlayer = null
@@ -1183,6 +1297,7 @@ class GameAudioEngine(private val context: Context) {
             mp.setOnErrorListener { failed, _, _ ->
                 mommyFadeJob?.cancel()
                 mommyFadeJob = null
+                currentMommyEnv = 0f
                 runCatching { failed.release() }
                 if (mommyHorrorPlayer === failed) {
                     mommyHorrorPlayer = null
@@ -1195,7 +1310,7 @@ class GameAudioEngine(private val context: Context) {
             mommyHorrorPlayer = mp
             mp.start()
 
-            // Smooth fade-in and quadratic fade-out over the final 4 seconds
+            // Smooth fade-in and quadratic fade-out over the final 4 seconds (multiplied by hunt ducking)
             mommyFadeJob?.cancel()
             mommyFadeJob = scope.launch {
                 val durationMs = runCatching { mp.duration.toLong() }.getOrDefault(0L)
@@ -1211,8 +1326,8 @@ class GameAudioEngine(private val context: Context) {
                             linear * linear
                         } else 1f
                     } else 1f
-                    val vol = (0.94f * sfxVolume * minOf(fadeIn, fadeOut)).coerceIn(0f, 1f)
-                    runCatching { mp.setVolume(vol, vol) }
+                    currentMommyEnv = minOf(fadeIn, fadeOut)
+                    applyMommyVolume()
                     delay(45L)
                 }
             }
@@ -1473,7 +1588,150 @@ class GameAudioEngine(private val context: Context) {
     }
 
     fun playTaserZap() {
+        if (sfxVolume <= 0.01f) return
+        // Crisp initial spark snap layered under the sustained electric buzz
         playShortCircuitSparks()
+        stopTaserTrack()
+
+        val vol = sfxVolume.coerceIn(0f, 1f)
+        taserPlayJob = scope.launch(Dispatchers.IO) {
+            runCatching {
+                val sampleRate = TASER_SAMPLE_RATE
+                val totalSamples = (sampleRate * TASER_DURATION_SEC).toInt()
+                val pcm = synthesizeTaserBuzzPcm(totalSamples, sampleRate, vol)
+
+                val minBufBytes = AudioTrack.getMinBufferSize(
+                    sampleRate,
+                    AudioFormat.CHANNEL_OUT_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT
+                ).coerceAtLeast(2048)
+                val attrs = buildGameAudioAttributes(
+                    contentType = AudioAttributes.CONTENT_TYPE_SONIFICATION,
+                    spatialized = false
+                )
+                val format = AudioFormat.Builder()
+                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                    .setSampleRate(sampleRate)
+                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                    .build()
+                val track = AudioTrack.Builder()
+                    .setAudioAttributes(attrs)
+                    .setAudioFormat(format)
+                    .setBufferSizeInBytes(maxOf(minBufBytes, 4096))
+                    .setTransferMode(AudioTrack.MODE_STREAM)
+                    .build()
+
+                activeTaserTrack = track
+                track.play()
+
+                val chunkSize = 1024
+                var offset = 0
+                while (offset < pcm.size && isActive && activeTaserTrack === track) {
+                    val count = minOf(chunkSize, pcm.size - offset)
+                    val written = track.write(pcm, offset, count)
+                    if (written <= 0) break
+                    offset += written
+                }
+
+                if (activeTaserTrack === track) {
+                    activeTaserTrack = null
+                }
+                runCatching {
+                    track.stop()
+                    track.release()
+                }
+            }
+        }
+    }
+
+    private fun stopTaserTrack() {
+        taserPlayJob?.cancel()
+        taserPlayJob = null
+        val track = activeTaserTrack
+        activeTaserTrack = null
+        if (track != null) {
+            runCatching {
+                track.pause()
+                track.flush()
+                track.stop()
+                track.release()
+            }
+        }
+    }
+
+    /**
+     * Synthesizes a sustained ~2.2s electric stun-taser buzz with sawtooth harmonics,
+     * 22 Hz pulse chopping, high-voltage arc crackle bursts, and a slight trailing droop.
+     */
+    private fun synthesizeTaserBuzzPcm(totalSamples: Int, sampleRate: Int, masterVol: Float): ShortArray {
+        val out = ShortArray(totalSamples)
+        val rng = Random(System.nanoTime())
+        val twoPi = Math.PI * 2.0
+        var phase = 0.0
+        var crackleBurstSamples = 0
+        var crackleGain = 0f
+        var prevNoise = 0f
+        val attackSamples = (sampleRate * 0.035f).toInt().coerceAtLeast(1)
+        val releaseSamples = (sampleRate * 0.220f).toInt().coerceAtLeast(1)
+        val droopStart = (totalSamples * 0.80f).toInt()
+
+        for (i in 0 until totalSamples) {
+            val t = i.toFloat() / sampleRate.toFloat()
+            val progress = i.toFloat() / totalSamples.toFloat()
+
+            // Slight pitch wobble and trailing battery/trigger droop near the end
+            val droop = if (i > droopStart) {
+                val d = (i - droopStart).toFloat() / (totalSamples - droopStart).toFloat()
+                1f - d * 0.24f
+            } else {
+                1f
+            }
+            val wobble = 1f + sin(t * 17.5f) * 0.035f + sin(t * 53.0f) * 0.02f
+            val baseFreq = 108.0 * droop * wobble
+            phase += twoPi * baseFreq / sampleRate
+            if (phase >= twoPi) phase -= twoPi
+
+            // Gritty sawtooth-like harmonic stack (1x..6x)
+            val buzz =
+                sin(phase) * 0.42 +
+                sin(phase * 2.0) * 0.28 +
+                sin(phase * 3.0) * 0.20 +
+                sin(phase * 4.0) * 0.14 +
+                sin(phase * 6.0) * 0.09
+
+            // Pulsed HV discharge chopper (~22 Hz with brief stutter near release)
+            val chopFreq = 22.0 * (if (progress > 0.78f) 0.72 else 1.0)
+            val pulseWave = sin(twoPi * chopFreq * t)
+            val chopper = 0.36f + 0.64f * ((pulseWave * 0.5 + 0.5).toFloat()).let { it * it }
+
+            // Random high-voltage arc crackle bursts & micro-snaps
+            if (crackleBurstSamples <= 0 && rng.nextFloat() < 0.011f) {
+                crackleBurstSamples = rng.nextInt(18, 95)
+                crackleGain = 0.28f + rng.nextFloat() * 0.52f
+            }
+            val white = rng.nextFloat() * 2f - 1f
+            // Simple high-pass differencing yields sharp electric snap texture
+            val hpNoise = (white - prevNoise * 0.72f)
+            prevNoise = white
+            val arc = if (crackleBurstSamples > 0) {
+                crackleBurstSamples--
+                hpNoise * crackleGain
+            } else {
+                hpNoise * 0.07f
+            }
+
+            // Smooth attack and release envelope (no clicks)
+            val env = when {
+                i < attackSamples -> i.toFloat() / attackSamples.toFloat()
+                i > totalSamples - releaseSamples -> ((totalSamples - i).toFloat() / releaseSamples.toFloat()).coerceIn(0f, 1f)
+                else -> 1f
+            }
+            val raw = (buzz.toFloat() * chopper * 0.74f + arc * 0.68f) * env * masterVol * 0.62f
+            // Soft saturation clip for authentic electric bite without harsh digital wrap
+            val shaped = kotlin.math.tanh(raw.toDouble()).toFloat()
+            out[i] = (shaped * Short.MAX_VALUE).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+        }
+        return out
     }
 
     fun playShortCircuitSparks(sourcePos: Vec3? = null) {
@@ -1539,9 +1797,6 @@ class GameAudioEngine(private val context: Context) {
         val bouncePitch = if (lightImpact) 1.08f else 1.0f
 
         val (primaryId, primaryRate, layerId, layerVol, layerRate) = when (itemType) {
-            ItemType.CERAMIC_VASE ->
-                DropSoundSpec(dropCeramicId, (0.94f + jitter) * bouncePitch, 0, 0f, 1f)
-
             ItemType.PORCELAIN_MUG ->
                 DropSoundSpec(dropCeramicId, (1.16f + jitter) * bouncePitch, 0, 0f, 1f)
 
