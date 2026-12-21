@@ -1488,10 +1488,16 @@ class HouseRenderer(
     }
 
     private fun drawHaseebCharacter(snap: HaseebSnapshot) {
+        val isStunned = snap.aiState == HaseebAiState.STUNNED
+        val taseFast = sin(animTimeSec * 42f)
+        val taseMid = cos(animTimeSec * 37f)
+        val taseCross = sin(animTimeSec * 29f + 1.1f)
+        val taseSpike = if (sin(animTimeSec * 53f) > 0.35f) 1f else 0f
+
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, haseebTextureId)
-        if (snap.aiState == HaseebAiState.STUNNED) {
-            val pulse = 0.85f + 0.15f * sin(animTimeSec * 16f)
-            setTint(0.82f * pulse, 1.05f * pulse, 1.18f)
+        if (isStunned) {
+            val pulse = 0.80f + 0.16f * sin(animTimeSec * 34f) + 0.18f * taseSpike
+            setTint(0.76f * pulse, 1.06f * pulse, 1.24f + 0.16f * taseSpike)
         } else {
             setTint(1.02f, 0.99f, 0.98f)
         }
@@ -1500,38 +1506,63 @@ class HouseRenderer(
             snap.aiState != HaseebAiState.WAITING_AT_HIDE &&
             snap.aiState != HaseebAiState.KNOCKING_OUT_PLAYER &&
             snap.aiState != HaseebAiState.BALCONY_THROW &&
-            snap.aiState != HaseebAiState.STUNNED &&
+            !isStunned &&
             snap.aiState != HaseebAiState.PLACING_TRAP
         val peer = snap.crouchPeerBlend.coerceIn(0f, 1f)
         val place = snap.trapPlaceBlend.coerceIn(0f, 1f)
         val push = snap.doorPushBlend.coerceIn(0f, 1f)
         val lunge = snap.lungeBlend.coerceIn(0f, 1f)
+        val stareHold = snap.aiState == HaseebAiState.KNOCKING_OUT_PLAYER && snap.stareHold
 
         val legSwing = if (isMoving) sin(snap.walkCycle) * 34f else 0f
         val armSwing = if (isMoving) sin(snap.walkCycle) * 28f else 0f
-        val leftKneeBend = if (isMoving) maxOf(0f, -cos(snap.walkCycle)) * 26f else 0f
-        val rightKneeBend = if (isMoving) maxOf(0f, cos(snap.walkCycle)) * 26f else 0f
-        val bodyBob = (if (isMoving) abs(sin(snap.walkCycle)) * 0.036f else 0f) - peer * 0.24f - place * 0.36f
+        val leftKneeBend = when {
+            isMoving -> maxOf(0f, -cos(snap.walkCycle)) * 26f
+            isStunned -> 18f + abs(taseFast) * 14f
+            else -> 0f
+        }
+        val rightKneeBend = when {
+            isMoving -> maxOf(0f, cos(snap.walkCycle)) * 26f
+            isStunned -> 14f + abs(taseMid) * 14f
+            else -> 0f
+        }
+        val bodyBob = (if (isMoving) abs(sin(snap.walkCycle)) * 0.036f else 0f) -
+            peer * 0.24f - place * 0.36f -
+            (if (isStunned) 0.06f + abs(taseCross) * 0.028f else 0f)
 
-        val creepyHunch = (if (snap.aiState == HaseebAiState.STUNNED) 26f else snap.bodyLeanDeg) +
+        val creepyHunch = (if (isStunned) 18f + taseMid * 9f else snap.bodyLeanDeg) +
             lunge * 14f + peer * 10f + place * 42f
+        val stunTwist = if (isStunned) taseFast * 11f else 0f
+        val stunRoll = if (isStunned) taseCross * 6.5f else 0f
         // Normalize knockoutSwingDeg (-118 -> +90) into a clean 0..1 strike progress
-        val koProgress = if (snap.aiState == HaseebAiState.KNOCKING_OUT_PLAYER) {
+        val koProgress = if (snap.aiState == HaseebAiState.KNOCKING_OUT_PLAYER && !stareHold) {
             ((snap.knockoutSwingDeg + 118f) / 208f).coerceIn(0f, 1f)
         } else 0f
-        val strikeTwist = if (snap.aiState == HaseebAiState.KNOCKING_OUT_PLAYER) {
+        val strikeTwist = if (snap.aiState == HaseebAiState.KNOCKING_OUT_PLAYER && !stareHold) {
             // Windup twists torso right (-26 deg), strike snaps forward across (+22 deg)
             -26f + koProgress * 48f
         } else 0f
 
         Matrix.setIdentityM(modelMatrix, 0)
-        Matrix.translateM(modelMatrix, 0, snap.position.x, snap.position.y + bodyBob, snap.position.z)
-        Matrix.rotateM(modelMatrix, 0, snap.yawDeg + strikeTwist, 0f, 1f, 0f)
+        Matrix.translateM(
+            modelMatrix,
+            0,
+            snap.position.x + if (isStunned) taseMid * 0.022f else 0f,
+            snap.position.y + bodyBob,
+            snap.position.z + if (isStunned) taseFast * 0.018f else 0f
+        )
+        Matrix.rotateM(modelMatrix, 0, snap.yawDeg + strikeTwist + stunTwist, 0f, 1f, 0f)
+        if (isStunned) {
+            Matrix.rotateM(modelMatrix, 0, stunRoll, 0f, 0f, 1f)
+        }
 
         // Torso
         System.arraycopy(modelMatrix, 0, subMatrix, 0, 16)
         Matrix.translateM(subMatrix, 0, 0f, 0.78f, 0f)
         Matrix.rotateM(subMatrix, 0, creepyHunch, 1f, 0f, 0f)
+        if (isStunned) {
+            Matrix.rotateM(subMatrix, 0, taseCross * 7f, 0f, 1f, 0f)
+        }
         drawVbo(haseebTorsoVbo.first, haseebTorsoVbo.second, subMatrix)
 
         // Head (with erratic horror head-twitch roll + yaw during idle/search, looking down while setting trap)
@@ -1539,10 +1570,14 @@ class HouseRenderer(
         val headOffsetY = 1.44f - place * 0.14f
         System.arraycopy(modelMatrix, 0, subMatrix, 0, 16)
         Matrix.translateM(subMatrix, 0, 0f, headOffsetY, headOffsetZ)
-        Matrix.rotateM(subMatrix, 0, snap.headShakeDeg + snap.headTwitchDeg, 0f, 1f, 0f)
+        val headYaw = if (isStunned) snap.headShakeDeg * 0.45f + taseFast * 18f else snap.headShakeDeg + snap.headTwitchDeg
+        Matrix.rotateM(subMatrix, 0, headYaw, 0f, 1f, 0f)
         when (snap.aiState) {
             HaseebAiState.WAITING_AT_HIDE -> Matrix.rotateM(subMatrix, 0, 16f + peer * 8f, 1f, 0f, 0f)
-            HaseebAiState.STUNNED -> Matrix.rotateM(subMatrix, 0, 28f, 1f, 0f, 0f)
+            HaseebAiState.STUNNED -> {
+                Matrix.rotateM(subMatrix, 0, -10f + taseMid * 22f, 1f, 0f, 0f)
+                Matrix.rotateM(subMatrix, 0, taseCross * 16f, 0f, 0f, 1f)
+            }
             HaseebAiState.PLACING_TRAP -> Matrix.rotateM(subMatrix, 0, 26f * place, 1f, 0f, 0f)
             else -> Matrix.rotateM(subMatrix, 0, 4f + snap.headTwitchDeg * 0.55f, 0f, 0f, 1f)
         }
@@ -1559,9 +1594,10 @@ class HouseRenderer(
                 lElbow = -24f
             }
             HaseebAiState.STUNNED -> {
-                Matrix.rotateM(subMatrix, 0, 18f, 1f, 0f, 0f)
-                Matrix.rotateM(subMatrix, 0, -16f, 0f, 0f, 1f)
-                lElbow = -28f
+                // Stiffened elbows locked outward and trembling violently under electric spasm
+                Matrix.rotateM(subMatrix, 0, -42f + taseFast * 18f, 1f, 0f, 0f)
+                Matrix.rotateM(subMatrix, 0, -44f - taseCross * 14f, 0f, 0f, 1f)
+                lElbow = -78f + taseMid * 18f
             }
             HaseebAiState.WAITING_AT_HIDE -> {
                 Matrix.rotateM(subMatrix, 0, -48f - peer * 14f, 1f, 0f, 0f)
@@ -1569,9 +1605,9 @@ class HouseRenderer(
                 lElbow = -32f
             }
             HaseebAiState.KNOCKING_OUT_PLAYER -> {
-                Matrix.rotateM(subMatrix, 0, -42f, 1f, 0f, 0f)
-                Matrix.rotateM(subMatrix, 0, -18f, 0f, 1f, 0f)
-                lElbow = -38f
+                Matrix.rotateM(subMatrix, 0, if (stareHold) -18f else -42f, 1f, 0f, 0f)
+                Matrix.rotateM(subMatrix, 0, if (stareHold) -8f else -18f, 0f, 1f, 0f)
+                lElbow = if (stareHold) -20f else -38f
             }
             HaseebAiState.PLACING_TRAP -> {
                 Matrix.rotateM(subMatrix, 0, -56f * place, 1f, 0f, 0f)
@@ -1603,9 +1639,10 @@ class HouseRenderer(
                 rElbow = -24f
             }
             HaseebAiState.STUNNED -> {
-                Matrix.rotateM(subMatrix, 0, 16f, 1f, 0f, 0f)
-                Matrix.rotateM(subMatrix, 0, 18f, 0f, 0f, 1f)
-                rElbow = -28f
+                // Opposite arm pulled tight & shuddering with high-frequency jitter
+                Matrix.rotateM(subMatrix, 0, -36f - taseMid * 20f, 1f, 0f, 0f)
+                Matrix.rotateM(subMatrix, 0, 42f + taseFast * 15f, 0f, 0f, 1f)
+                rElbow = -74f - taseCross * 20f
             }
             HaseebAiState.WAITING_AT_HIDE -> {
                 Matrix.rotateM(subMatrix, 0, -66f - peer * 14f, 1f, 0f, 0f)
@@ -1613,14 +1650,21 @@ class HouseRenderer(
                 rElbow = -28f
             }
             HaseebAiState.KNOCKING_OUT_PLAYER -> {
-                // World-Y horizontal sweep FIRST so arm swings across instead of twisting like a corkscrew,
-                // followed by overhead-to-forward diagonal X chop so the nailed barrel impacts head-on.
-                val armYaw = -58f + koProgress * 84f
-                val armPitch = -114f + koProgress * 62f
-                Matrix.rotateM(subMatrix, 0, armYaw, 0f, 1f, 0f)
-                Matrix.rotateM(subMatrix, 0, armPitch, 1f, 0f, 0f)
-                Matrix.rotateM(subMatrix, 0, -16f, 0f, 0f, 1f)
-                rElbow = -44f + koProgress * 28f
+                if (stareHold) {
+                    // Keep the bat arm relaxed low at his side so Haseeb's face is completely clear during Day 1 plea
+                    Matrix.rotateM(subMatrix, 0, -14f, 1f, 0f, 0f)
+                    Matrix.rotateM(subMatrix, 0, 12f, 0f, 0f, 1f)
+                    rElbow = -18f
+                } else {
+                    // World-Y horizontal sweep FIRST so arm swings across instead of twisting like a corkscrew,
+                    // followed by overhead-to-forward diagonal X chop so the nailed barrel impacts head-on.
+                    val armYaw = -58f + koProgress * 84f
+                    val armPitch = -114f + koProgress * 62f
+                    Matrix.rotateM(subMatrix, 0, armYaw, 0f, 1f, 0f)
+                    Matrix.rotateM(subMatrix, 0, armPitch, 1f, 0f, 0f)
+                    Matrix.rotateM(subMatrix, 0, -16f, 0f, 0f, 1f)
+                    rElbow = -44f + koProgress * 28f
+                }
             }
             HaseebAiState.PLACING_TRAP -> {
                 Matrix.rotateM(subMatrix, 0, -52f * place, 1f, 0f, 0f)
@@ -1646,10 +1690,13 @@ class HouseRenderer(
 
         // Granny-style Nailed Baseball Bat gripped in Haseeb's right hand (barrel extends forward from grip)
         Matrix.translateM(jointMatrix, 0, 0f, -0.32f, 0.020f)
-        if (snap.aiState == HaseebAiState.KNOCKING_OUT_PLAYER) {
+        if (snap.aiState == HaseebAiState.KNOCKING_OUT_PLAYER && !stareHold) {
             // Cock wrist forward (~148 deg from forearm -Y) so the heavy nailed barrel leads the arc right into camera
             Matrix.rotateM(jointMatrix, 0, 148f, 1f, 0f, 0f)
             Matrix.rotateM(jointMatrix, 0, -10f, 0f, 0f, 1f)
+        } else if (stareHold) {
+            Matrix.rotateM(jointMatrix, 0, 88f, 1f, 0f, 0f)
+            Matrix.rotateM(jointMatrix, 0, 14f, 0f, 0f, 1f)
         } else {
             // Tuck bat up/sideways while kneeling so it never clips into the floor
             Matrix.rotateM(jointMatrix, 0, 96f + place * 42f, 1f, 0f, 0f)
@@ -1660,9 +1707,9 @@ class HouseRenderer(
         drawVbo(haseebBatVbo.first, haseebBatVbo.second, jointMatrix)
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, haseebTextureId)
         lastTintR = -1f
-        if (snap.aiState == HaseebAiState.STUNNED) {
-            val pulse = 0.85f + 0.15f * sin(animTimeSec * 16f)
-            setTint(0.82f * pulse, 1.05f * pulse, 1.18f)
+        if (isStunned) {
+            val pulse = 0.80f + 0.16f * sin(animTimeSec * 34f) + 0.18f * taseSpike
+            setTint(0.76f * pulse, 1.06f * pulse, 1.24f + 0.16f * taseSpike)
         } else {
             setTint(1.02f, 0.99f, 0.98f)
         }
@@ -1670,7 +1717,8 @@ class HouseRenderer(
         // Articulated Left Leg (Thigh + Knee Joint + Shin/Foot — steps forward into kneel when placing trap)
         System.arraycopy(modelMatrix, 0, subMatrix, 0, 16)
         Matrix.translateM(subMatrix, 0, -0.10f, 0.78f, 0f)
-        Matrix.rotateM(subMatrix, 0, legSwing - peer * 34f - place * 66f, 1f, 0f, 0f)
+        val stunThighL = if (isStunned) -12f + taseMid * 7f else 0f
+        Matrix.rotateM(subMatrix, 0, legSwing - peer * 34f - place * 66f + stunThighL, 1f, 0f, 0f)
         drawVbo(haseebLeftThighVbo.first, haseebLeftThighVbo.second, subMatrix)
         System.arraycopy(subMatrix, 0, jointMatrix, 0, 16)
         Matrix.translateM(jointMatrix, 0, 0f, -0.40f, 0f)
@@ -1680,7 +1728,8 @@ class HouseRenderer(
         // Articulated Right Leg (Thigh + Knee Joint + Shin/Foot — drops back knee down when placing trap)
         System.arraycopy(modelMatrix, 0, subMatrix, 0, 16)
         Matrix.translateM(subMatrix, 0, 0.10f, 0.78f, 0f)
-        Matrix.rotateM(subMatrix, 0, -legSwing - peer * 34f + place * 14f, 1f, 0f, 0f)
+        val stunThighR = if (isStunned) -8f - taseFast * 7f else 0f
+        Matrix.rotateM(subMatrix, 0, -legSwing - peer * 34f + place * 14f + stunThighR, 1f, 0f, 0f)
         drawVbo(haseebRightThighVbo.first, haseebRightThighVbo.second, subMatrix)
         System.arraycopy(subMatrix, 0, jointMatrix, 0, 16)
         Matrix.translateM(jointMatrix, 0, 0f, -0.40f, 0f)
@@ -2102,9 +2151,8 @@ class HouseRenderer(
         }
         wireCutVbo = createVbo(wCut.toFloatArray()) to wCut.vertexCount
 
-        // Real Bundled Poly Haven CC0 Ceramic Vase & Cross-Pein Hammer Props
-        val vaseVerts = ObjMeshLoader.loadAsset(context, "models/ceramic_vase.obj", targetHeight = 0.36f)
-            ?: MeshShapes.buildCeramicVaseFallback()
+        // Watertight procedural lathe Ceramic Vase & Cross-Pein Hammer Props
+        val vaseVerts = MeshShapes.buildCeramicVaseFallback()
         vaseVbo = createVbo(vaseVerts) to (vaseVerts.size / 11)
 
         val hammerGlb = GlbMeshLoader.loadAsset(context, "models/claw-hammer.glb", targetMaxDim = 0.34f)

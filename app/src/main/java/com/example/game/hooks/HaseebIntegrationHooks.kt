@@ -40,7 +40,8 @@ data class HaseebSnapshot(
     val doorPushBlend: Float = 0f,
     val lungeBlend: Float = 0f,
     val crouchPeerBlend: Float = 0f,
-    val trapPlaceBlend: Float = 0f
+    val trapPlaceBlend: Float = 0f,
+    val stareHold: Boolean = false
 )
 
 interface HaseebController {

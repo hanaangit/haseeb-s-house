@@ -49,6 +49,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.MusicOff
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.WbSunny
@@ -117,7 +119,8 @@ fun TitleScreen(
     onCloseHowToPlay: () -> Unit,
     onSensitivityChange: (Float) -> Unit,
     onSfxVolumeChange: (Float) -> Unit,
-    onMusicVolumeChange: (Float) -> Unit
+    onMusicVolumeChange: (Float) -> Unit,
+    onGameplayMusicEnabledChange: (Boolean) -> Unit = {}
 ) {
     if (!isStartupLoading) {
         if (uiState.showSettingsDialog) {
@@ -575,6 +578,90 @@ fun TitleScreen(
                                 modifier = Modifier.testTag("dark_mode_switch")
                             )
                         }
+
+                        // In-Game Background Music toggle (default OFF recommended; lobby music unaffected)
+                        val musicRowShape = RoundedCornerShape(12.dp)
+                        val musicRowBorder by animateColorAsState(
+                            targetValue = if (!uiState.gameplayMusicEnabled) RivetBronze else OxidizedIronBorder.copy(alpha = 0.55f),
+                            animationSpec = ManorMotion.colorTween,
+                            label = "music_row_border"
+                        )
+                        val musicIconTint by animateColorAsState(
+                            targetValue = if (uiState.gameplayMusicEnabled) AmberGlow else AgedParchment,
+                            animationSpec = ManorMotion.colorTween,
+                            label = "music_icon_tint"
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clip(musicRowShape)
+                                .background(ManorVoid.copy(alpha = 0.56f))
+                                .border(1.dp, musicRowBorder, musicRowShape)
+                                .tactileSpringClickable(pressedScale = 0.97f) {
+                                    onGameplayMusicEnabledChange(!uiState.gameplayMusicEnabled)
+                                }
+                                .padding(horizontal = 9.dp, vertical = 4.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = if (uiState.gameplayMusicEnabled) Icons.Default.MusicNote else Icons.Default.MusicOff,
+                                    contentDescription = if (uiState.gameplayMusicEnabled) "In-game music enabled" else "In-game music muted",
+                                    tint = musicIconTint,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                                Column {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Text(
+                                            text = "In-Game Music",
+                                            style = MaterialTheme.typography.titleMedium.copy(fontSize = 12.5.sp),
+                                            color = BoneParchment
+                                        )
+                                        Surface(
+                                            shape = RoundedCornerShape(5.dp),
+                                            color = AmberGlow.copy(alpha = 0.16f),
+                                            border = BorderStroke(0.75.dp, AmberGlow.copy(alpha = 0.65f)),
+                                            modifier = Modifier.testTag("music_off_recommended_badge")
+                                        ) {
+                                            Text(
+                                                text = "OFF REC.",
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontSize = 8.5.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                ),
+                                                color = AmberGlow,
+                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.5.dp)
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = if (uiState.gameplayMusicEnabled) "Plays during gameplay" else "Muted in-game (lobby stays on)",
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 10.5.sp),
+                                        color = AshGray
+                                    )
+                                }
+                            }
+                            Switch(
+                                checked = uiState.gameplayMusicEnabled,
+                                onCheckedChange = onGameplayMusicEnabledChange,
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = InkCharcoal,
+                                    checkedTrackColor = AmberGlow,
+                                    uncheckedThumbColor = AshGray,
+                                    uncheckedTrackColor = ManorCharcoal
+                                ),
+                                modifier = Modifier.testTag("gameplay_music_switch")
+                            )
+                        }
                     }
                 }
 
@@ -636,7 +723,8 @@ fun TitleScreen(
             onTargetFpsChange = onTargetFpsChange,
             onSensitivityChange = onSensitivityChange,
             onSfxVolumeChange = onSfxVolumeChange,
-            onMusicVolumeChange = onMusicVolumeChange
+            onMusicVolumeChange = onMusicVolumeChange,
+            onGameplayMusicEnabledChange = onGameplayMusicEnabledChange
         )
     }
 

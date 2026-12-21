@@ -705,6 +705,8 @@ data class HudUiState(
     val lookSensitivity: Float = 1.0f,
     val sfxVolume: Float = 0.95f,
     val musicVolume: Float = 0.92f,
+    val gameplayMusicEnabled: Boolean = false,
+    val isMomAudioPlaying: Boolean = false,
     val showEscapeChecklist: Boolean = false,
     val showSettingsDialog: Boolean = false,
     val showHowToPlayDialog: Boolean = false,

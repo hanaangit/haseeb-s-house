@@ -209,35 +209,8 @@ object HouseLayoutBuilder {
             tile: Int,
             tint: Triple<Float, Float, Float> = TINT_WHITE
         ) {
-            val step = 1.6f
-            // Split interior floor/ceiling slabs at both inner wall faces (±0.12m) so vertices inside each room get full room light and zero bleed across walls
-            val splitXs = if (topY > -0.1f) listOf(-4.72f, -4.48f, -3.32f, -3.08f, 3.08f, 3.32f, 4.48f, 4.72f) else emptyList()
-            val splitZs = if (topY > -0.1f) listOf(-1.12f, -0.88f, 1.08f, 1.32f) else emptyList()
-            fun axisStops(lo: Float, hi: Float, walls: List<Float>): FloatArray {
-                val pts = ArrayList<Float>(18)
-                pts.add(lo)
-                var cur = lo
-                while (cur < hi - 0.01f) {
-                    val nextGrid = minOf(hi, cur + step)
-                    var nextWall: Float? = null
-                    for (w in walls) {
-                        if (w > cur + 0.015f && w < nextGrid - 0.015f && (nextWall == null || w < nextWall)) {
-                            nextWall = w
-                        }
-                    }
-                    val nxt = nextWall ?: nextGrid
-                    pts.add(nxt)
-                    cur = nxt
-                }
-                return pts.toFloatArray()
-            }
-            val xs = axisStops(minX, maxX, splitXs)
-            val zs = axisStops(minZ, maxZ, splitZs)
-            for (ix in 0 until xs.size - 1) {
-                for (iz in 0 until zs.size - 1) {
-                    mesh.addBox(xs[ix], topY - thickness, zs[iz], xs[ix + 1], topY, zs[iz + 1], tint.first, tint.second, tint.third, tile)
-                }
-            }
+            // Single continuous slab (no internal 1.6m sub-box seams or vertical skirts between tile rows)
+            mesh.addBox(minX, topY - thickness, minZ, maxX, topY, maxZ, tint.first, tint.second, tint.third, tile)
             floors.add(FloorSupport(minX, maxX, minZ, maxZ, topY))
             if (topY > -2.5f && topY < 5.5f) {
                 losBlockers.add(Aabb(minX, topY - thickness, minZ, maxX, topY, maxZ))
@@ -1193,12 +1166,20 @@ object HouseLayoutBuilder {
         addBox(10.50f, 1.064f, 5.20f, 10.80f, 1.078f, 5.24f, TextureAtlasBuilder.TILE_METAL, Triple(0.12f, 0.12f, 0.14f), collide = false)
         addBox(10.63f, 1.066f, 5.07f, 10.67f, 1.080f, 5.37f, TextureAtlasBuilder.TILE_METAL, Triple(0.12f, 0.12f, 0.14f), collide = false)
         mesh.addTaperedCylinder(10.65f, 1.080f, 5.22f, 0.11f, 0.125f, 0.14f, 10, 0.78f, 0.44f, 0.24f, TextureAtlasBuilder.TILE_METAL)
-        // Stove control knobs & recessed oven window on West face
-        for (kz in listOf(5.06f, 5.24f, 5.42f, 5.60f)) {
-            mesh.addCylinder(10.19f, 0.87f, kz, 0.025f, 0.024f, 8, TINT_CHROME.first, TINT_CHROME.second, TINT_CHROME.third, TextureAtlasBuilder.TILE_METAL)
+        // Solid oven chassis front panel sealing the hollow cabinet bay (z=4.78..5.82, y=0.045..0.93)
+        addBox(10.20f, 0.045f, 4.78f, 10.26f, 0.93f, 5.82f, TextureAtlasBuilder.TILE_METAL, Triple(0.24f, 0.25f, 0.28f), collide = false)
+        // Upper stainless control bezel + 4 west-facing horizontal stove knobs
+        addBox(10.184f, 0.78f, 4.79f, 10.202f, 0.92f, 5.81f, TextureAtlasBuilder.TILE_METAL, Triple(0.38f, 0.40f, 0.44f), collide = false)
+        for (kz in listOf(4.98f, 5.20f, 5.42f, 5.64f)) {
+            addBox(10.172f, 0.832f, kz - 0.028f, 10.186f, 0.878f, kz + 0.028f, TextureAtlasBuilder.TILE_METAL, Triple(0.14f, 0.15f, 0.18f), collide = false)
+            addBox(10.152f, 0.840f, kz - 0.018f, 10.174f, 0.870f, kz + 0.018f, TextureAtlasBuilder.TILE_METAL, TINT_CHROME, collide = false)
         }
-        addBox(10.186f, 0.22f, 4.98f, 10.214f, 0.74f, 5.74f, TextureAtlasBuilder.TILE_METAL, Triple(0.18f, 0.20f, 0.24f), collide = false)
-        addBox(10.158f, 0.65f, 5.08f, 10.182f, 0.69f, 5.64f, TextureAtlasBuilder.TILE_METAL, TINT_CHROME, collide = false)
+        // Full recessed oven door frame + dark tempered viewing glass + chrome bar handle + lower warming drawer seam
+        addBox(10.180f, 0.18f, 4.82f, 10.202f, 0.76f, 5.78f, TextureAtlasBuilder.TILE_METAL, Triple(0.30f, 0.32f, 0.36f), collide = false)
+        addBox(10.172f, 0.27f, 4.96f, 10.184f, 0.60f, 5.64f, TextureAtlasBuilder.TILE_METAL, Triple(0.08f, 0.09f, 0.12f), collide = false)
+        addBox(10.142f, 0.66f, 4.96f, 10.172f, 0.70f, 5.64f, TextureAtlasBuilder.TILE_METAL, TINT_CHROME, collide = false)
+        addBox(10.182f, 0.055f, 4.82f, 10.202f, 0.155f, 5.78f, TextureAtlasBuilder.TILE_METAL, Triple(0.20f, 0.21f, 0.24f), collide = false)
+        addBox(10.160f, 0.095f, 5.14f, 10.182f, 0.118f, 5.46f, TextureAtlasBuilder.TILE_METAL, TINT_CHROME, collide = false)
         // Tapered copper-hood range extractor + warm under-hood task light
         addBox(10.35f, 2.02f, 4.88f, 11.370f, 2.16f, 5.86f, TextureAtlasBuilder.TILE_METAL, Triple(0.42f, 0.44f, 0.48f), collide = false)
         addBox(10.65f, 2.164f, 5.10f, 11.370f, 2.85f, 5.64f, TextureAtlasBuilder.TILE_METAL, Triple(0.36f, 0.38f, 0.42f), collide = false)
@@ -1236,10 +1217,10 @@ object HouseLayoutBuilder {
         colliders.add(Aabb(3.44f, 0.0f, 8.74f, 4.36f, 1.90f, 9.36f))
         addPottedPlant(3.75f, 0.0f, 1.75f, scale = 0.85f)
 
-        addTableWithChairs(6.6f, 0.0f, 5.2f, 1.5f, 2.4f, chairsCount = 4)
-        mesh.addChamferedBox(6.35f, 0.756f, 4.25f, 6.85f, 0.776f, 6.15f, bevel = 0.008f, r = 1f, g = 1f, b = 1f, materialId = TextureAtlasBuilder.TILE_RUG_RED)
-        mesh.addCylinder(6.60f, 0.775f, 5.75f, 0.13f, 0.02f, 10, TINT_PORCELAIN.first, TINT_PORCELAIN.second, TINT_PORCELAIN.third, TextureAtlasBuilder.TILE_WHITE_SOLID)
-        addChandelier(6.6f, 2.78f, 5.2f)
+        addTableWithChairs(7.15f, 0.0f, 5.35f, 1.35f, 2.20f, chairsCount = 4)
+        mesh.addChamferedBox(6.92f, 0.756f, 4.45f, 7.38f, 0.776f, 6.25f, bevel = 0.008f, r = 1f, g = 1f, b = 1f, materialId = TextureAtlasBuilder.TILE_RUG_RED)
+        mesh.addCylinder(7.15f, 0.775f, 5.85f, 0.13f, 0.02f, 10, TINT_PORCELAIN.first, TINT_PORCELAIN.second, TINT_PORCELAIN.third, TextureAtlasBuilder.TILE_WHITE_SOLID)
+        addChandelier(7.15f, 2.78f, 5.35f)
 
         // --- REDESIGNED WARM CREAM MARBLE & SLATE WASHROOM (X -11.5..-3.2, Z -9.0..1.2) ---
         addCeilingPendantLamp(-7.20f, 2.78f, -4.40f)
@@ -1723,26 +1704,84 @@ object HouseLayoutBuilder {
             addBox(tunMaxX, stepBot, z1, tunMaxX + 0.16f, ceilBot + 0.16f, z0, TextureAtlasBuilder.TILE_BASEMENT_STONE, Triple(0.60f, 0.62f, 0.66f), collide = true, blocksLos = true)
             addBox(tunMinX, ceilBot, z1, tunMaxX, ceilBot + 0.16f, z0, TextureAtlasBuilder.TILE_BASEMENT_STONE, Triple(0.54f, 0.56f, 0.60f), collide = true, blocksLos = true)
         }
-        // Stepped stone cellar stairs & timber bulkhead hood inside Tool Shed for Segment C (8 steps)
-        val segCCount = 8
-        for (i in 0 until segCCount) {
-            val t0 = i.toFloat() / segCCount
-            val t1 = (i + 1).toFloat() / segCCount
+        // Segment C: Bumpy underground gravel slope inside Tool Shed (no brick stairs, organic undulations!)
+        val gravelBucket = mesh.bucket(TextureAtlasBuilder.MAT_GRAVEL_PATH)
+        fun tunnelGravelBump(x: Float, z: Float, endFade: Float): Float {
+            val h = kotlin.math.sin(x * 7.8f + z * 5.2f) * 0.022f +
+                kotlin.math.cos(x * 11.3f - z * 8.7f) * 0.015f +
+                kotlin.math.sin(z * 14.1f + x * 3.4f) * 0.010f
+            return h * endFade
+        }
+        val segCZSteps = 14
+        val segCXSteps = 5
+        val tunW = tunMaxX - tunMinX
+        for (iz in 0 until segCZSteps) {
+            val t0 = iz.toFloat() / segCZSteps
+            val t1 = (iz + 1).toFloat() / segCZSteps
             val z0 = rampMidZ + (rampTopZ - rampMidZ) * t0
             val z1 = rampMidZ + (rampTopZ - rampMidZ) * t1
-            val y0 = rampMidY + (rampTopY - rampMidY) * t0
-            val y1 = rampMidY + (rampTopY - rampMidY) * t1
-            val stepTop = 0.5f * (y0 + y1)
-            val stepBot = minOf(y0, y1) - 0.22f
-            mesh.addChamferedBox(tunMinX, stepBot, z1, tunMaxX, stepTop, z0, bevel = 0.012f, r = 0.72f, g = 0.72f, b = 0.75f, materialId = TextureAtlasBuilder.TILE_BASEMENT_STONE)
-            // 1.40m slope-adjusted ceiling capped at 1.38m blocks standing (1.85m) everywhere while clearing crouching player radius
-            val ceilBot = (y1 + 1.40f).coerceAtMost(1.38f)
+            val baseY0 = rampMidY + (rampTopY - rampMidY) * t0
+            val baseY1 = rampMidY + (rampTopY - rampMidY) * t1
+            val fade0 = kotlin.math.sin(t0 * Math.PI).toFloat().coerceIn(0f, 1f)
+            val fade1 = kotlin.math.sin(t1 * Math.PI).toFloat().coerceIn(0f, 1f)
+            for (ix in 0 until segCXSteps) {
+                val u0 = ix.toFloat() / segCXSteps
+                val u1 = (ix + 1).toFloat() / segCXSteps
+                val x0 = tunMinX + tunW * u0
+                val x1 = tunMinX + tunW * u1
+                val xf0 = kotlin.math.sin(u0 * Math.PI).toFloat().coerceIn(0.25f, 1f)
+                val xf1 = kotlin.math.sin(u1 * Math.PI).toFloat().coerceIn(0.25f, 1f)
+                val y00 = baseY0 + tunnelGravelBump(x0, z0, fade0 * xf0)
+                val y10 = baseY0 + tunnelGravelBump(x1, z0, fade0 * xf1)
+                val y11 = baseY1 + tunnelGravelBump(x1, z1, fade1 * xf1)
+                val y01 = baseY1 + tunnelGravelBump(x0, z1, fade1 * xf0)
+                val nx = ((y00 - y10) + (y01 - y11)) * 0.5f / (tunW / segCXSteps)
+                val nz = ((y00 - y01) + (y10 - y11)) * 0.5f / ((rampTopZ - rampMidZ) / segCZSteps)
+                val invLen = 1f / kotlin.math.sqrt(nx * nx + 1f + nz * nz)
+                val nnx = nx * invLen
+                val nny = invLen
+                val nnz = nz * invLen
+                val shade0 = (0.76f + tunnelGravelBump(x0, z0, 1f) * 3.8f).coerceIn(0.58f, 0.96f)
+                val shade1 = (0.76f + tunnelGravelBump(x1, z1, 1f) * 3.8f).coerceIn(0.58f, 0.96f)
+                val uvX0 = x0 * 0.85f
+                val uvX1 = x1 * 0.85f
+                val uvZ0 = z0 * 0.85f
+                val uvZ1 = z1 * 0.85f
+                gravelBucket.addQuadWithNormals(
+                    x0, y01, z1, nnx, nny, nnz, uvX0, uvZ1, shade0 * 0.92f, shade0 * 0.90f, shade0 * 0.86f,
+                    x1, y11, z1, nnx, nny, nnz, uvX1, uvZ1, shade1 * 0.92f, shade1 * 0.90f, shade1 * 0.86f,
+                    x1, y10, z0, nnx, nny, nnz, uvX1, uvZ0, shade1 * 0.92f, shade1 * 0.90f, shade1 * 0.86f,
+                    x0, y00, z0, nnx, nny, nnz, uvX0, uvZ0, shade0 * 0.92f, shade0 * 0.90f, shade0 * 0.86f
+                )
+            }
+            // Side earthen/timber walls & low crouch-only ceiling cap
+            val stepBot = minOf(baseY0, baseY1) - 0.24f
+            val ceilBot = (baseY1 + 1.40f).coerceAtMost(1.38f)
             addBox(tunMinX - 0.14f, stepBot, z1, tunMinX, 1.48f, z0, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = true, blocksLos = true)
             addBox(tunMaxX, stepBot, z1, tunMaxX + 0.14f, 1.48f, z0, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = true, blocksLos = true)
             addBox(tunMinX, ceilBot, z1, tunMaxX, ceilBot + 0.10f, z0, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = true, blocksLos = true)
+            // Timber shoring rib posts every 4 segments for improved tunnel realism
+            if (iz % 4 == 0 && iz > 0) {
+                addBox(tunMinX, baseY0 - 0.04f, z0 - 0.04f, tunMinX + 0.05f, ceilBot, z0 + 0.04f, TextureAtlasBuilder.TILE_MAHOGANY, Triple(0.46f, 0.36f, 0.28f), collide = false)
+                addBox(tunMaxX - 0.05f, baseY0 - 0.04f, z0 - 0.04f, tunMaxX, ceilBot, z0 + 0.04f, TextureAtlasBuilder.TILE_MAHOGANY, Triple(0.46f, 0.36f, 0.28f), collide = false)
+                addBox(tunMinX, ceilBot - 0.06f, z0 - 0.04f, tunMaxX, ceilBot, z0 + 0.04f, TextureAtlasBuilder.TILE_MAHOGANY, Triple(0.46f, 0.36f, 0.28f), collide = false)
+            }
         }
-        // Flat stone landing slab & continuous timber bulkhead hood from ramp top (-13.85) to lintel (-14.15)
-        addBox(tunMinX, -0.22f, hatchEdgeZ, tunMaxX, 0.00f, rampTopZ, TextureAtlasBuilder.TILE_BASEMENT_STONE, Triple(0.72f, 0.72f, 0.75f), collide = false)
+        // Bumpy gravel top landing inside shed hatch (-14.15..-13.85) seamlessly meeting backyard gravel
+        for (ix in 0 until segCXSteps) {
+            val u0 = ix.toFloat() / segCXSteps
+            val u1 = (ix + 1).toFloat() / segCXSteps
+            val x0 = tunMinX + tunW * u0
+            val x1 = tunMinX + tunW * u1
+            val b0 = tunnelGravelBump(x0, -14.0f, 0.35f)
+            val b1 = tunnelGravelBump(x1, -14.0f, 0.35f)
+            gravelBucket.addQuadWithNormals(
+                x0, b0, hatchEdgeZ, 0f, 1f, 0f, x0 * 0.85f, hatchEdgeZ * 0.85f, 0.76f, 0.74f, 0.70f,
+                x1, b1, hatchEdgeZ, 0f, 1f, 0f, x1 * 0.85f, hatchEdgeZ * 0.85f, 0.76f, 0.74f, 0.70f,
+                x1, 0.0f, rampTopZ, 0f, 1f, 0f, x1 * 0.85f, rampTopZ * 0.85f, 0.78f, 0.76f, 0.72f,
+                x0, 0.0f, rampTopZ, 0f, 1f, 0f, x0 * 0.85f, rampTopZ * 0.85f, 0.78f, 0.76f, 0.72f
+            )
+        }
         addBox(tunMinX - 0.14f, 0.00f, hatchEdgeZ, tunMinX, 1.48f, rampTopZ, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = true, blocksLos = true)
         addBox(tunMaxX, 0.00f, hatchEdgeZ, tunMaxX + 0.14f, 1.48f, rampTopZ, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = true, blocksLos = true)
         addBox(tunMinX, 1.36f, hatchEdgeZ, tunMaxX, 1.48f, rampTopZ, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = true, blocksLos = true)
@@ -1751,9 +1790,10 @@ object HouseLayoutBuilder {
         addBox(tunMinX - 0.14f, 0.062f, hatchEdgeZ - 0.12f, tunMinX, 1.48f, hatchEdgeZ - 0.004f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = true, blocksLos = true)
         addBox(tunMaxX, 0.062f, hatchEdgeZ - 0.12f, tunMaxX + 0.14f, 1.48f, hatchEdgeZ - 0.004f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = true, blocksLos = true)
         addBox(tunMinX - 0.16f, 1.36f, hatchEdgeZ - 0.12f, tunMaxX + 0.16f, 1.48f, hatchEdgeZ - 0.004f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = true, blocksLos = true)
-        // Subtle glowing caged amber bulkhead bulbs lighting the tunnel bend and mid-ramp
+        // Subtle glowing caged amber bulkhead bulbs lighting the tunnel bend, mid-ramp, and shed mouth
         mesh.addRoundedDome(-7.70f, tunCeilY - 0.04f, -5.90f, 0.065f, 0.045f, 0.065f, 3, 8, 1.0f, 0.90f, 0.72f, TextureAtlasBuilder.TILE_LAMP_GLOW)
         mesh.addRoundedDome(-7.70f, -1.00f, -10.65f, 0.065f, 0.045f, 0.065f, 3, 8, 1.0f, 0.90f, 0.72f, TextureAtlasBuilder.TILE_LAMP_GLOW)
+        mesh.addRoundedDome(-7.70f, 1.32f, -13.55f, 0.062f, 0.042f, 0.062f, 3, 8, 1.0f, 0.88f, 0.68f, TextureAtlasBuilder.TILE_LAMP_GLOW)
 
         // Well (X: 5.5, Z: -14.5) — Seamless Watertight Cut-Stone Masonry Shaft (ZERO overlapping blocks / zero z-fighting!)
         val wellCx = 5.5f
@@ -1783,17 +1823,17 @@ object HouseLayoutBuilder {
                 val u1 = (seg + 1).toFloat() / wellSegs * 4f
                 if (inward) {
                     stoneWellBucket.addQuadWithNormals(
-                        x0t, yTop, z0t, nx0, 0f, nz0, u0, vTop, shadeTop * 0.92f, shadeTop * 0.95f, shadeTop * 1.02f,
-                        x1t, yTop, z1t, nx1, 0f, nz1, u1, vTop, shadeTop * 0.92f, shadeTop * 0.95f, shadeTop * 1.02f,
+                        x0b, yBot, z0b, nx0, 0f, nz0, u0, vBot, shadeBot * 0.88f, shadeBot * 0.92f, shadeBot * 1.00f,
                         x1b, yBot, z1b, nx1, 0f, nz1, u1, vBot, shadeBot * 0.88f, shadeBot * 0.92f, shadeBot * 1.00f,
-                        x0b, yBot, z0b, nx0, 0f, nz0, u0, vBot, shadeBot * 0.88f, shadeBot * 0.92f, shadeBot * 1.00f
+                        x1t, yTop, z1t, nx1, 0f, nz1, u1, vTop, shadeTop * 0.92f, shadeTop * 0.95f, shadeTop * 1.02f,
+                        x0t, yTop, z0t, nx0, 0f, nz0, u0, vTop, shadeTop * 0.92f, shadeTop * 0.95f, shadeTop * 1.02f
                     )
                 } else {
                     stoneWellBucket.addQuadWithNormals(
-                        x0b, yBot, z0b, nx0, 0f, nz0, u0, vBot, shadeBot * 0.94f, shadeBot * 0.94f, shadeBot * 0.98f,
-                        x1b, yBot, z1b, nx1, 0f, nz1, u1, vBot, shadeBot * 0.94f, shadeBot * 0.94f, shadeBot * 0.98f,
+                        x0t, yTop, z0t, nx0, 0f, nz0, u0, vTop, shadeTop * 0.96f, shadeTop * 0.96f, shadeTop * 1.00f,
                         x1t, yTop, z1t, nx1, 0f, nz1, u1, vTop, shadeTop * 0.96f, shadeTop * 0.96f, shadeTop * 1.00f,
-                        x0t, yTop, z0t, nx0, 0f, nz0, u0, vTop, shadeTop * 0.96f, shadeTop * 0.96f, shadeTop * 1.00f
+                        x1b, yBot, z1b, nx1, 0f, nz1, u1, vBot, shadeBot * 0.94f, shadeBot * 0.94f, shadeBot * 0.98f,
+                        x0b, yBot, z0b, nx0, 0f, nz0, u0, vBot, shadeBot * 0.94f, shadeBot * 0.94f, shadeBot * 0.98f
                     )
                 }
             }
@@ -1815,16 +1855,16 @@ object HouseLayoutBuilder {
                 if (upward) {
                     stoneWellBucket.addQuadWithNormals(
                         xi0, y, zi0, 0f, ny, 0f, u0, 0f, shade * 0.96f, shade * 0.96f, shade,
-                        xo0, y, zo0, 0f, ny, 0f, u0, 0.45f, shade * 0.96f, shade * 0.96f, shade,
+                        xi1, y, zi1, 0f, ny, 0f, u1, 0f, shade * 0.96f, shade * 0.96f, shade,
                         xo1, y, zo1, 0f, ny, 0f, u1, 0.45f, shade * 0.96f, shade * 0.96f, shade,
-                        xi1, y, zi1, 0f, ny, 0f, u1, 0f, shade * 0.96f, shade * 0.96f, shade
+                        xo0, y, zo0, 0f, ny, 0f, u0, 0.45f, shade * 0.96f, shade * 0.96f, shade
                     )
                 } else {
                     stoneWellBucket.addQuadWithNormals(
-                        xo0, y, zo0, 0f, ny, 0f, u0, 0.45f, shade * 0.72f, shade * 0.72f, shade * 0.76f,
                         xi0, y, zi0, 0f, ny, 0f, u0, 0f, shade * 0.72f, shade * 0.72f, shade * 0.76f,
-                        xi1, y, zi1, 0f, ny, 0f, u1, 0f, shade * 0.72f, shade * 0.72f, shade * 0.76f,
-                        xo1, y, zo1, 0f, ny, 0f, u1, 0.45f, shade * 0.72f, shade * 0.72f, shade * 0.76f
+                        xo0, y, zo0, 0f, ny, 0f, u0, 0.45f, shade * 0.72f, shade * 0.72f, shade * 0.76f,
+                        xo1, y, zo1, 0f, ny, 0f, u1, 0.45f, shade * 0.72f, shade * 0.72f, shade * 0.76f,
+                        xi1, y, zi1, 0f, ny, 0f, u1, 0f, shade * 0.72f, shade * 0.72f, shade * 0.76f
                     )
                 }
             }
@@ -1986,10 +2026,10 @@ object HouseLayoutBuilder {
             roofTint = Triple(0.84f, 0.80f, 0.82f),
             gableTint = Triple(0.62f, 0.50f, 0.44f)
         )
-        // Two Tall Masonry Chimneys with Stone Caps rising above the Manor Roofline
-        addBox(-11.35f, 6.00f, 4.35f, -10.15f, 10.40f, 5.75f, TextureAtlasBuilder.TILE_FIREPLACE_BRICK, tintExtBrick, collide = false)
+        // Two Tall Masonry Chimneys with Stone Caps rising above the Manor Roofline (base above ceiling slab y=6.25f)
+        addBox(-11.35f, 6.30f, 4.35f, -10.15f, 10.40f, 5.75f, TextureAtlasBuilder.TILE_FIREPLACE_BRICK, tintExtBrick, collide = false)
         addBox(-11.48f, 10.35f, 4.22f, -10.02f, 10.58f, 5.88f, TextureAtlasBuilder.TILE_BASEMENT_STONE, stoneTrimTint, collide = false)
-        addBox(7.65f, 6.00f, -8.35f, 8.95f, 9.75f, -7.15f, TextureAtlasBuilder.TILE_FIREPLACE_BRICK, tintExtBrick, collide = false)
+        addBox(7.65f, 6.30f, -8.35f, 8.95f, 9.75f, -7.15f, TextureAtlasBuilder.TILE_FIREPLACE_BRICK, tintExtBrick, collide = false)
         addBox(7.52f, 9.70f, -8.48f, 9.08f, 9.92f, -7.02f, TextureAtlasBuilder.TILE_BASEMENT_STONE, stoneTrimTint, collide = false)
 
         // Front Porch Structural Columns Supporting the Upper Balcony + Peaked Balcony Canopy
@@ -2247,7 +2287,7 @@ object HouseLayoutBuilder {
             SpawnSlot("well_bucket", well.bucketItemSpot.x, well.bucketItemSpot.y, well.bucketItemSpot.z, ContainerSize.WELL_BUCKET, longAxisIsX = false),
             // Open furniture tabletops (true top surface Y)
             SpawnSlot(null, -8.70f, 0.46f, 5.45f, ContainerSize.TABLETOP, longAxisIsX = false),            // Living coffee table
-            SpawnSlot(null, 6.60f, 0.76f, 5.05f, ContainerSize.TABLETOP, longAxisIsX = false),             // Kitchen dining table
+            SpawnSlot(null, 7.15f, 0.76f, 5.20f, ContainerSize.TABLETOP, longAxisIsX = false),             // Kitchen dining table
             SpawnSlot(null, -7.60f, 3.76f, -2.50f, ContainerSize.TABLETOP, longAxisIsX = true),            // Nursery table
             SpawnSlot(null, 10.45f, 3.92f, -2.95f, ContainerSize.TABLETOP, longAxisIsX = false),           // Attic crate
             SpawnSlot(null, 5.10f, -2.10f, -2.00f, ContainerSize.TABLETOP, longAxisIsX = false),           // Cellar crate
@@ -2291,12 +2331,11 @@ object HouseLayoutBuilder {
             "item_pepper_spray" to ItemType.PEPPER_SPRAY
         ).shuffled(rng).toMutableList()
 
-        // 1. Place SAFE_KEY strictly OUTSIDE both the Iron Safe and the Well (preferring Tier 2–3 spots)
+        // 1. Place SAFE_KEY strictly OUTSIDE both the Iron Safe and the Well across any fitting slot in the manor
         val safeKeyCandidates = allKeyAndPropSlots.indices.filter { idx ->
             idx != safeIdx && idx != wellIdx && canItemFit(ItemType.SAFE_KEY, allKeyAndPropSlots[idx].size)
-        }.sortedByDescending { slotTier(allKeyAndPropSlots[it]) }
-        val safeKeyPool = safeKeyCandidates.filter { slotTier(allKeyAndPropSlots[it]) >= 2 }.ifEmpty { safeKeyCandidates }
-        val safeKeyIdx = safeKeyPool[rng.nextInt(minOf(safeKeyPool.size, 8))]
+        }
+        val safeKeyIdx = safeKeyCandidates[rng.nextInt(safeKeyCandidates.size)]
         usedIndices.add(safeKeyIdx)
         items.add(createFlushItem("item_safe_key", ItemType.SAFE_KEY, allKeyAndPropSlots[safeKeyIdx]))
 
@@ -2332,27 +2371,13 @@ object HouseLayoutBuilder {
             }
         }
 
-        // 4. Place remaining usable escape/defense items prioritizing harder Tier 3 -> Tier 2 -> Tier 1 locations
-        val highValueTypes = setOf(
-            ItemType.CROWBAR, ItemType.WRENCH, ItemType.CUTTING_PLIERS,
-            ItemType.SHOCK_TASER, ItemType.PADLOCK_KEY, ItemType.GATE_KEY, ItemType.FUSE
-        )
-        val sortedProgression = remainingProgression.sortedByDescending { (_, t) ->
-            if (t in highValueTypes) 1 else 0
-        }
-        for ((itemId, itemType) in sortedProgression) {
+        // 4. Randomize remaining usable escape/defense items broadly across ALL valid fitting slots in the house
+        for ((itemId, itemType) in remainingProgression) {
             val fitting = allKeyAndPropSlots.indices.filter { idx ->
                 idx !in usedIndices && canItemFit(itemType, allKeyAndPropSlots[idx].size)
             }
-            val highestTier = fitting.maxOf { slotTier(allKeyAndPropSlots[it]) }
-            val preferred = fitting.filter { slotTier(allKeyAndPropSlots[it]) == highestTier }
-            val slotIdx = if (itemType in highValueTypes) {
-                preferred[rng.nextInt(preferred.size)]
-            } else {
-                // Minor utility (e.g. pepper spray) prefers easier Tier 1–2 spots if available
-                val lower = fitting.filter { slotTier(allKeyAndPropSlots[it]) <= 2 }.ifEmpty { fitting }
-                lower[rng.nextInt(lower.size)]
-            }
+            if (fitting.isEmpty()) continue
+            val slotIdx = fitting[rng.nextInt(fitting.size)]
             usedIndices.add(slotIdx)
             items.add(createFlushItem(itemId, itemType, allKeyAndPropSlots[slotIdx]))
         }
@@ -2361,31 +2386,38 @@ object HouseLayoutBuilder {
         val lampSpots = listOf(
             "prop_lamp_foyer" to Vec3(2.35f, 0.822f, 8.35f),
             "prop_lamp_study_desk" to Vec3(8.50f, 0.762f, -6.40f),
-            "prop_lamp_study_side" to Vec3(4.05f, 0.782f, -3.55f),
             "prop_lamp_hallway" to Vec3(0.00f, 3.782f, 6.00f),
-            "prop_lamp_master" to Vec3(-10.82f, 3.702f, 4.10f),
-            "prop_lamp_guest" to Vec3(7.00f, 3.782f, 5.20f)
+            "prop_lamp_master" to Vec3(-10.82f, 3.702f, 4.10f)
         )
         for ((lampId, lampPos) in lampSpots) {
             items.add(WorldItem(lampId, ItemType.TABLE_LAMP, lampPos, containerId = null))
         }
 
-        // Fill leftover drawers, cabinets, and tabletops with properly sized decor props (never Safe or Well)
+        // Sparingly populate decor props (~38% of open slots, capped kettles/mugs to reduce clutter)
         val allDecorPool = listOf(
             ItemType.CERAMIC_VASE,
-            ItemType.METAL_KETTLE,
             ItemType.VINTAGE_RADIO,
             ItemType.BRASS_CANDLESTICK,
+            ItemType.METAL_KETTLE,
             ItemType.PORCELAIN_MUG
         )
+        var kettleCount = 0
+        var mugCount = 0
         var decorCounter = 0
         for (i in allKeyAndPropSlots.indices) {
             if (i in usedIndices) continue
             val slot = allKeyAndPropSlots[i]
             if (slot.size == ContainerSize.SAFE || slot.size == ContainerSize.WELL_BUCKET) continue
-            val fittingPool = allDecorPool.filter { canItemFit(it, slot.size) }
+            if (rng.nextFloat() > 0.36f) continue
+            val fittingPool = allDecorPool.filter { type ->
+                canItemFit(type, slot.size) &&
+                    !(type == ItemType.METAL_KETTLE && kettleCount >= 1) &&
+                    !(type == ItemType.PORCELAIN_MUG && mugCount >= 2)
+            }
             if (fittingPool.isEmpty()) continue
             val chosen = fittingPool[rng.nextInt(fittingPool.size)]
+            if (chosen == ItemType.METAL_KETTLE) kettleCount++
+            if (chosen == ItemType.PORCELAIN_MUG) mugCount++
             items.add(createFlushItem("prop_decor_${decorCounter++}", chosen, slot))
         }
 
@@ -2400,7 +2432,7 @@ object HouseLayoutBuilder {
             WaypointNode(2, Vec3(2.0f, 0.0f, 5.3f), listOf(0, 3, 35, 48)),
             WaypointNode(3, Vec3(0.1f, 0.0f, 1.5f), listOf(0, 1, 2, 6, 35)),
             WaypointNode(4, Vec3(-5.2f, 0.0f, 5.3f), listOf(24, 43, 44)),
-            WaypointNode(5, Vec3(4.3f, 0.0f, 5.3f), listOf(30, 48, 52)),
+            WaypointNode(5, Vec3(5.05f, 0.0f, 5.35f), listOf(30, 48, 52)),
             WaypointNode(6, Vec3(-0.2f, 0.0f, -3.4f), listOf(3, 39, 57)),
             WaypointNode(7, Vec3(2.04f, 0.0f, -0.45f), listOf(35, 36)),
             WaypointNode(8, Vec3(-2.0f, 0.0f, 3.25f), listOf(1, 34)),
@@ -2444,9 +2476,9 @@ object HouseLayoutBuilder {
             WaypointNode(46, Vec3(-9.7f, 0.0f, 2.85f), listOf(45)),
             WaypointNode(47, Vec3(-5.5f, 0.0f, 8.5f), listOf(24)),
             WaypointNode(48, Vec3(3.2f, 0.0f, 5.35f), listOf(2, 5)),
-            WaypointNode(49, Vec3(9.0f, 0.0f, 2.4f), listOf(20, 50)),
-            WaypointNode(50, Vec3(9.0f, 0.0f, 5.3f), listOf(49, 51)),
-            WaypointNode(51, Vec3(9.0f, 0.0f, 8.0f), listOf(50, 52)),
+            WaypointNode(49, Vec3(9.25f, 0.0f, 2.4f), listOf(20, 50)),
+            WaypointNode(50, Vec3(9.25f, 0.0f, 5.35f), listOf(49, 51)),
+            WaypointNode(51, Vec3(9.25f, 0.0f, 8.0f), listOf(50, 52)),
             WaypointNode(52, Vec3(4.5f, 0.0f, 8.0f), listOf(5, 51)),
             WaypointNode(53, Vec3(7.05f, 0.0f, 1.2f), listOf(20, 54)),
             WaypointNode(54, Vec3(7.05f, 0.0f, 0.0f), listOf(16, 53)),
@@ -2558,7 +2590,9 @@ object HouseLayoutBuilder {
     }
 
     fun getFootstepSurface(pos: Vec3): FootstepSurface {
-        if (pos.x in -8.35f..-7.05f && pos.z in -14.25f..-5.20f && pos.y < -0.10f) return FootstepSurface.STONE
+        // Shed gravel tunnel slope & landing use gritty gravel footsteps
+        if (pos.x in -8.35f..-7.05f && pos.z in -14.25f..-9.20f && pos.y < 0.35f) return FootstepSurface.GRAVEL
+        if (pos.x in -8.35f..-7.05f && pos.z in -9.20f..-5.20f && pos.y < -0.10f) return FootstepSurface.STONE
         if (pos.y < -1.1f) return FootstepSurface.STONE
         if (pos.z > 9.6f) return FootstepSurface.STONE
         if (pos.z < -9.05f && pos.y < 2.3f) return FootstepSurface.GRAVEL

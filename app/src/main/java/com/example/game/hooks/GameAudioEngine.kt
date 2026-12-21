@@ -145,8 +145,15 @@ class GameAudioEngine(private val context: Context) {
     @Volatile
     private var startupVoiceCompleted = false
 
+    @Volatile
+    var gameplayMusicEnabled: Boolean = false
+        private set
+
+    val isMomAudioPlaying: Boolean
+        get() = isMomWherePlaying || isMommyHorrorPlaying
+
     companion object {
-        const val MAX_AMBIENT_VOICE_PLAYS_PER_GAME = 4
+        const val MAX_AMBIENT_VOICE_PLAYS_PER_GAME = 2
         const val AMBIENT_VOICE_COOLDOWN_SEC = 120f
         const val INITIAL_HORROR_VOICE_DELAY_SEC = 18f
         const val SHARED_VOICE_GAP_SEC = 12f
@@ -388,7 +395,9 @@ class GameAudioEngine(private val context: Context) {
                 attachManorReverb(it.audioSessionId, PresetReverb.PRESET_LARGEHALL)
             }
             if (player != null) {
-                if (!player.isPlaying) {
+                if (inGame && !gameplayMusicEnabled) {
+                    fadeMenuGainTo(0f, durationMs = 280L)
+                } else if (!player.isPlaying) {
                     currentMenuGain = 0f
                     applyMenuVolume(0f)
                     player.start()
@@ -396,6 +405,17 @@ class GameAudioEngine(private val context: Context) {
                 } else {
                     fadeMenuGainTo(targetGain, durationMs = if (inGame) 1100L else 520L)
                 }
+            }
+        }
+    }
+
+    fun setGameplayMusicEnabled(enabled: Boolean) {
+        gameplayMusicEnabled = enabled
+        if (isInGameMode && !isPausedOrStopped) {
+            if (enabled) {
+                startMenuMusic(inGame = true)
+            } else {
+                fadeMenuGainTo(0f, durationMs = 280L)
             }
         }
     }
@@ -782,6 +802,7 @@ class GameAudioEngine(private val context: Context) {
     private fun computeTargetMenuGain(): Float {
         return when {
             !isInGameMode -> 1.0f
+            !gameplayMusicEnabled -> 0f
             isAnySpecialHorrorAudioActive() -> 0.14f
             isHuntMusicPlaying -> 0.14f
             else -> 0.46f
@@ -1021,7 +1042,7 @@ class GameAudioEngine(private val context: Context) {
 
     /**
      * Ticks cooldowns and optionally triggers either `voice_mom_where_were_you`
-     * or `voice_mommy_horror` with strict 120s cooldown, max 4 plays per game,
+     * or `voice_mommy_horror` with strict 120s cooldown, max 2 plays per game,
      * and zero overlap with any other horror audio, hunt music, or cutscene.
      * Returns the key of the triggered clip ("mom_where" / "mommy_horror") or null.
      */

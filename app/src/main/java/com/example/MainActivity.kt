@@ -114,7 +114,8 @@ class MainActivity : ComponentActivity() {
                                 onCloseHowToPlay = { viewModel.setHowToPlayOpen(false) },
                                 onSensitivityChange = viewModel::updateSensitivity,
                                 onSfxVolumeChange = viewModel::updateSfxVolume,
-                                onMusicVolumeChange = viewModel::updateMusicVolume
+                                onMusicVolumeChange = viewModel::updateMusicVolume,
+                                onGameplayMusicEnabledChange = viewModel::setGameplayMusicEnabled
                             )
                         }
                         1 -> {
@@ -152,6 +153,7 @@ class MainActivity : ComponentActivity() {
                                         onSensitivityChange = viewModel::updateSensitivity,
                                         onSfxVolumeChange = viewModel::updateSfxVolume,
                                         onMusicVolumeChange = viewModel::updateMusicVolume,
+                                        onGameplayMusicEnabledChange = viewModel::setGameplayMusicEnabled,
                                         onSecretModClick = viewModel::openModMenuFromSecret,
                                         onOpenModMenu = { viewModel.setModMenuOpen(true) },
                                         onCloseModMenu = { viewModel.setModMenuOpen(false) },

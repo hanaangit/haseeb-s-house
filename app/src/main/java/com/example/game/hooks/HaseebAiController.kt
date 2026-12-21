@@ -184,6 +184,16 @@ class HaseebAiController(
     private var hideTargetY = 0f
     private var hideTargetZ = 0f
 
+    // Tunnel watch / opposite-portal patrol state (prevents omniscient tracking inside crouch tunnel)
+    private var wasPlayerInTunnelLastTick = false
+    private var tunnelWatchActive = false
+    private var tunnelWatchPhase = 0 // 0=none, 1=pausing 3..4s, 2=walking patrol speed to opposite end
+    private var tunnelWaitTimer = 0f
+    private var tunnelTargetX = 0f
+    private var tunnelTargetY = 0f
+    private var tunnelTargetZ = 0f
+    private var recentLosTimer = 99f
+
     // Sound urgency tracking
     private var activeNoiseUrgency = 0f
     private var activeNoiseTimestamp = -10f
@@ -330,6 +340,11 @@ class HaseebAiController(
         sawPlayerEnterHide = false
         heardHideNotSeen = false
         hasHideSpotPos = false
+        wasPlayerInTunnelLastTick = false
+        tunnelWatchActive = false
+        tunnelWatchPhase = 0
+        tunnelWaitTimer = 0f
+        recentLosTimer = 99f
 
         activeNoiseUrgency = 0f
         activeNoiseTimestamp = -10f
@@ -401,7 +416,8 @@ class HaseebAiController(
             headShakeDeg = 0f,
             bodyLeanDeg = 6f,
             aiState = HaseebAiState.KNOCKING_OUT_PLAYER,
-            alertLabel = null
+            alertLabel = null,
+            stareHold = true
         )
     }
 
@@ -452,6 +468,9 @@ class HaseebAiController(
         trapPlaceBlend = 0f
         trapPlaceCallback = null
         hasTrapPlaceTarget = false
+        tunnelWatchActive = false
+        tunnelWatchPhase = 0
+        tunnelWaitTimer = 0f
         audioEngine.setHuntMusicActive(false)
         snapshot = snapshot.copy(
             isActive = true,
@@ -532,6 +551,11 @@ class HaseebAiController(
         this.directPursuitLockSec = 0f
         this.isTurningSharply = false
         this.steerSideBiasTimer = 0f
+        this.wasPlayerInTunnelLastTick = false
+        this.tunnelWatchActive = false
+        this.tunnelWatchPhase = 0
+        this.tunnelWaitTimer = 0f
+        this.recentLosTimer = 99f
         resetProgressWindow()
         if (this.state == HaseebAiState.PATROL) {
             pickRandomPatrolPath()
@@ -615,6 +639,9 @@ class HaseebAiController(
             hasTrapPlaceTarget = false
         }
         state = HaseebAiState.INVESTIGATING_NOISE
+        tunnelWatchActive = false
+        tunnelWatchPhase = 0
+        tunnelWaitTimer = 0f
         patrolPauseTimer = 0f
         hasDisappointedLook = false
         activeNoiseUrgency = newUrgency
@@ -697,7 +724,8 @@ class HaseebAiController(
                     headShakeDeg = 0f,
                     bodyLeanDeg = 6f,
                     aiState = HaseebAiState.KNOCKING_OUT_PLAYER,
-                    alertLabel = null
+                    alertLabel = null,
+                    stareHold = true
                 )
                 return
             }
@@ -727,7 +755,8 @@ class HaseebAiController(
                 headShakeDeg = 0f,
                 bodyLeanDeg = lean,
                 aiState = HaseebAiState.KNOCKING_OUT_PLAYER,
-                alertLabel = "KNOCKED UNCONSCIOUS!"
+                alertLabel = "KNOCKED UNCONSCIOUS!",
+                stareHold = false
             )
             return
         }
@@ -775,7 +804,7 @@ class HaseebAiController(
             }
             audioEngine.setHuntMusicActive(true)
 
-            if (!isPlayerHidden || stateTimer >= 1.20f) {
+            if (!isPlayerHidden || stateTimer >= 2.70f) {
                 triggerCatch(playerPos.x, playerPos.z, onPlayerCaught)
                 return
             }
@@ -842,7 +871,51 @@ class HaseebAiController(
                 canSeeSample(eyeX, eyeY, eyeZ, px, chestY, pz, horizDist, maxVisionRange) ||
                 canSeeSample(eyeX, eyeY, eyeZ, px, shinY, pz, horizDist, maxVisionRange))
 
-        val canSeePlayer = coneVision && !isPlayerHidden
+        val playerInTunnel = isInsideTunnel(px, py, pz)
+        val haseebInTunnel = isInsideTunnel(posX, posY, posZ)
+        val tunnelOccluded = playerInTunnel && (
+            (!haseebInTunnel && (tunnelWatchActive || horizDist > 2.6f)) ||
+                (haseebInTunnel && horizDist > 3.2f)
+            )
+        val canSeePlayer = coneVision && !isPlayerHidden && !tunnelOccluded
+
+        // If Haseeb sees the player enter the crouch tunnel, pause 3–4 seconds then walk at patrol speed to the opposite end
+        if (!wasPlayerInTunnelLastTick && playerInTunnel && !haseebInTunnel) {
+            val sawEnterTunnel = (state == HaseebAiState.CHASING && recentLosTimer < 0.50f) ||
+                (coneVision && horizDist < 13.5f)
+            if (sawEnterTunnel) {
+                tunnelWatchActive = true
+                tunnelWatchPhase = 1
+                tunnelWaitTimer = 3.0f + rng.nextFloat()
+                if (py < -1.5f) {
+                    // Entered from Basement -> walk around to Tool Shed side
+                    tunnelTargetX = -6.75f
+                    tunnelTargetY = 0.0f
+                    tunnelTargetZ = -15.2f
+                } else {
+                    // Entered from Tool Shed -> walk around to Basement side
+                    tunnelTargetX = -1.5f
+                    tunnelTargetY = -3.0f
+                    tunnelTargetZ = -7.3f
+                }
+                state = HaseebAiState.PATROL
+                patrolPauseTimer = 0f
+                hasLastSeen = false
+                lostSightTimer = 0f
+                sawPlayerEnterHide = false
+                heardHideNotSeen = false
+                hasHideSpotPos = false
+                hasDisappointedLook = false
+                resetProgressWindow()
+                audioEngine.setHuntMusicActive(false)
+            }
+        }
+        wasPlayerInTunnelLastTick = playerInTunnel
+        if (canSeePlayer) {
+            recentLosTimer = 0f
+        } else {
+            recentLosTimer += dt
+        }
 
         // Detect hiding transition:
         // - If Haseeb directly SAW the player duck into a hiding spot (coneVision), he locks on (CHASING -> WAITING_AT_HIDE)
@@ -900,6 +973,9 @@ class HaseebAiController(
         // 2. STATE TRANSITIONS
         // ---------------------------------------------------------------------
         if (canSeePlayer) {
+            tunnelWatchActive = false
+            tunnelWatchPhase = 0
+            tunnelWaitTimer = 0f
             val enteringChase = state != HaseebAiState.CHASING
             if (enteringChase) {
                 audioEngine.playHaseebAlert(sourcePos = Vec3(posX, posY, posZ))
@@ -949,7 +1025,7 @@ class HaseebAiController(
                 val hdx = htx - posX
                 val hdz = htz - posZ
                 val distToHide = sqrt(hdx * hdx + hdz * hdz)
-                if ((distToHide < 2.25f || horizDist < 2.35f) && baseYDiff < 1.5f) {
+                if (distToHide < 1.30f && baseYDiff < 1.4f) {
                     state = HaseebAiState.WAITING_AT_HIDE
                     stateTimer = 0f
                     return
@@ -1015,7 +1091,31 @@ class HaseebAiController(
             HaseebAiState.PATROL -> {
                 audioEngine.setHuntMusicActive(false)
                 maybeClosePassedPatrolDoor()
-                if (patrolPauseTimer > 0f) {
+                if (tunnelWatchActive) {
+                    if (tunnelWatchPhase == 1) {
+                        tunnelWaitTimer -= dt
+                        patrolLookPhase += dt * 1.8f
+                        if (tunnelWaitTimer <= 0f) {
+                            tunnelWatchPhase = 2
+                            routeToCoords(tunnelTargetX, tunnelTargetY, tunnelTargetZ)
+                        }
+                    } else if (tunnelWatchPhase == 2) {
+                        val tdx = tunnelTargetX - posX
+                        val tdz = tunnelTargetZ - posZ
+                        val distToPortal = sqrt(tdx * tdx + tdz * tdz)
+                        if (distToPortal < 1.25f && abs(tunnelTargetY - posY) < 1.2f) {
+                            tunnelWatchActive = false
+                            tunnelWatchPhase = 0
+                            enterDisappointedSearch(px, py, pz)
+                        } else {
+                            followCurrentPath(dt, patrolSpeed, maxTurnRateDeg = 215f) {
+                                tunnelWatchActive = false
+                                tunnelWatchPhase = 0
+                                enterDisappointedSearch(px, py, pz)
+                            }
+                        }
+                    }
+                } else if (patrolPauseTimer > 0f) {
                     patrolPauseTimer -= dt
                     patrolLookPhase += dt * 2.4f
                     if (patrolPauseTimer <= 0f) {
@@ -1528,7 +1628,9 @@ class HaseebAiController(
                 for (di in doors.indices) {
                     val door = doors[di]
                     val isLocked = door.lockType != DoorLockType.NONE && !door.isUnlocked
-                    val isSwungOpen = door.isOpen && abs(door.currentYawDeg - door.closedYawDeg) >= 20f
+                    val isSwungOpen = door.isOpen &&
+                        abs(door.currentYawDeg - door.closedYawDeg) >= 20f &&
+                        abs(door.currentYawDeg - door.openYawDeg) <= 5f
                     if (isLocked || isSwungOpen) {
                         if (rayIntersectsOrientedDoor(door, ox, oy, oz, dir3X, dir3Y, dir3Z, trimDist, door.currentYawDeg)) {
                             return false
@@ -1540,11 +1642,20 @@ class HaseebAiController(
         return true
     }
 
+    private fun isInsideTunnel(x: Float, y: Float, z: Float): Boolean {
+        if (x in -8.35f..-5.95f && z in -6.55f..-5.25f && y < -1.20f) return true
+        if (x in -8.35f..-7.05f && z in -9.25f..-6.45f && y < -1.20f) return true
+        if (x in -8.35f..-7.05f && z in -12.05f..-9.20f && y < -0.40f) return true
+        if (x in -8.35f..-7.05f && z in -14.15f..-12.05f && y < 0.35f) return true
+        return false
+    }
+
     private fun isDoorBlockingForAi(door: DoorEntity): Boolean {
         if (door.lockType != DoorLockType.NONE && !door.isUnlocked) return true
-        // Allow an unlocked door to pass only while it is still near its closed pose right after being pushed open
-        // (including headless AI tests where door animation is not stepped). Once swung open or closing, the leaf ALWAYS blocks Haseeb.
-        if (door.isOpen && abs(door.currentYawDeg - door.closedYawDeg) < 20f) return false
+        // Allow an unlocked door to pass while opening so swinging doors never push Haseeb backward into oscillation
+        if (door.isOpen && (abs(door.currentYawDeg - door.closedYawDeg) < 20f || abs(door.currentYawDeg - door.openYawDeg) > 5f)) {
+            return false
+        }
         return true
     }
 
@@ -3010,6 +3121,9 @@ class HaseebAiController(
     private fun triggerCatch(px: Float, pz: Float, onPlayerCaught: () -> Unit) {
         if (caughtTriggered) return
         caughtTriggered = true
+        tunnelWatchActive = false
+        tunnelWatchPhase = 0
+        tunnelWaitTimer = 0f
         state = HaseebAiState.KNOCKING_OUT_PLAYER
         stateTimer = 0f
         yawDeg = atan2((px - posX).toDouble(), (pz - posZ).toDouble()).toFloat() * RAD_TO_DEG
@@ -3084,7 +3198,8 @@ class HaseebAiController(
             doorPushBlend = (doorPushTimer / 0.55f).coerceIn(0f, 1f),
             lungeBlend = (lungeTimer / 0.55f).coerceIn(0f, 1f),
             crouchPeerBlend = crouchPeerBlend,
-            trapPlaceBlend = trapPlaceBlend
+            trapPlaceBlend = trapPlaceBlend,
+            stareHold = holdBeforeKnockoutSwing && state == HaseebAiState.KNOCKING_OUT_PLAYER
         )
     }
 }

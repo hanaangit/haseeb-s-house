@@ -215,7 +215,7 @@ class HouseEngine(
         Vec3(1.2f, 0.0f, -13.6f),   // Backyard Path
         Vec3(-2.0f, 3.0f, -2.2f),   // Upper Stair Landing
         Vec3(1.8f, 3.0f, 3.6f),     // Upper Hallway Choke
-        Vec3(0.0f, 3.0f, 6.2f),     // Upper South Hallway
+        Vec3(0.0f, 3.0f, 8.2f),     // Upper South Hallway (clear of round table at z=6.0)
         Vec3(2.04f, -3.0f, -6.5f)   // Basement Stair Bottom
     )
 
@@ -727,7 +727,7 @@ class HouseEngine(
             return when (item) {
                 ItemType.PEPPER_SPRAY -> {
                     if (heldItemCharges <= 0) {
-                        heldItem = null
+                        audioEngine.playLockedRattle()
                         return false
                     }
                     heldItemCharges--
@@ -748,9 +748,6 @@ class HouseEngine(
                         }
                     }
                     stunFlashAlpha = if (hitHaseeb) 0.52f else 0.24f
-                    if (heldItemCharges <= 0) {
-                        heldItem = null
-                    }
                     true
                 }
 
@@ -859,7 +856,6 @@ class HouseEngine(
                     drawer.isOpen = !drawer.isOpen
                     if (drawer.isOpen) drawersSearchedCount++
                     audioEngine.playDrawerSlide(drawer.isOpen)
-                    emitNoise(drawer.basePos, radius = 4.5f, intensity = 0.34f, label = "Drawer")
                 }
 
                 is InteractTarget.CabinetTarget -> {
@@ -875,15 +871,12 @@ class HouseEngine(
                         cab.id == "cab_kitchen_1" ||
                         cab.id == "cab_kitchen_2"
                     audioEngine.playCabinetOpen(isSmall = isSmallCab, opening = cab.isOpen)
-                    emitNoise(cab.hingePos, radius = 4.8f, intensity = 0.36f, label = cab.label)
                 }
 
                 is InteractTarget.HideTarget -> enterHiding(target.spot)
 
                 is InteractTarget.BreakerTarget -> {
                     if (heldItem == ItemType.FUSE && !frontLocks.powerRestored) {
-                        heldItem = null
-                        heldItemCharges = 0
                         frontLocks = frontLocks.copy(powerRestored = true)
                         audioEngine.playShortCircuitSparks()
                         emitNoise(playerPos, radius = 7.5f, intensity = 0.6f, label = "Breaker Powered")
@@ -894,8 +887,6 @@ class HouseEngine(
 
                 is InteractTarget.AlarmWireTarget -> {
                     if (heldItem == ItemType.CUTTING_PLIERS && !frontLocks.alarmWireCut) {
-                        heldItem = null
-                        heldItemCharges = 0
                         frontLocks = frontLocks.copy(alarmWireCut = true)
                         audioEngine.playShortCircuitSparks()
                         emitNoise(playerPos, radius = 6.5f, intensity = 0.5f, label = "Alarm Wire")
@@ -927,7 +918,6 @@ class HouseEngine(
                     doorsOpenedCount++
                     audioEngine.playDoorCreak(true)
                 }
-                emitNoise(door.hingePos, radius = 6.0f, intensity = 0.40f, label = door.label)
             }
 
             DoorLockType.SAFE_DOOR -> {
@@ -935,8 +925,6 @@ class HouseEngine(
                     door.isOpen = !door.isOpen
                     if (door.isOpen) audioEngine.playDoorCreak(true)
                 } else if (heldItem == ItemType.SAFE_KEY) {
-                    heldItem = null
-                    heldItemCharges = 0
                     door.isUnlocked = true
                     door.isOpen = true
                     doorsOpenedCount++
@@ -954,15 +942,11 @@ class HouseEngine(
                 } else {
                     when (heldItem) {
                         ItemType.PADLOCK_KEY if !frontLocks.padlockUnlocked -> {
-                            heldItem = null
-                            heldItemCharges = 0
                             frontLocks = frontLocks.copy(padlockUnlocked = true)
                             audioEngine.playUnlock()
                             emitNoise(door.hingePos, radius = 7.0f, intensity = 0.55f, label = "Padlock")
                         }
                         ItemType.CROWBAR if !frontLocks.plankRemoved -> {
-                            heldItem = null
-                            heldItemCharges = 0
                             frontLocks = frontLocks.copy(plankRemoved = true)
                             audioEngine.playUnlock()
                             emitNoise(door.hingePos, radius = 11.0f, intensity = 0.9f, label = "Plank")
@@ -982,15 +966,11 @@ class HouseEngine(
                 } else {
                     when (heldItem) {
                         ItemType.WRENCH if !backyardLocks.wrenchUnbolted -> {
-                            heldItem = null
-                            heldItemCharges = 0
                             backyardLocks = backyardLocks.copy(wrenchUnbolted = true)
                             audioEngine.playUnlock()
                             emitNoise(door.hingePos, radius = 9.5f, intensity = 0.80f, label = "Gate Bolt")
                         }
                         ItemType.GATE_KEY if !backyardLocks.gateKeyUnlocked -> {
-                            heldItem = null
-                            heldItemCharges = 0
                             backyardLocks = backyardLocks.copy(gateKeyUnlocked = true)
                             audioEngine.playUnlock()
                             emitNoise(door.hingePos, radius = 6.5f, intensity = 0.50f, label = "Gate Padlock")
@@ -1397,7 +1377,17 @@ class HouseEngine(
                                         break
                                     }
                                 }
-                                if (!tooClose) {
+                                var blockedByProp = false
+                                for (box in world.wallAndPropColliders) {
+                                    if (spot.x in (box.minX - 0.30f)..(box.maxX + 0.30f) &&
+                                        spot.z in (box.minZ - 0.30f)..(box.maxZ + 0.30f) &&
+                                        box.overlapsY(spot.y + 0.05f, spot.y + 1.2f)
+                                    ) {
+                                        blockedByProp = true
+                                        break
+                                    }
+                                }
+                                if (!tooClose && !blockedByProp) {
                                     matchedChoke = spot
                                     break
                                 }
@@ -1844,8 +1834,6 @@ class HouseEngine(
         when (lockId) {
             EscapeLockId.FRONT_PADLOCK -> {
                 if (heldItem == ItemType.PADLOCK_KEY && !frontLocks.padlockUnlocked) {
-                    heldItem = null
-                    heldItemCharges = 0
                     frontLocks = frontLocks.copy(padlockUnlocked = true)
                     audioEngine.playUnlock()
                     emitNoise(Vec3(0.52f, 0.92f, 9.28f), radius = 7.0f, intensity = 0.55f, label = "Padlock")
@@ -1855,8 +1843,6 @@ class HouseEngine(
             }
             EscapeLockId.FRONT_PLANK -> {
                 if (heldItem == ItemType.CROWBAR && !frontLocks.plankRemoved) {
-                    heldItem = null
-                    heldItemCharges = 0
                     frontLocks = frontLocks.copy(plankRemoved = true)
                     audioEngine.playUnlock()
                     emitNoise(Vec3(0f, 1.25f, 9.32f), radius = 11.0f, intensity = 0.9f, label = "Wooden Plank")
@@ -1866,8 +1852,6 @@ class HouseEngine(
             }
             EscapeLockId.FRONT_KEYPAD -> {
                 if (heldItem == ItemType.FUSE && !frontLocks.powerRestored) {
-                    heldItem = null
-                    heldItemCharges = 0
                     frontLocks = frontLocks.copy(powerRestored = true)
                     audioEngine.playShortCircuitSparks()
                     emitNoise(world.keypadAnchor, radius = 7.5f, intensity = 0.6f, label = "Keypad")
@@ -1877,8 +1861,6 @@ class HouseEngine(
             }
             EscapeLockId.BACKYARD_LATCH -> {
                 if (heldItem == ItemType.WRENCH && !backyardLocks.wrenchUnbolted) {
-                    heldItem = null
-                    heldItemCharges = 0
                     backyardLocks = backyardLocks.copy(wrenchUnbolted = true)
                     audioEngine.playUnlock()
                     emitNoise(world.backyardGateAnchor, radius = 9.5f, intensity = 0.80f, label = "Steel Latch")
@@ -1888,8 +1870,6 @@ class HouseEngine(
             }
             EscapeLockId.BACKYARD_PADLOCK -> {
                 if (heldItem == ItemType.GATE_KEY && !backyardLocks.gateKeyUnlocked) {
-                    heldItem = null
-                    heldItemCharges = 0
                     backyardLocks = backyardLocks.copy(gateKeyUnlocked = true)
                     audioEngine.playUnlock()
                     emitNoise(world.backyardGateAnchor, radius = 6.5f, intensity = 0.50f, label = "Gate Padlock")

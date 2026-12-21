@@ -950,7 +950,7 @@ class HouseEngineTest {
                 safeKey.containerId == "door_safe"
             )
             val decorCount = world.items.count { it.type.isDecorProp }
-            assertTrue("Seed $seed should have >= 10 pickable decor props (found $decorCount)", decorCount >= 10)
+            assertTrue("Seed $seed should have lighter curated decor clutter (found $decorCount)", decorCount in 3..14)
 
             padlockContainers.add(world.items.first { it.type == ItemType.PADLOCK_KEY }.containerId)
             crowbarContainers.add(world.items.first { it.type == ItemType.CROWBAR }.containerId)
@@ -2489,8 +2489,10 @@ class HouseEngineTest {
             if (py < minYDown) minYDown = py
             if (py < -2.2f && !basementDoor.isOpen) {
                 closedInBasement = true
-                if (tick >= 180) break
+                if (tick >= 120) break
             }
+            // Stop once descent investigation finishes so a random patrol back upstairs isn't counted as descent thrashing
+            if (closedInBasement && haseeb.snapshot.aiState == HaseebAiState.PATROL) break
         }
         assertTrue(
             "Haseeb must descend into basement (y=${haseeb.snapshot.position.y}, minY=$minYDown, z=${haseeb.snapshot.position.z}, state=${haseeb.snapshot.aiState}, doorOpen=${basementDoor.isOpen}, toggles=$togglesDown)",
@@ -2754,8 +2756,8 @@ class HouseEngineTest {
         assertEquals(1, audio.mommyHorrorPlayCount)
         assertTrue(audio.getMommyHorrorCooldownRemainingSec() >= 119f)
 
-        // Trigger remaining 3 plays of each voice (strictly waiting 121s cooldown each time)
-        for (round in 2..4) {
+        // Trigger remaining 1 play of each voice (strictly waiting 121s cooldown each time)
+        for (round in 2..2) {
             audio.stopAllSpecialHorrorAudio()
             audio.tickRandomHorrorVoices(dt = 121.0f, canTrigger = true) { 1.0f }
 
@@ -2774,12 +2776,12 @@ class HouseEngineTest {
             assertEquals(round, audio.mommyHorrorPlayCount)
         }
 
-        // After 4 plays each, neither may EVER trigger again in the same game
+        // After 2 plays each, neither may EVER trigger again in the same game
         audio.stopAllSpecialHorrorAudio()
         audio.tickRandomHorrorVoices(dt = 300.0f, canTrigger = true) { 1.0f }
         assertEquals(null, audio.tickRandomHorrorVoices(dt = 0.05f, canTrigger = true) { 0.0f })
-        assertEquals(4, audio.momWherePlayCount)
-        assertEquals(4, audio.mommyHorrorPlayCount)
+        assertEquals(2, audio.momWherePlayCount)
+        assertEquals(2, audio.mommyHorrorPlayCount)
 
         // Blocked while hunt music is active even after reset
         audio.resetHorrorEventState()

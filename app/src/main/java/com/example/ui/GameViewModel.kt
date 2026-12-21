@@ -50,7 +50,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             hasWatchedIntro = prefs.getBoolean("has_watched_intro", false),
             lookSensitivity = prefs.getFloat("sensitivity", 1.0f),
             sfxVolume = prefs.getFloat("sfx_vol_v2", 0.95f),
-            musicVolume = prefs.getFloat("music_vol_v2", 0.92f)
+            musicVolume = prefs.getFloat("music_vol_v2", 0.92f),
+            gameplayMusicEnabled = prefs.getBoolean("gameplay_music_enabled", false)
         )
     )
     val uiState: StateFlow<HudUiState> = _uiState.asStateFlow()
@@ -80,6 +81,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     init {
         audioEngine.sfxVolume = _uiState.value.sfxVolume
         audioEngine.musicVolume = _uiState.value.musicVolume
+        audioEngine.setGameplayMusicEnabled(_uiState.value.gameplayMusicEnabled)
         startAppStartupLoading()
     }
 
@@ -642,6 +644,13 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(musicVolume = clamped) }
     }
 
+    fun setGameplayMusicEnabled(enabled: Boolean) {
+        audioEngine.playUiClick()
+        prefs.edit().putBoolean("gameplay_music_enabled", enabled).apply()
+        audioEngine.setGameplayMusicEnabled(enabled)
+        _uiState.update { it.copy(gameplayMusicEnabled = enabled) }
+    }
+
     fun openModMenuFromSecret() {
         audioEngine.playUnlock()
         val wasPaused = _uiState.value.screenState == GameScreenState.PAUSED
@@ -806,6 +815,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 wakeEyelidOpen = engine.wakeEyelidOpen,
                 isDay1PleaActive = engine.isDay1PleaActive,
                 day1PleaSubtitle = engine.day1PleaSubtitle,
+                isMomAudioPlaying = audioEngine.isMomAudioPlaying,
                 balconyCutsceneCaption = engine.balconyCutsceneCaption,
                 escapeRouteLabel = engine.escapeRouteLabel,
                 modNoClip = engine.modNoClip,
