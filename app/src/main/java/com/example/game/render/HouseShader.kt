@@ -26,6 +26,7 @@ class HouseShader {
     val uIsSkyLoc: Int
     val uEmissiveLoc: Int
     val uPickupGlowLoc: Int
+    val uWearAmountLoc: Int
     val uLightPosRadLoc: Int
     val uLightColorLoc: Int
     val uLightBoundsMinLoc: Int
@@ -69,6 +70,7 @@ class HouseShader {
         uIsSkyLoc = GLES20.glGetUniformLocation(programId, "uIsSky")
         uEmissiveLoc = GLES20.glGetUniformLocation(programId, "uEmissive")
         uPickupGlowLoc = GLES20.glGetUniformLocation(programId, "uPickupGlow")
+        uWearAmountLoc = GLES20.glGetUniformLocation(programId, "uWearAmount")
         uLightPosRadLoc = GLES20.glGetUniformLocation(programId, "uLightPosRad")
         uLightColorLoc = GLES20.glGetUniformLocation(programId, "uLightColor")
         uLightBoundsMinLoc = GLES20.glGetUniformLocation(programId, "uLightBoundsMin")
@@ -213,6 +215,7 @@ class HouseShader {
             uniform float uIsSky;
             uniform float uEmissive;
             uniform float uPickupGlow;
+            uniform float uWearAmount;
 
             varying POS_HP vec3 vWorldPos;
             varying vec3 vNormal;
@@ -324,6 +327,53 @@ class HouseShader {
                     baseColor = groundMix * uTint;
                 } else {
                     baseColor = texSample4.rgb * vColor * uTint;
+                    // Subtle zero-texture-fetch contact AO & restrained edge wear (uWearAmount == 0 skips completely)
+                    if (uWearAmount > 0.01 && uEmissive < 0.05) {
+                        float wAmt = clamp(uWearAmount, 0.0, 1.0);
+                        vec2 noiseCoord = vec2(vWorldPos.x * 1.35 + vWorldPos.z * 0.92, vWorldPos.y * 1.65 - vWorldPos.z * 0.64);
+                        float patina = vnoise(noiseCoord);
+                        float lum = dot(texSample4.rgb, vec3(0.299, 0.587, 0.114));
+
+                        // Soft interior baseboard & ceiling crease micro-AO on vertical walls/frames only
+                        float isVertical = 1.0 - smoothstep(0.25, 0.55, abs(n.y));
+                        float inHouseX = 1.0 - smoothstep(11.35, 11.65, abs(float(vWorldPos.x)));
+                        float inHouseZ = smoothstep(-9.15, -8.85, float(vWorldPos.z)) * (1.0 - smoothstep(9.35, 9.65, float(vWorldPos.z)));
+                        float inHouseY = smoothstep(-3.10, -2.95, float(vWorldPos.y)) * (1.0 - smoothstep(5.85, 6.05, float(vWorldPos.y)));
+                        float inHouse = inHouseX * inHouseZ * inHouseY * isVertical;
+                        if (inHouse > 0.01) {
+                            float wy = float(vWorldPos.y);
+                            float floorY = (wy < -0.25) ? -3.00 : ((wy < 2.85) ? 0.00 : 3.00);
+                            float ceilY = (wy < -0.25) ? -0.35 : ((wy < 2.85) ? 2.70 : 5.70);
+                            float dFloor = max(wy - floorY, 0.0);
+                            float dCeil = max(ceilY - wy, 0.0);
+                            float floorAo = mix(0.84, 1.0, smoothstep(0.0, 0.24, dFloor));
+                            float ceilAo = mix(0.89, 1.0, smoothstep(0.0, 0.20, dCeil));
+                            float crease = mix(1.0, floorAo * ceilAo, inHouse);
+                            // Faint warm dust grime near baseboard
+                            float grime = (1.0 - smoothstep(0.0, 0.34, dFloor)) * inHouse * (0.45 + 0.55 * patina);
+                            baseColor = mix(baseColor, baseColor * vec3(0.76, 0.72, 0.66), grime * 0.26 * min(wAmt, 0.7));
+                            baseColor *= crease;
+                        }
+
+                        if (wAmt >= 0.75) {
+                            // Hinged doors, cabinets & drawers: delicate rubbed border patina (never harsh lines)
+                            vec2 fUv = fract(vUv);
+                            float edgeDist = min(min(fUv.x, 1.0 - fUv.x), min(fUv.y, 1.0 - fUv.y));
+                            float borderWear = smoothstep(0.085, 0.0, edgeDist) * (0.42 + 0.58 * patina);
+                            float rubHi = borderWear * smoothstep(0.032, 0.0, edgeDist) * 0.065;
+                            float edgeShade = borderWear * 0.085;
+                            vec3 wornTint = mix(baseColor, vec3(dot(baseColor, vec3(0.35, 0.40, 0.25))), 0.22);
+                            baseColor = mix(baseColor, wornTint * (1.0 - edgeShade) + vec3(0.92, 0.84, 0.72) * rubHi, 0.82);
+                        } else {
+                            // Architectural wood, plaster, stone, brick & metal: subtle organic weathering
+                            float ageVar = mix(0.93, 1.05, patina);
+                            baseColor *= mix(1.0, ageVar, wAmt * 0.55);
+                            // Subtle worn crest lift on higher-luminance texture ridges & upward ledges
+                            float crest = max(lum - 0.42, 0.0) * (0.55 + 0.45 * patina);
+                            float ledge = smoothstep(0.55, 0.90, n.y) * smoothstep(0.18, 0.65, patina);
+                            baseColor += vec3(0.055, 0.049, 0.041) * ((crest * 0.48 + ledge * 0.30) * wAmt);
+                        }
+                    }
                 }
 
                 vec3 lighting;

@@ -2723,8 +2723,11 @@ object HouseLayoutBuilder {
             WaypointNode(95, Vec3(3.5f, 0.0f, -16.0f), listOf(26, 27, 94))
         )
 
+        val staticBatches = mesh.toBatchMap()
+        bakeArchitecturalAmbientOcclusion(staticBatches, colliders)
+
         return BuiltHouseWorld(
-            staticBatches = mesh.toBatchMap(),
+            staticBatches = staticBatches,
             blendBatches = mesh.toBlendBatchMap(),
             staticPropAnchors = staticPropAnchors,
             wallAndPropColliders = colliders,
@@ -2754,6 +2757,152 @@ object HouseLayoutBuilder {
             spawnPos = Vec3(-8.25f, 3.0f, 2.30f),
             spawnYawDeg = 270f
         )
+    }
+
+    /**
+     * Bakes smooth, seamless floor/ceiling contact shadows and inner-corner crease ambient occlusion
+     * directly into existing vertex RGB colors (stride 11 preserved, zero GPU runtime cost).
+     */
+    private fun bakeArchitecturalAmbientOcclusion(
+        batches: Map<Int, FloatArray>,
+        colliders: List<Aabb>
+    ) {
+        val excluded = setOf(
+            TextureAtlasBuilder.MAT_BACKYARD_TERRAIN,
+            TextureAtlasBuilder.MAT_NIGHT_SKY,
+            TextureAtlasBuilder.MAT_MOON_DISC,
+            TextureAtlasBuilder.MAT_EXT_WINDOW_GLOW,
+            TextureAtlasBuilder.TILE_LAMP_GLOW,
+            TextureAtlasBuilder.MAT_PAINTING_ADAM,
+            TextureAtlasBuilder.MAT_PAINTING_MONA,
+            TextureAtlasBuilder.MAT_PAINTING_PEARL,
+            TextureAtlasBuilder.MAT_PAINTING_SCREAM,
+            TextureAtlasBuilder.MAT_PAINTING_STARRY,
+            TextureAtlasBuilder.MAT_PAINTING_NIGHT_WATCH,
+            TextureAtlasBuilder.TILE_PAINTING,
+            TextureAtlasBuilder.TILE_RUG_RED,
+            TextureAtlasBuilder.TILE_FOLIAGE,
+            TextureAtlasBuilder.MAT_MUD_SOIL,
+            TextureAtlasBuilder.MAT_GRAVEL_PATH
+        )
+
+        // Filter to meaningful vertical/solid occluders (skip paper-thin slabs & giant outer bounds)
+        val occluders = ArrayList<Aabb>(colliders.size)
+        for (box in colliders) {
+            val sx = box.maxX - box.minX
+            val sy = box.maxY - box.minY
+            val sz = box.maxZ - box.minZ
+            if (sy < 0.16f) continue
+            if (sx < 0.12f && sz < 0.12f) continue
+            if (sx > 24f && sz > 24f) continue
+            occluders.add(box)
+        }
+
+        fun smooth01(edge0: Float, edge1: Float, x: Float): Float {
+            val t = ((x - edge0) / (edge1 - edge0)).coerceIn(0f, 1f)
+            return t * t * (3f - 2f * t)
+        }
+
+        for ((matId, verts) in batches) {
+            if (matId in excluded) continue
+            var i = 0
+            while (i + 10 < verts.size) {
+                val x = verts[i]
+                val y = verts[i + 1]
+                val z = verts[i + 2]
+                val nx = verts[i + 3]
+                val ny = verts[i + 4]
+                val nz = verts[i + 5]
+
+                var ao = 1.0f
+                val inHouse = x in -11.50f..11.50f && z in -9.05f..9.55f && y in -3.10f..6.15f
+                val absNy = kotlin.math.abs(ny)
+
+                if (inHouse && absNy < 0.45f) {
+                    val floorY = when {
+                        y < -0.25f -> -3.00f
+                        y < 2.85f -> 0.00f
+                        else -> 3.00f
+                    }
+                    val ceilY = when {
+                        y < -0.25f -> -0.35f
+                        y < 2.85f -> 2.70f
+                        else -> 5.70f
+                    }
+                    val dFloor = (y - floorY).coerceAtLeast(0f)
+                    val dCeil = (ceilY - y).coerceAtLeast(0f)
+                    ao *= 0.80f + 0.20f * smooth01(0f, 0.42f, dFloor)
+                    ao *= 0.87f + 0.13f * smooth01(0f, 0.32f, dCeil)
+                }
+
+                // Offset probe slightly along normal so surfaces never self-occlude
+                val px = x + nx * 0.07f
+                val py = y + ny * 0.07f
+                val pz = z + nz * 0.07f
+
+                val checkRadius = when {
+                    ny > 0.72f -> 0.52f   // Floors & tops: soft wall/furniture contact shadow
+                    ny < -0.72f -> 0.42f  // Ceilings: gentle room-corner shadow
+                    else -> 0.44f         // Vertical walls: perpendicular inner-corner crease
+                }
+                val rSq = checkRadius * checkRadius
+                var minDistSq = rSq
+
+                for (j in 0 until occluders.size) {
+                    val b = occluders[j]
+                    if (ny > 0.72f) {
+                        if (b.maxY < y + 0.16f || b.minY > y + 0.10f) continue
+                    } else if (ny < -0.72f) {
+                        if (b.maxY < y - 0.12f || b.minY > y - 0.04f) continue
+                    } else {
+                        if (py < b.minY - 0.05f || py > b.maxY + 0.05f) continue
+                        // Skip this vertex's own parallel wall/prop box so open flat walls never self-darken
+                        val backX = x - nx * 0.04f
+                        val backZ = z - nz * 0.04f
+                        val fwdX = x + nx * 0.14f
+                        val fwdZ = z + nz * 0.14f
+                        val backInside = backX in b.minX..b.maxX && backZ in b.minZ..b.maxZ
+                        val fwdInside = fwdX in b.minX..b.maxX && fwdZ in b.minZ..b.maxZ
+                        if (backInside && !fwdInside) continue
+                    }
+
+                    val dx = when {
+                        px < b.minX -> b.minX - px
+                        px > b.maxX -> px - b.maxX
+                        else -> 0f
+                    }
+                    if (dx * dx >= minDistSq) continue
+                    val dz = when {
+                        pz < b.minZ -> b.minZ - pz
+                        pz > b.maxZ -> pz - b.maxZ
+                        else -> 0f
+                    }
+                    val dSq = dx * dx + dz * dz
+                    if (dSq < minDistSq) {
+                        minDistSq = dSq
+                    }
+                }
+
+                if (minDistSq < rSq) {
+                    val d = kotlin.math.sqrt(minDistSq)
+                    val s = smooth01(0f, checkRadius, d)
+                    val minFactor = when {
+                        ny > 0.72f -> 0.78f
+                        ny < -0.72f -> 0.87f
+                        else -> 0.78f
+                    }
+                    ao *= minFactor + (1f - minFactor) * s
+                }
+
+                val finalAo = ao.coerceIn(0.72f, 1.0f)
+                if (finalAo < 0.999f) {
+                    verts[i + 8] *= finalAo
+                    verts[i + 9] *= finalAo
+                    verts[i + 10] *= finalAo
+                }
+                i += 11
+            }
+        }
     }
 
     fun getRoomAndFloorName(pos: Vec3): Pair<String, String> {
