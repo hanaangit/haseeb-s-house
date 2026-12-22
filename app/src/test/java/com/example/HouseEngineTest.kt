@@ -2956,5 +2956,212 @@ class HouseEngineTest {
 
         audio.release()
     }
+
+    @Test
+    fun pepperSprayBlindsHaseebForTenSecondsWhileHearingStillWorks() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val audio = GameAudioEngine(context)
+        val haseeb = HaseebAiController(audio)
+        val engine = HouseEngine(audio, haseeb)
+        engine.newGame(difficulty = DifficultyLevel.NORMAL, darkMode = true, seed = 4242L)
+        repeat(100) {
+            engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
+        }
+
+        val heldField = engine.javaClass.getDeclaredField("heldItem")
+        heldField.isAccessible = true
+        val chargesField = engine.javaClass.getDeclaredField("heldItemCharges")
+        chargesField.isAccessible = true
+        val posField = engine.javaClass.getDeclaredField("playerPos")
+        posField.isAccessible = true
+        val yawField = engine.javaClass.getDeclaredField("yawDeg")
+        yawField.isAccessible = true
+        val pitchField = engine.javaClass.getDeclaredField("pitchDeg")
+        pitchField.isAccessible = true
+
+        // Player faces Haseeb directly in open foyer
+        posField.set(engine, Vec3(0f, 0f, 3.0f))
+        yawField.setFloat(engine, 0f)
+        pitchField.setFloat(engine, 0f)
+        haseeb.restoreFromSave(
+            position = Vec3(0f, 0f, 0.8f),
+            yawDeg = 0f,
+            aiState = HaseebAiState.PATROL,
+            stunRemainingSec = 0f
+        )
+
+        heldField.set(engine, ItemType.PEPPER_SPRAY)
+        chargesField.setInt(engine, 3)
+        assertTrue(engine.useHeldDefenseTool())
+        assertEquals(HaseebAiState.STUNNED, engine.haseebSnapshot.aiState)
+        assertFalse(engine.haseebSnapshot.stunIsTaser)
+
+        // Advance through stun animation (~4.5s) -> blindness starts at 10s
+        repeat(92) {
+            haseeb.onTick(0.05f, Vec3(0f, 0f, 3.0f), isPlayerHidden = false, isPlayerCrouching = false) {}
+        }
+        assertFalse("Pepper spray must NOT kill/ragdoll Haseeb", haseeb.snapshot.isRagdollDead)
+        assertTrue(
+            "Haseeb must be blind for ~10s after pepper spray stun (got ${haseeb.snapshot.blindRemainingSec})",
+            haseeb.snapshot.blindRemainingSec > 9.5f && haseeb.snapshot.blindRemainingSec <= 10.0f
+        )
+
+        // Even standing directly in front of Haseeb while blind, he cannot see the player
+        repeat(20) {
+            haseeb.onTick(0.05f, Vec3(0f, 0f, 3.0f), isPlayerHidden = false, isPlayerCrouching = false) {}
+        }
+        assertFalse("Blind Haseeb must not have line of sight", haseeb.snapshot.hasLineOfSight)
+        assertTrue("Blind Haseeb must not enter CHASING from sight", haseeb.snapshot.aiState != HaseebAiState.CHASING)
+
+        // Hearing still works while blind
+        haseeb.onNoiseEmitted(
+            com.example.game.model.NoiseEvent(
+                id = 9001L,
+                position = Vec3(4.0f, 0f, 1.5f),
+                radius = 12f,
+                intensity = 0.85f,
+                sourceLabel = "Dropped Item"
+            )
+        )
+        assertEquals(
+            "Blind Haseeb must still react to noises",
+            HaseebAiState.INVESTIGATING_NOISE,
+            haseeb.snapshot.aiState
+        )
+
+        // Advance past remaining blindness; face player directly -> sight returns
+        repeat(200) {
+            haseeb.onTick(0.05f, Vec3(0f, 0f, 3.0f), isPlayerHidden = false, isPlayerCrouching = false) {}
+        }
+        haseeb.restoreFromSave(
+            position = Vec3(0f, 0f, 0.8f),
+            yawDeg = 0f,
+            aiState = HaseebAiState.PATROL,
+            stunRemainingSec = 0f
+        )
+        assertEquals(0f, haseeb.snapshot.blindRemainingSec, 0.001f)
+        haseeb.onTick(0.05f, Vec3(0f, 0f, 3.0f), isPlayerHidden = false, isPlayerCrouching = false) {}
+        assertEquals("Haseeb must see player again after blindness expires", HaseebAiState.CHASING, haseeb.snapshot.aiState)
+
+        audio.release()
+    }
+
+    @Test
+    fun shockTaserKillsRagdollsFadesAndRespawnsSilentlyByDifficulty() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val cases = listOf(
+            Triple(DifficultyLevel.EASY, 60f, "Haseeb is gone for 1 minute."),
+            Triple(DifficultyLevel.NORMAL, 30f, "Haseeb is gone for 30 seconds."),
+            Triple(DifficultyLevel.HARD, 15f, "Haseeb is gone for 15 seconds.")
+        )
+
+        for ((diff, expectedGoneSec, expectedMsg) in cases) {
+            val audio = GameAudioEngine(context)
+            val haseeb = HaseebAiController(audio)
+            val engine = HouseEngine(audio, haseeb)
+            engine.newGame(difficulty = diff, darkMode = true, seed = 7331L)
+            repeat(100) {
+                engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
+            }
+
+            val heldField = engine.javaClass.getDeclaredField("heldItem")
+            heldField.isAccessible = true
+            val chargesField = engine.javaClass.getDeclaredField("heldItemCharges")
+            chargesField.isAccessible = true
+            val posField = engine.javaClass.getDeclaredField("playerPos")
+            posField.isAccessible = true
+            val yawField = engine.javaClass.getDeclaredField("yawDeg")
+            yawField.isAccessible = true
+            val pitchField = engine.javaClass.getDeclaredField("pitchDeg")
+            pitchField.isAccessible = true
+
+            val playerSpot = Vec3(0f, 0f, 3.0f)
+            posField.set(engine, playerSpot)
+            yawField.setFloat(engine, 0f)
+            pitchField.setFloat(engine, 0f)
+            haseeb.restoreFromSave(
+                position = Vec3(0f, 0f, 0.8f),
+                yawDeg = 0f,
+                aiState = HaseebAiState.PATROL,
+                stunRemainingSec = 0f
+            )
+
+            heldField.set(engine, ItemType.SHOCK_TASER)
+            chargesField.setInt(engine, 1)
+            assertTrue("Taser should fire on $diff", engine.useHeldDefenseTool())
+            assertEquals("Toast mismatch on $diff", expectedMsg, engine.toastMessage)
+            assertTrue(engine.haseebSnapshot.stunIsTaser)
+
+            // Finish the 2.6s taser electrocution stun animation -> enters ragdoll death
+            repeat(55) {
+                haseeb.onTick(0.05f, playerSpot, isPlayerHidden = false, isPlayerCrouching = false) {}
+            }
+            assertEquals(HaseebAiState.DEAD_GONE, haseeb.snapshot.aiState)
+            assertTrue(haseeb.snapshot.isRagdollDead)
+            assertEquals(1f, haseeb.snapshot.bodyAlpha, 0.001f)
+            assertTrue(
+                "Gone duration mismatch on $diff: got ${haseeb.snapshot.goneRemainingSec}",
+                haseeb.snapshot.goneRemainingSec in (expectedGoneSec - 0.5f)..expectedGoneSec
+            )
+
+            // Advance 1.0s into ragdoll -> fully collapsed, still fully opaque
+            repeat(20) {
+                haseeb.onTick(0.05f, playerSpot, isPlayerHidden = false, isPlayerCrouching = false) {}
+            }
+            assertEquals(1f, haseeb.snapshot.ragdollBlend, 0.01f)
+            assertEquals(1f, haseeb.snapshot.bodyAlpha, 0.001f)
+
+            // Dead/gone Haseeb ignores loud noise
+            haseeb.onNoiseEmitted(
+                com.example.game.model.NoiseEvent(
+                    id = 9002L,
+                    position = Vec3(1f, 0f, 1f),
+                    radius = 20f,
+                    intensity = 1f,
+                    sourceLabel = "Dropped Item"
+                )
+            )
+            assertEquals(HaseebAiState.DEAD_GONE, haseeb.snapshot.aiState)
+
+            // Advance to 9.5s elapsed -> still solid (stays 10 seconds before fading)
+            repeat(170) {
+                haseeb.onTick(0.05f, playerSpot, isPlayerHidden = false, isPlayerCrouching = false) {}
+            }
+            assertEquals("Body must stay solid for 10s on $diff", 1f, haseeb.snapshot.bodyAlpha, 0.001f)
+
+            // Advance to 10.8s elapsed -> actively fading out
+            repeat(26) {
+                haseeb.onTick(0.05f, playerSpot, isPlayerHidden = false, isPlayerCrouching = false) {}
+            }
+            assertTrue(
+                "Body should be fading after 10s on $diff (alpha=${haseeb.snapshot.bodyAlpha})",
+                haseeb.snapshot.bodyAlpha in 0.05f..0.95f
+            )
+
+            // Advance to the exact respawn tick -> respawns silently away from player
+            val remainingTicks = ((haseeb.snapshot.goneRemainingSec + 0.5f) / 0.05f).toInt()
+            for (t in 0 until remainingTicks) {
+                haseeb.onTick(0.05f, playerSpot, isPlayerHidden = false, isPlayerCrouching = false) {}
+                if (!haseeb.snapshot.isRagdollDead) break
+            }
+            assertFalse("Haseeb must respawn after gone duration on $diff", haseeb.snapshot.isRagdollDead)
+            assertEquals(HaseebAiState.PATROL, haseeb.snapshot.aiState)
+            assertEquals(1f, haseeb.snapshot.bodyAlpha, 0.001f)
+            assertEquals(0f, haseeb.snapshot.goneRemainingSec, 0.001f)
+            assertEquals("Respawn must NOT display any alert message on $diff", null, haseeb.snapshot.alertLabel)
+            val respawnDist = haseeb.snapshot.position.horizontalDistTo(playerSpot)
+            assertTrue(
+                "Respawn should be away from player on $diff (dist=$respawnDist, pos=${haseeb.snapshot.position})",
+                respawnDist >= 6.0f || kotlin.math.abs(haseeb.snapshot.position.y - playerSpot.y) >= 2.0f
+            )
+
+            // Ensure engine toast clears after duration
+            repeat(100) {
+                engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
+            }
+            assertEquals("No toast message should remain at/after respawn on $diff", null, engine.toastMessage)
+            audio.release()
+        }
+    }
 }
 

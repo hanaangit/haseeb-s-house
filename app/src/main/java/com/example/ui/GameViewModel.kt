@@ -794,7 +794,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 currentFloorName = floor,
                 interactPrompt = null,
                 canInteract = false,
-                toastMessage = null,
+                toastMessage = engine.toastMessage,
                 frontLocks = engine.frontLocks,
                 backyardLocks = engine.backyardLocks,
                 doorsOpenedCount = engine.doorsOpenedCount,

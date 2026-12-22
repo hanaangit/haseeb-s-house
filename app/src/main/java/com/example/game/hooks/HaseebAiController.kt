@@ -52,6 +52,10 @@ class HaseebAiController(
 
         const val MAX_PENALTIES = 64
         const val HIST_CAP = 32
+        const val PEPPER_BLIND_DURATION_SEC = 10.0f
+        const val RAGDOLL_COLLAPSE_SEC = 0.55f
+        const val DEAD_BODY_STAY_SEC = 10.0f
+        const val DEAD_BODY_FADE_SEC = 1.5f
     }
 
     private var waypoints: List<WaypointNode> = emptyList()
@@ -87,6 +91,7 @@ class HaseebAiController(
     private var candSmoothPath = IntArray(0)
     private var candSmoothPathLen = 0
     private var patrolCandidates = IntArray(0)
+    private var respawnCandidates = IntArray(0)
 
     private val startCandIds = IntArray(3)
     private val startCandCosts = FloatArray(3)
@@ -220,10 +225,19 @@ class HaseebAiController(
     private var trapPlaceTargetX = 0f
     private var trapPlaceTargetZ = 0f
 
-    // Catch & stun state
+    // Catch, stun, blind & taser ragdoll-death state
     private var caughtTriggered = false
     private var holdBeforeKnockoutSwing = false
     private var stunRemainingSec = 0f
+    private var stunIsTaser = false
+    private var pendingTaserDeath = false
+    private var pendingGoneDurationSec = 0f
+    private var blindRemainingSec = 0f
+    private var isRagdollDead = false
+    private var ragdollElapsedSec = 0f
+    private var ragdollBlend = 0f
+    private var bodyAlpha = 1f
+    private var goneRemainingSec = 0f
     private var haseebStepAcc = 0f
 
     // Expressive animation states
@@ -285,6 +299,7 @@ class HaseebAiController(
             smoothPath = IntArray(n + 8)
             candSmoothPath = IntArray(n + 8)
             patrolCandidates = IntArray(n)
+            respawnCandidates = IntArray(n)
         }
 
         val m = hideSpots.size
@@ -373,6 +388,15 @@ class HaseebAiController(
         caughtTriggered = false
         holdBeforeKnockoutSwing = false
         stunRemainingSec = 0f
+        stunIsTaser = false
+        pendingTaserDeath = false
+        pendingGoneDurationSec = 0f
+        blindRemainingSec = 0f
+        isRagdollDead = false
+        ragdollElapsedSec = 0f
+        ragdollBlend = 0f
+        bodyAlpha = 1f
+        goneRemainingSec = 0f
         haseebStepAcc = 0f
 
         twitchTimer = 1.6f
@@ -454,11 +478,40 @@ class HaseebAiController(
         )
     }
 
-    override fun applyStun(durationSec: Float, sourceLabel: String) {
+    override fun applyStun(
+        durationSec: Float,
+        sourceLabel: String,
+        isTaser: Boolean,
+        goneDurationSec: Float
+    ) {
         if (!difficulty.haseebPresent) return
-        if (state == HaseebAiState.KNOCKING_OUT_PLAYER || state == HaseebAiState.BALCONY_THROW) return
+        if (state == HaseebAiState.KNOCKING_OUT_PLAYER ||
+            state == HaseebAiState.BALCONY_THROW ||
+            state == HaseebAiState.DEAD_GONE ||
+            isRagdollDead
+        ) return
         state = HaseebAiState.STUNNED
-        stunRemainingSec = maxOf(stunRemainingSec, durationSec)
+        if (isTaser) {
+            stunIsTaser = true
+            pendingTaserDeath = true
+            pendingGoneDurationSec = if (goneDurationSec > 0f) {
+                goneDurationSec
+            } else {
+                when (difficulty) {
+                    DifficultyLevel.EASY -> 60f
+                    DifficultyLevel.NORMAL -> 30f
+                    DifficultyLevel.HARD -> 15f
+                    DifficultyLevel.PRACTICE -> 30f
+                }
+            }
+            stunRemainingSec = durationSec.coerceAtLeast(0.5f)
+            blindRemainingSec = 0f
+        } else {
+            if (!pendingTaserDeath) {
+                stunIsTaser = false
+            }
+            stunRemainingSec = maxOf(stunRemainingSec, durationSec)
+        }
         stateTimer = 0f
         patrolPauseTimer = 0f
         sawPlayerEnterHide = false
@@ -477,9 +530,15 @@ class HaseebAiController(
             isActive = true,
             position = Vec3(posX, posY, posZ),
             yawDeg = yawDeg,
-            bodyLeanDeg = 26f,
+            bodyLeanDeg = if (stunIsTaser) 26f else 18f,
             aiState = HaseebAiState.STUNNED,
             stunRemainingSec = stunRemainingSec,
+            stunIsTaser = stunIsTaser,
+            blindRemainingSec = blindRemainingSec,
+            isRagdollDead = false,
+            ragdollBlend = 0f,
+            bodyAlpha = 1f,
+            goneRemainingSec = 0f,
             hasLineOfSight = false,
             alertLabel = "HASEEB STUNNED (${ceil(stunRemainingSec).toInt()}s) — RUN!",
             trapPlaceBlend = 0f
@@ -532,10 +591,20 @@ class HaseebAiController(
             HaseebAiState.KNOCKING_OUT_PLAYER,
             HaseebAiState.BALCONY_THROW,
             HaseebAiState.WAITING_AT_HIDE,
-            HaseebAiState.PLACING_TRAP -> HaseebAiState.PATROL
+            HaseebAiState.PLACING_TRAP,
+            HaseebAiState.DEAD_GONE -> HaseebAiState.PATROL
             else -> aiState
         }
         this.stunRemainingSec = if (this.state == HaseebAiState.STUNNED) stunRemainingSec.coerceAtLeast(0.5f) else 0f
+        this.stunIsTaser = false
+        this.pendingTaserDeath = false
+        this.pendingGoneDurationSec = 0f
+        this.blindRemainingSec = 0f
+        this.isRagdollDead = false
+        this.ragdollElapsedSec = 0f
+        this.ragdollBlend = 0f
+        this.bodyAlpha = 1f
+        this.goneRemainingSec = 0f
         this.caughtTriggered = false
         this.holdBeforeKnockoutSwing = false
         this.isFirstDayPatrolLoop = false
@@ -569,7 +638,9 @@ class HaseebAiController(
         if (state == HaseebAiState.KNOCKING_OUT_PLAYER ||
             state == HaseebAiState.BALCONY_THROW ||
             state == HaseebAiState.WAITING_AT_HIDE ||
-            state == HaseebAiState.STUNNED
+            state == HaseebAiState.STUNNED ||
+            state == HaseebAiState.DEAD_GONE ||
+            isRagdollDead
         ) return
 
         val hearingMult = when (difficulty) {
@@ -592,7 +663,8 @@ class HaseebAiController(
         if (!isUnlimitedRangeNoise && dist > hearRange) return
 
         // If player is currently hidden and makes noise right at their hiding spot, expose it
-        if (wasPlayerHiddenLastTick && hasLastPlayerPos) {
+        // (while blinded, Haseeb only investigates the noise position rather than locking onto the player)
+        if (blindRemainingSec <= 0f && wasPlayerHiddenLastTick && hasLastPlayerPos) {
             val pdx = evPos.x - lastPlayerX
             val pdz = evPos.z - lastPlayerZ
             if (pdx * pdx + pdz * pdz <= 4.84f && abs(evPos.y - lastPlayerY) <= 1.8f) {
@@ -774,13 +846,19 @@ class HaseebAiController(
 
         if (state == HaseebAiState.BALCONY_THROW) return
 
-        if (state == HaseebAiState.STUNNED) {
-            stunRemainingSec = (stunRemainingSec - dt).coerceAtLeast(0f)
+        if (state == HaseebAiState.DEAD_GONE || isRagdollDead) {
             audioEngine.setHuntMusicActive(false)
-            if (stunRemainingSec <= 0f) {
-                enterDisappointedSearch(playerPos.x, playerPos.y, playerPos.z, playSound = false)
-                stateTimer = 1.0f
-                updateSnapshot(playerPos.x, playerPos.y, playerPos.z, hasLos = false)
+            ragdollElapsedSec += dt
+            goneRemainingSec = (goneRemainingSec - dt).coerceAtLeast(0f)
+            val collapseT = (ragdollElapsedSec / RAGDOLL_COLLAPSE_SEC).coerceIn(0f, 1f)
+            ragdollBlend = collapseT * collapseT * (3f - 2f * collapseT)
+            bodyAlpha = if (ragdollElapsedSec <= DEAD_BODY_STAY_SEC) {
+                1.0f
+            } else {
+                (1.0f - (ragdollElapsedSec - DEAD_BODY_STAY_SEC) / DEAD_BODY_FADE_SEC).coerceIn(0f, 1f)
+            }
+            if (goneRemainingSec <= 0f) {
+                respawnAfterTaser(playerPos.x, playerPos.y, playerPos.z)
                 return
             }
             snapshot = HaseebSnapshot(
@@ -788,17 +866,101 @@ class HaseebAiController(
                 position = Vec3(posX, posY, posZ),
                 yawDeg = yawDeg,
                 walkCycle = walkCycle,
-                headShakeDeg = sin(aiClock * 11.5f) * 20f,
+                headShakeDeg = 0f,
                 knockoutSwingDeg = 0f,
                 armThrowDeg = 0f,
-                bodyLeanDeg = 26f,
+                bodyLeanDeg = 0f,
+                aiState = HaseebAiState.DEAD_GONE,
+                distanceToPlayer = dist3dWeighted(posX, posY, posZ, playerPos.x, playerPos.y, playerPos.z),
+                hasLineOfSight = false,
+                alertLabel = null,
+                stunRemainingSec = 0f,
+                blindRemainingSec = 0f,
+                stunIsTaser = false,
+                isRagdollDead = true,
+                ragdollBlend = ragdollBlend,
+                bodyAlpha = bodyAlpha,
+                goneRemainingSec = goneRemainingSec
+            )
+            return
+        }
+
+        if (state == HaseebAiState.STUNNED) {
+            stunRemainingSec = (stunRemainingSec - dt).coerceAtLeast(0f)
+            audioEngine.setHuntMusicActive(false)
+            if (stunRemainingSec <= 0f) {
+                if (pendingTaserDeath) {
+                    pendingTaserDeath = false
+                    stunIsTaser = false
+                    isRagdollDead = true
+                    ragdollElapsedSec = 0f
+                    ragdollBlend = 0f
+                    bodyAlpha = 1f
+                    goneRemainingSec = pendingGoneDurationSec
+                    pendingGoneDurationSec = 0f
+                    blindRemainingSec = 0f
+                    state = HaseebAiState.DEAD_GONE
+                    stateTimer = 0f
+                    hasLastSeen = false
+                    lostSightTimer = 0f
+                    activeNoiseUrgency = 0f
+                    snapshot = HaseebSnapshot(
+                        isActive = true,
+                        position = Vec3(posX, posY, posZ),
+                        yawDeg = yawDeg,
+                        walkCycle = walkCycle,
+                        headShakeDeg = 0f,
+                        knockoutSwingDeg = 0f,
+                        armThrowDeg = 0f,
+                        bodyLeanDeg = 0f,
+                        aiState = HaseebAiState.DEAD_GONE,
+                        distanceToPlayer = dist3dWeighted(posX, posY, posZ, playerPos.x, playerPos.y, playerPos.z),
+                        hasLineOfSight = false,
+                        alertLabel = null,
+                        stunRemainingSec = 0f,
+                        blindRemainingSec = 0f,
+                        stunIsTaser = false,
+                        isRagdollDead = true,
+                        ragdollBlend = 0f,
+                        bodyAlpha = 1f,
+                        goneRemainingSec = goneRemainingSec
+                    )
+                    return
+                } else {
+                    stunIsTaser = false
+                    blindRemainingSec = PEPPER_BLIND_DURATION_SEC
+                    enterDisappointedSearch(playerPos.x, playerPos.y, playerPos.z, playSound = false)
+                    stateTimer = 1.0f
+                    updateSnapshot(playerPos.x, playerPos.y, playerPos.z, hasLos = false)
+                    return
+                }
+            }
+            snapshot = HaseebSnapshot(
+                isActive = true,
+                position = Vec3(posX, posY, posZ),
+                yawDeg = yawDeg,
+                walkCycle = walkCycle,
+                headShakeDeg = if (stunIsTaser) sin(aiClock * 11.5f) * 20f else sin(aiClock * 8.5f) * 24f,
+                knockoutSwingDeg = 0f,
+                armThrowDeg = 0f,
+                bodyLeanDeg = if (stunIsTaser) 26f else 18f,
                 aiState = HaseebAiState.STUNNED,
                 distanceToPlayer = dist3dWeighted(posX, posY, posZ, playerPos.x, playerPos.y, playerPos.z),
                 hasLineOfSight = false,
                 stunRemainingSec = stunRemainingSec,
+                stunIsTaser = stunIsTaser,
+                blindRemainingSec = 0f,
+                isRagdollDead = false,
+                ragdollBlend = 0f,
+                bodyAlpha = 1f,
+                goneRemainingSec = 0f,
                 alertLabel = "HASEEB STUNNED (${ceil(stunRemainingSec).toInt()}s) — RUN!"
             )
             return
+        }
+
+        if (blindRemainingSec > 0f) {
+            blindRemainingSec = (blindRemainingSec - dt).coerceAtLeast(0f)
         }
 
         if (state == HaseebAiState.WAITING_AT_HIDE) {
@@ -888,10 +1050,11 @@ class HaseebAiController(
             (!haseebInTunnel && (tunnelWatchActive || horizDist > 2.6f)) ||
                 (haseebInTunnel && horizDist > 3.2f)
             )
-        val canSeePlayer = coneVision && !isPlayerHidden && !tunnelOccluded
+        val isBlind = blindRemainingSec > 0f
+        val canSeePlayer = !isBlind && coneVision && !isPlayerHidden && !tunnelOccluded
 
         // If Haseeb sees the player enter the crouch tunnel, pause 3–4 seconds then walk at patrol speed to the opposite end
-        if (!wasPlayerInTunnelLastTick && playerInTunnel && !haseebInTunnel) {
+        if (!isBlind && !wasPlayerInTunnelLastTick && playerInTunnel && !haseebInTunnel) {
             val sawEnterTunnel = (state == HaseebAiState.CHASING && recentLosTimer < 0.50f) ||
                 (coneVision && horizDist < 13.5f)
             if (sawEnterTunnel) {
@@ -932,7 +1095,7 @@ class HaseebAiController(
         // - If Haseeb directly SAW the player duck into a hiding spot (coneVision), he locks on (CHASING -> WAITING_AT_HIDE)
         // - If Haseeb only HEARD a nearby hide door/bed rustle on the same floor with NO wall in between, he turns & investigates the sound instead of wall-hacking!
         if (!wasPlayerHiddenLastTick && isPlayerHidden) {
-            val sawDirectHide = coneVision && horizDist < 14.5f && baseYDiff <= 4.2f
+            val sawDirectHide = !isBlind && coneVision && horizDist < 14.5f && baseYDiff <= 4.2f
             val heardHideUnobstructed = !sawDirectHide &&
                 horizDist <= 4.5f &&
                 baseYDiff <= 1.8f &&
@@ -1316,7 +1479,8 @@ class HaseebAiController(
             HaseebAiState.WAITING_AT_HIDE,
             HaseebAiState.STUNNED,
             HaseebAiState.KNOCKING_OUT_PLAYER,
-            HaseebAiState.BALCONY_THROW -> Unit
+            HaseebAiState.BALCONY_THROW,
+            HaseebAiState.DEAD_GONE -> Unit
         }
 
         val movedThisTick = (walkCycle - prevWalkCycle) / 5.0f
@@ -3129,6 +3293,102 @@ class HaseebAiController(
         updateSnapshot(px, py, pz, hasLos = false)
     }
 
+    private fun respawnAfterTaser(px: Float, py: Float, pz: Float) {
+        var farIndoorCount = 0
+        var anyIndoorCount = 0
+        var farthestIdx = 0
+        var farthestScore = -1f
+
+        for (i in 0 until wpCount) {
+            val x = wpX[i]
+            val y = wpY[i]
+            val z = wpZ[i]
+            val dx = x - px
+            val dz = z - pz
+            val hDist = sqrt(dx * dx + dz * dz)
+            val weighted = hDist + abs(y - py) * 1.4f
+            if (weighted > farthestScore) {
+                farthestScore = weighted
+                farthestIdx = i
+            }
+            if (!isWaypointDoorPassable(i)) continue
+            val isMainFloor = y < -2.2f || (y in -0.8f..0.8f) || y > 2.2f
+            val isIndoor = x in -10.5f..10.5f && z in -8.5f..9.2f
+            if (isMainFloor && isIndoor) {
+                anyIndoorCount++
+                if (hDist >= 9.0f || weighted >= 10.5f) {
+                    respawnCandidates[farIndoorCount++] = i
+                }
+            }
+        }
+
+        val chosenIdx = when {
+            farIndoorCount > 0 -> respawnCandidates[rng.nextInt(farIndoorCount)]
+            anyIndoorCount > 0 -> {
+                var fallbackCount = 0
+                for (i in 0 until wpCount) {
+                    if (!isWaypointDoorPassable(i)) continue
+                    val x = wpX[i]
+                    val y = wpY[i]
+                    val z = wpZ[i]
+                    val isMainFloor = y < -2.2f || (y in -0.8f..0.8f) || y > 2.2f
+                    val isIndoor = x in -10.5f..10.5f && z in -8.5f..9.2f
+                    if (!isMainFloor || !isIndoor) continue
+                    val weighted = dist3dWeighted(x, y, z, px, py, pz)
+                    if (weighted >= farthestScore * 0.55f) {
+                        respawnCandidates[fallbackCount++] = i
+                    }
+                }
+                if (fallbackCount > 0) respawnCandidates[rng.nextInt(fallbackCount)] else farthestIdx
+            }
+            else -> farthestIdx
+        }
+
+        if (wpCount > 0) {
+            posX = wpX[chosenIdx]
+            posY = wpY[chosenIdx]
+            posZ = wpZ[chosenIdx]
+        }
+        yawDeg = rng.nextFloat() * 360f
+        walkCycle = 0f
+        state = HaseebAiState.PATROL
+        stateTimer = 0f
+        chaseReplanTimer = 0f
+        patrolPauseTimer = 0f
+        patrolLookPhase = 0f
+        hasTargetWorldPos = false
+        hasLastSeen = false
+        lastGoalPlayerWp = -1
+        lostSightTimer = 0f
+        directPursuitLockSec = 0f
+        activeNoiseUrgency = 0f
+        sawPlayerEnterHide = false
+        heardHideNotSeen = false
+        hasHideSpotPos = false
+        hasDisappointedLook = false
+        tunnelWatchActive = false
+        tunnelWatchPhase = 0
+        tunnelWaitTimer = 0f
+        caughtTriggered = false
+        holdBeforeKnockoutSwing = false
+        stunRemainingSec = 0f
+        stunIsTaser = false
+        pendingTaserDeath = false
+        pendingGoneDurationSec = 0f
+        blindRemainingSec = 0f
+        isRagdollDead = false
+        ragdollElapsedSec = 0f
+        ragdollBlend = 0f
+        bodyAlpha = 1f
+        goneRemainingSec = 0f
+        prevAnimState = HaseebAiState.PATROL
+        resetProgressWindow()
+        audioEngine.setHuntMusicActive(false)
+        pickRandomPatrolPath()
+        // Silent respawn: intentionally emit NO alert or toast message
+        updateSnapshot(px, py, pz, hasLos = false)
+    }
+
     private fun triggerCatch(px: Float, pz: Float, onPlayerCaught: () -> Unit) {
         if (caughtTriggered) return
         caughtTriggered = true
@@ -3176,6 +3436,7 @@ class HaseebAiController(
             HaseebAiState.STUNNED -> 26f
             HaseebAiState.CHASING -> 11f
             HaseebAiState.PLACING_TRAP -> 8f
+            HaseebAiState.DEAD_GONE -> 0f
             else -> 5f
         }
         val banner = when (state) {
@@ -3189,7 +3450,10 @@ class HaseebAiController(
             HaseebAiState.INVESTIGATING_NOISE -> "Haseeb heard something..."
             HaseebAiState.DISAPPOINTED_SEARCH -> "Haseeb couldn't find you..."
             HaseebAiState.KNOCKING_OUT_PLAYER -> "KNOCKED UNCONSCIOUS!"
-            HaseebAiState.PATROL, HaseebAiState.BALCONY_THROW, HaseebAiState.PLACING_TRAP -> null
+            HaseebAiState.PATROL,
+            HaseebAiState.BALCONY_THROW,
+            HaseebAiState.PLACING_TRAP,
+            HaseebAiState.DEAD_GONE -> null
         }
         snapshot = HaseebSnapshot(
             isActive = difficulty.haseebPresent,
@@ -3210,7 +3474,13 @@ class HaseebAiController(
             lungeBlend = (lungeTimer / 0.55f).coerceIn(0f, 1f),
             crouchPeerBlend = crouchPeerBlend,
             trapPlaceBlend = trapPlaceBlend,
-            stareHold = holdBeforeKnockoutSwing && state == HaseebAiState.KNOCKING_OUT_PLAYER
+            stareHold = holdBeforeKnockoutSwing && state == HaseebAiState.KNOCKING_OUT_PLAYER,
+            blindRemainingSec = blindRemainingSec,
+            stunIsTaser = stunIsTaser,
+            isRagdollDead = isRagdollDead,
+            ragdollBlend = ragdollBlend,
+            bodyAlpha = bodyAlpha,
+            goneRemainingSec = goneRemainingSec
         )
     }
 }

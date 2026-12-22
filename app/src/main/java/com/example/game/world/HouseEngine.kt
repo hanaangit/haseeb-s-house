@@ -157,7 +157,14 @@ class HouseEngine(
         private set
     var drawersSearchedCount = 0
         private set
-    val toastMessage: String? = null
+    var toastMessage: String? = null
+        private set
+    private var toastTimerSec = 0f
+
+    private fun showToast(message: String, durationSec: Float = 4.5f) {
+        toastMessage = message
+        toastTimerSec = durationSec
+    }
 
     var isWakingUp = false
         private set
@@ -310,6 +317,8 @@ class HouseEngine(
             heldItemCharges = 0
             taserCooldownSec = 0f
             stunFlashAlpha = 0f
+            toastMessage = null
+            toastTimerSec = 0f
             thrownItems.clear()
             bumpCooldowns.clear()
             propRng = kotlin.random.Random(seed)
@@ -392,6 +401,8 @@ class HouseEngine(
         audioEngine.stopForgivePleaImmediate()
         trappedTimer = 0f
         knockoutFlashAlpha = 0f
+        toastMessage = null
+        toastTimerSec = 0f
         noiseLevel = 0f
         beginWakeUpAnimation(playAudioImmediately = true)
         haseebController.onGameStarted(currentDay, difficulty)
@@ -738,6 +749,8 @@ class HouseEngine(
                     emitNoise(playerPos, radius = 5.5f, intensity = 0.42f, label = "Pepper Spray")
                     var hitHaseeb = false
                     if (hSnap.isActive &&
+                        !hSnap.isRagdollDead &&
+                        hSnap.aiState != HaseebAiState.DEAD_GONE &&
                         hSnap.aiState != HaseebAiState.BALCONY_THROW &&
                         hSnap.aiState != HaseebAiState.KNOCKING_OUT_PLAYER
                     ) {
@@ -746,7 +759,7 @@ class HouseEngine(
                         val dist = toH.length()
                         val forwardDot = (toH * (1f / maxOf(dist, 0.001f))).dot(dir)
                         if (dist <= 3.85f && forwardDot >= 0.45f && hasLineOfSight(eye, targetChest)) {
-                            haseebController.applyStun(4.5f, "Pepper Spray")
+                            haseebController.applyStun(4.5f, "Pepper Spray", isTaser = false)
                             hitHaseeb = true
                         }
                     }
@@ -764,6 +777,8 @@ class HouseEngine(
                     emitNoise(playerPos, radius = 7.5f, intensity = 0.58f, label = "Shock Taser")
                     var hitHaseeb = false
                     if (hSnap.isActive &&
+                        !hSnap.isRagdollDead &&
+                        hSnap.aiState != HaseebAiState.DEAD_GONE &&
                         hSnap.aiState != HaseebAiState.BALCONY_THROW &&
                         hSnap.aiState != HaseebAiState.KNOCKING_OUT_PLAYER
                     ) {
@@ -772,7 +787,19 @@ class HouseEngine(
                         val dist = toH.length()
                         val forwardDot = (toH * (1f / maxOf(dist, 0.001f))).dot(dir)
                         if (dist <= 5.5f && forwardDot >= 0.62f && hasLineOfSight(eye, targetChest)) {
-                            haseebController.applyStun(5.5f, "Shock Taser")
+                            val (goneSec, goneMsg) = when (difficulty) {
+                                DifficultyLevel.EASY -> 60f to "Haseeb is gone for 1 minute."
+                                DifficultyLevel.NORMAL -> 30f to "Haseeb is gone for 30 seconds."
+                                DifficultyLevel.HARD -> 15f to "Haseeb is gone for 15 seconds."
+                                DifficultyLevel.PRACTICE -> 30f to "Haseeb is gone for 30 seconds."
+                            }
+                            haseebController.applyStun(
+                                durationSec = 2.6f,
+                                sourceLabel = "Shock Taser",
+                                isTaser = true,
+                                goneDurationSec = goneSec
+                            )
+                            showToast(goneMsg, durationSec = 4.5f)
                             hitHaseeb = true
                         }
                     }
@@ -1044,14 +1071,22 @@ class HouseEngine(
                 isOutdoors = playerPos.z < -8.0f || playerPos.z > 9.5f,
                 lineOfSightFn = ::hasLineOfSight
             )
-            if (isEscaped) return
+            if (isEscaped) {
+                toastMessage = null
+                toastTimerSec = 0f
+                return
+            }
 
             if (isBalconyCutscene) {
+                toastMessage = null
+                toastTimerSec = 0f
                 stepBalconyCutscene(dt, onGameOver)
                 return
             }
 
             if (isCollapsing) {
+                toastMessage = null
+                toastTimerSec = 0f
                 collapseTimer += dt
                 val dragOffset = if (wasPulledFromHiding) 0.42f else 0f
                 val hPos = haseebController.snapshot.position
@@ -1172,6 +1207,12 @@ class HouseEngine(
             elapsedTimeSec += dt
             taserCooldownSec = (taserCooldownSec - dt).coerceAtLeast(0f)
             stunFlashAlpha = (stunFlashAlpha - dt * 1.9f).coerceAtLeast(0f)
+            if (toastTimerSec > 0f) {
+                toastTimerSec = (toastTimerSec - dt).coerceAtLeast(0f)
+                if (toastTimerSec <= 0f) {
+                    toastMessage = null
+                }
+            }
             noiseLevel = (noiseLevel - dt * 0.26f).coerceAtLeast(0f)
             if (hideCamBlending) {
                 hideCamBlendTimer += dt
@@ -2919,6 +2960,8 @@ class HouseEngine(
             heldItemCharges = snap.heldItemCharges
             taserCooldownSec = snap.taserCooldownSec
             stunFlashAlpha = 0f
+            toastMessage = null
+            toastTimerSec = 0f
             thrownItems.clear()
             frontLocks = snap.frontLocks
             backyardLocks = snap.backyardLocks

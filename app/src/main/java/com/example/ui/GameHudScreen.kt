@@ -355,6 +355,32 @@ fun GameHudScreen(
             )
         }
 
+        // 5b. Transient Gameplay Toast Banner (e.g., taser gone duration)
+        AnimatedVisibility(
+            visible = uiState.screenState == GameScreenState.PLAYING && !uiState.isWakingUp && !uiState.toastMessage.isNullOrBlank(),
+            enter = fadeIn(tween(220)) + slideInVertically(tween(220)) { -it / 2 },
+            exit = fadeOut(tween(260)) + slideOutVertically(tween(220)) { -it / 3 },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(top = 64.dp, start = 24.dp, end = 24.dp)
+        ) {
+            RustedIronPanel(
+                borderColor = AmberLantern.copy(alpha = 0.78f),
+                showRivets = false,
+                cornerRadius = 10.dp,
+                modifier = Modifier.testTag("hud_toast_banner")
+            ) {
+                Text(
+                    text = uiState.toastMessage.orEmpty(),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = BoneParchment,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 9.dp)
+                )
+            }
+        }
+
         // 6. Top Rusted Iron HUD Bar
         AnimatedVisibility(
             visible = uiState.screenState == GameScreenState.PLAYING && !uiState.isWakingUp,

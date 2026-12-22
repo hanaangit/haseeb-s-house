@@ -19,7 +19,8 @@ enum class HaseebAiState {
     STUNNED,
     KNOCKING_OUT_PLAYER,
     BALCONY_THROW,
-    PLACING_TRAP
+    PLACING_TRAP,
+    DEAD_GONE
 }
 
 data class HaseebSnapshot(
@@ -42,7 +43,13 @@ data class HaseebSnapshot(
     val crouchPeerBlend: Float = 0f,
     val trapPlaceBlend: Float = 0f,
     val stareHold: Boolean = false,
-    val grabBlend: Float = 0f
+    val grabBlend: Float = 0f,
+    val blindRemainingSec: Float = 0f,
+    val stunIsTaser: Boolean = false,
+    val isRagdollDead: Boolean = false,
+    val ragdollBlend: Float = 0f,
+    val bodyAlpha: Float = 1f,
+    val goneRemainingSec: Float = 0f
 )
 
 interface HaseebController {
@@ -69,7 +76,12 @@ interface HaseebController {
         isPlayerCrouching: Boolean,
         onPlayerCaught: () -> Unit
     )
-    fun applyStun(durationSec: Float, sourceLabel: String) {}
+    fun applyStun(
+        durationSec: Float,
+        sourceLabel: String,
+        isTaser: Boolean = false,
+        goneDurationSec: Float = 0f
+    ) {}
     fun startPlacingTrap(
         durationSec: Float = 2.0f,
         targetPos: Vec3? = null,
