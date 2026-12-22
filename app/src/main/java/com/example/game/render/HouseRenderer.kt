@@ -271,7 +271,6 @@ class HouseRenderer(
     private var lastIsSky = -1f
     private var lastEmissive = -1f
     private var lastPickupGlow = -1f
-    private var lastWearAmount = -1f
 
     private val allocatedVboIds = ArrayList<Int>(96)
     private val allocatedTextureIds = ArrayList<Int>(40)
@@ -429,13 +428,6 @@ class HouseRenderer(
         if (enabled != lastPickupGlow) {
             lastPickupGlow = enabled
             GLES20.glUniform1f(shader.uPickupGlowLoc, enabled)
-        }
-    }
-
-    private fun setWearAmount(amount: Float) {
-        if (amount != lastWearAmount) {
-            lastWearAmount = amount
-            GLES20.glUniform1f(shader.uWearAmountLoc, amount)
         }
     }
 
@@ -896,9 +888,7 @@ class HouseRenderer(
         lastIsSky = -1f
         lastEmissive = -1f
         lastPickupGlow = -1f
-        lastWearAmount = -1f
         setPickupGlow(0f)
-        setWearAmount(0f)
 
         // Apply camera roll during wake-up / collapse / balcony throw animations
         val rollRad = Math.toRadians(rollDeg.toDouble())
@@ -952,31 +942,11 @@ class HouseRenderer(
                     else -> 0f
                 }
             }
-            val wear = when (batch.materialId) {
-                TextureAtlasBuilder.TILE_BASEMENT_STONE,
-                TextureAtlasBuilder.TILE_FIREPLACE_BRICK,
-                TextureAtlasBuilder.TILE_GRANITE,
-                TextureAtlasBuilder.TILE_METAL,
-                TextureAtlasBuilder.MAT_ROOF_SHINGLE,
-                TextureAtlasBuilder.MAT_WASHROOM_SLATE -> 0.52f
-                TextureAtlasBuilder.TILE_WALLPAPER,
-                TextureAtlasBuilder.TILE_KITCHEN,
-                TextureAtlasBuilder.TILE_BATHROOM,
-                TextureAtlasBuilder.TILE_CEILING,
-                TextureAtlasBuilder.MAT_OAK_FURNITURE,
-                TextureAtlasBuilder.TILE_MAHOGANY,
-                TextureAtlasBuilder.MAT_DOOR_WOOD,
-                TextureAtlasBuilder.MAT_DOOR_GATE,
-                TextureAtlasBuilder.MAT_BARK_PINE -> 0.36f
-                else -> 0f // Keep oak floors, sky, terrain, rugs, paintings, glows, mud & gravel crisp & untouched
-            }
             setMaterialFlags(isTerrain, 0f, emissive)
-            setWearAmount(wear)
             drawVbo(batch.vboId, batch.vertexCount, modelMatrix)
         }
 
         setMaterialFlags(0f, 0f, 0f)
-        setWearAmount(0f)
 
         val doorWoodTex = materialTextures[TextureAtlasBuilder.MAT_DOOR_WOOD] ?: houseAtlasTextureId
         val doorGateTex = materialTextures[TextureAtlasBuilder.MAT_DOOR_GATE] ?: houseAtlasTextureId
@@ -986,7 +956,6 @@ class HouseRenderer(
         val whiteTex = materialTextures[TextureAtlasBuilder.TILE_WHITE_SOLID] ?: houseAtlasTextureId
 
         // 2. Sculpted Doors, Open-Bar Courtyard Gate & Vault Safe Door (Frustum culled)
-        setWearAmount(0.85f)
         for (i in 0 until doorSnaps.size) {
             val door = doorSnaps[i]
             if (!isSphereInFrustum(door.hx, door.hy + door.height * 0.5f, door.hz, door.width + 0.65f)) continue
@@ -1030,7 +999,6 @@ class HouseRenderer(
             drawVbo(leafVbo.first, leafVbo.second, modelMatrix)
         }
 
-        setWearAmount(0.28f)
         if (metalTex != boundTexId) {
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, metalTex)
             boundTexId = metalTex
@@ -1059,7 +1027,6 @@ class HouseRenderer(
         }
 
         // 3. Openable Hinged Cabinets (Frustum culled)
-        setWearAmount(0.85f)
         for (i in 0 until cabinetSnaps.size) {
             val cab = cabinetSnaps[i]
             if (!isSphereInFrustum(cab.hx, cab.hy + cab.height * 0.5f, cab.hz, cab.width + 0.45f)) continue
@@ -1077,7 +1044,6 @@ class HouseRenderer(
             drawVbo(doorPanelBoxVboId, unitBoxVertexCount, modelMatrix)
         }
 
-        setWearAmount(0f)
         if (houseAtlasTextureId != boundTexId) {
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, houseAtlasTextureId)
             boundTexId = houseAtlasTextureId
@@ -1105,7 +1071,6 @@ class HouseRenderer(
 
         // 4. Pre-Batched Sculpted 5-Part Carpenter Drawers (1 wood draw + 1 metal draw per visible drawer)
         setTint(1f, 1f, 1f)
-        setWearAmount(0.85f)
         for (i in 0 until drawerSnaps.size) {
             val dr = drawerSnaps[i]
             val cx = dr.bx + dr.sx * dr.slide
@@ -1121,7 +1086,6 @@ class HouseRenderer(
             Matrix.translateM(modelMatrix, 0, cx, cy, cz)
             drawVbo(dr.woodVbo, dr.woodVerts, modelMatrix)
         }
-        setWearAmount(0.28f)
         if (houseAtlasTextureId != boundTexId) {
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, houseAtlasTextureId)
             boundTexId = houseAtlasTextureId
@@ -1136,7 +1100,6 @@ class HouseRenderer(
             Matrix.translateM(modelMatrix, 0, cx, cy, cz)
             drawVbo(dr.metalVbo, dr.metalVerts, modelMatrix)
         }
-        setWearAmount(0f)
 
         // 5. Front Exit Locks & Interactive Hardware
         if (!plankRemoved) {
