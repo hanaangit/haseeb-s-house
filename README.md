@@ -1,2 +1,28 @@
-this is game in which you are stuck in haseeb's house and have to escape 
-good luck 
+<div align="center">
+  <img src="src/assets/images/your-logo-or-cover.png" alt="Haseeb's House Banner" width="600">
+
+  # 🏠 Haseeb's House
+ ## **The greatest escape game of all time.**
+ 
+**created by one of the best developers**
+</div>
+
+---
+
+## 🎮 About the Game
+You are trapped inside Haseeb's house, and there is only one way out. Explore rooms, uncover hidden clues, and solve puzzles to make your escape before it's too late. **Good luck.**
+
+## 📸 Gameplay & Screenshots
+
+| Main Menu | Game |
+| :---: | :---: |
+| <img src="src/assets/images/screenshot1.jpg" width="350"> | <img src="src/assets/images/screenshot2.jpg" width="350"> |
+
+## 🛠️ Built With
+* **Kotlin / Java** & **Gradle** (`build.gradle.kts`)
+* **GitHub Actions** (`.github/workflows`)
+
+---
+<div align="center">
+  <sub>Can you escape Haseeb's House? ⭐ Star this repo if you made it out!</sub>
+</div>
