@@ -3013,7 +3013,23 @@ class HouseEngineTest {
         assertFalse("Blind Haseeb must not have line of sight", haseeb.snapshot.hasLineOfSight)
         assertTrue("Blind Haseeb must not enter CHASING from sight", haseeb.snapshot.aiState != HaseebAiState.CHASING)
 
-        // Hearing still works while blind
+        // Footsteps / movement must NOT be heard while blinded by pepper spray
+        haseeb.onNoiseEmitted(
+            com.example.game.model.NoiseEvent(
+                id = 9000L,
+                position = Vec3(0.5f, 0f, 2.2f),
+                radius = 12f,
+                intensity = 0.62f,
+                sourceLabel = "Movement"
+            )
+        )
+        assertTrue(
+            "Blind Haseeb must NOT hear player footsteps/movement (state=${haseeb.snapshot.aiState})",
+            haseeb.snapshot.aiState != HaseebAiState.INVESTIGATING_NOISE &&
+                haseeb.snapshot.aiState != HaseebAiState.CHASING
+        )
+
+        // Hearing non-movement loud noises still works while blind
         haseeb.onNoiseEmitted(
             com.example.game.model.NoiseEvent(
                 id = 9001L,
@@ -3089,6 +3105,8 @@ class HouseEngineTest {
             heldField.set(engine, ItemType.SHOCK_TASER)
             chargesField.setInt(engine, 1)
             assertTrue("Taser should fire on $diff", engine.useHeldDefenseTool())
+            assertEquals("Taser max cooldown must be 40s", 40f, engine.taserMaxCooldownSec, 0.001f)
+            assertTrue("Taser cooldown should start at 40s", engine.taserCooldownSec > 39.5f)
             assertEquals("Toast mismatch on $diff", expectedMsg, engine.toastMessage)
             assertTrue(engine.haseebSnapshot.stunIsTaser)
 

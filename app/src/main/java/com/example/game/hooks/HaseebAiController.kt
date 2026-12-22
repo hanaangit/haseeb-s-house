@@ -643,6 +643,13 @@ class HaseebAiController(
             isRagdollDead
         ) return
 
+        // While blinded by pepper spray, Haseeb cannot hear the player moving or footsteps
+        if (blindRemainingSec > 0f && (
+                event.sourceLabel.equals("Movement", ignoreCase = true) ||
+                    event.sourceLabel.contains("Footstep", ignoreCase = true)
+                )
+        ) return
+
         val hearingMult = when (difficulty) {
             DifficultyLevel.EASY -> 0.85f
             DifficultyLevel.NORMAL -> 1.0f

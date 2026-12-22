@@ -132,7 +132,7 @@ class HouseEngine(
         private set
     var taserCooldownSec = 0f
         private set
-    val taserMaxCooldownSec = 12f
+    val taserMaxCooldownSec = 40f
     var stunFlashAlpha = 0f
         private set
     var frontLocks = FrontExitLocks()

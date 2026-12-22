@@ -164,6 +164,7 @@ class HouseRenderer(
 
     private var houseAtlasTextureId = 0
     private var haseebTextureId = 0
+    private var haseebClosedEyesTextureId = 0
     private var hammerTextureId = 0
     private var hammerUsesFlatGlb = false
     private var materialTextures: Map<Int, Int> = emptyMap()
@@ -336,6 +337,9 @@ class HouseRenderer(
         haseebTextureId = TextureAtlasBuilder.uploadHaseebTexture(context).also {
             if (it != 0) allocatedTextureIds.add(it)
         }
+        haseebClosedEyesTextureId = TextureAtlasBuilder.uploadHaseebClosedEyesTexture(context).also {
+            if (it != 0) allocatedTextureIds.add(it)
+        }
 
         uploadStaticHouseMesh()
         uploadUnitBoxMeshes()
@@ -384,6 +388,7 @@ class HouseRenderer(
         centeredBoxVboId = 0
         houseAtlasTextureId = 0
         haseebTextureId = 0
+        haseebClosedEyesTextureId = 0
         hammerTextureId = 0
         hammerUsesFlatGlb = false
         mudTexId = 0
@@ -1514,7 +1519,9 @@ class HouseRenderer(
         val taseSpike = if (isTaserStun && sin(animTimeSec * 53f) > 0.35f) 1f else 0f
         val sprayBob = if (isPepperStun) sin(animTimeSec * 6.5f) else 0f
 
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, haseebTextureId)
+        val eyesClosed = (isPepperStun || snap.blindRemainingSec > 0f) && haseebClosedEyesTextureId != 0
+        val activeHaseebTex = if (eyesClosed) haseebClosedEyesTextureId else haseebTextureId
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, activeHaseebTex)
         when {
             isTaserStun -> {
                 val pulse = 0.80f + 0.16f * sin(animTimeSec * 34f) + 0.18f * taseSpike
@@ -1799,7 +1806,7 @@ class HouseRenderer(
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, houseAtlasTextureId)
         setTint(1.0f, 0.98f, 0.96f)
         drawVbo(haseebBatVbo.first, haseebBatVbo.second, jointMatrix)
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, haseebTextureId)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, activeHaseebTex)
         lastTintR = -1f
         when {
             isTaserStun -> {

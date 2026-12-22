@@ -649,7 +649,7 @@ data class HudUiState(
     val heldItem: ItemType? = null,
     val heldItemCharges: Int = 0,
     val taserCooldownSec: Float = 0f,
-    val taserMaxCooldownSec: Float = 12f,
+    val taserMaxCooldownSec: Float = 40f,
     val noiseLevel: Float = 0f,
     val currentRoomName: String = "Master Bedroom",
     val currentFloorName: String = "2nd Floor",

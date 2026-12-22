@@ -85,6 +85,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -355,30 +356,51 @@ fun GameHudScreen(
             )
         }
 
-        // 5b. Transient Gameplay Toast Banner (e.g., taser gone duration)
+        // 5b. Transient Scary Gameplay Text (no background/panel, "Haseeb" highlighted in red)
         AnimatedVisibility(
             visible = uiState.screenState == GameScreenState.PLAYING && !uiState.isWakingUp && !uiState.toastMessage.isNullOrBlank(),
-            enter = fadeIn(tween(220)) + slideInVertically(tween(220)) { -it / 2 },
-            exit = fadeOut(tween(260)) + slideOutVertically(tween(220)) { -it / 3 },
+            enter = fadeIn(tween(260)),
+            exit = fadeOut(tween(320)),
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(top = 64.dp, start = 24.dp, end = 24.dp)
+                .padding(top = 68.dp, start = 24.dp, end = 24.dp)
         ) {
-            RustedIronPanel(
-                borderColor = AmberLantern.copy(alpha = 0.78f),
-                showRivets = false,
-                cornerRadius = 10.dp,
-                modifier = Modifier.testTag("hud_toast_banner")
-            ) {
-                Text(
-                    text = uiState.toastMessage.orEmpty(),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = BoneParchment,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 9.dp)
-                )
+            val rawMsg = uiState.toastMessage.orEmpty()
+            val styledMsg = remember(rawMsg) {
+                buildAnnotatedString {
+                    val idx = rawMsg.indexOf("Haseeb", ignoreCase = true)
+                    if (idx >= 0) {
+                        append(rawMsg.substring(0, idx))
+                        withStyle(
+                            SpanStyle(
+                                color = WarningCrimson,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        ) {
+                            append(rawMsg.substring(idx, idx + 6))
+                        }
+                        append(rawMsg.substring(idx + 6))
+                    } else {
+                        append(rawMsg)
+                    }
+                }
             }
+            Text(
+                text = styledMsg,
+                style = MaterialTheme.typography.headlineSmall.copy(
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.6.sp,
+                    shadow = Shadow(
+                        color = Color.Black.copy(alpha = 0.96f),
+                        offset = Offset(0f, 3f),
+                        blurRadius = 12f
+                    )
+                ),
+                color = BoneParchment,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.testTag("hud_toast_banner")
+            )
         }
 
         // 6. Top Rusted Iron HUD Bar

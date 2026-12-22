@@ -176,6 +176,9 @@ object TextureAtlasBuilder {
     fun uploadHaseebTexture(context: Context): Int =
         uploadDrawableTexture(context, R.drawable.tex_haseeb_atlas, repeat = false)
 
+    fun uploadHaseebClosedEyesTexture(context: Context): Int =
+        uploadDrawableTexture(context, R.drawable.tex_haseeb_atlas_closed, repeat = false)
+
     private fun uploadDrawableTexture(context: Context, resId: Int, repeat: Boolean): Int {
         val opts = BitmapFactory.Options().apply { inScaled = false }
         val bmp = BitmapFactory.decodeResource(context.resources, resId, opts)
