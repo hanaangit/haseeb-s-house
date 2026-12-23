@@ -455,7 +455,15 @@ class HaseebAiController(
         onGameStarted(1, difficulty)
     }
 
-    override fun setBalconyCutscenePose(pos: Vec3, yawDeg: Float, armThrowDeg: Float) {
+    override fun setBalconyCutscenePose(
+        pos: Vec3,
+        yawDeg: Float,
+        armThrowDeg: Float,
+        bodyLeanDeg: Float,
+        headPitchDeg: Float,
+        walkCycle: Float,
+        poseMode: Int
+    ) {
         this.posX = pos.x
         this.posY = pos.y
         this.posZ = pos.z
@@ -466,15 +474,18 @@ class HaseebAiController(
             isActive = true,
             position = pos,
             yawDeg = yawDeg,
-            walkCycle = 0f,
+            walkCycle = walkCycle,
             headShakeDeg = 0f,
             knockoutSwingDeg = 0f,
             armThrowDeg = armThrowDeg,
-            bodyLeanDeg = 12f,
+            bodyLeanDeg = bodyLeanDeg,
             aiState = HaseebAiState.BALCONY_THROW,
             distanceToPlayer = 1.0f,
             hasLineOfSight = true,
-            alertLabel = null
+            alertLabel = null,
+            balconyHeadPitchDeg = headPitchDeg,
+            balconyWalkCycle = walkCycle,
+            balconyPoseMode = poseMode
         )
     }
 

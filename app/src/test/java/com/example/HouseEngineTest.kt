@@ -3181,5 +3181,65 @@ class HouseEngineTest {
             audio.release()
         }
     }
+
+    @Test
+    fun day5BalconyThrowCutsceneRunsFullSequenceAndFiresGameOver() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val audio = GameAudioEngine(context)
+        val haseeb = HaseebAiController(audio)
+        val engine = HouseEngine(audio, haseeb)
+        engine.newGame(difficulty = DifficultyLevel.NORMAL, darkMode = false)
+
+        // Move straight to Day 5 using a save snapshot so catch triggers balcony cutscene
+        val snap = engine.exportRunSnapshot().copy(currentDay = 5)
+        engine.restoreFromRunSnapshot(snap)
+
+        var balconyStarted = false
+        var gameOverFired = false
+        val beginBalcony = engine.javaClass.getDeclaredMethod("beginBalconyCutscene", Function0::class.java)
+        beginBalcony.isAccessible = true
+        val startCb: () -> Unit = { balconyStarted = true }
+        beginBalcony.invoke(engine, startCb)
+        assertTrue("Day 5 catch must start balcony throw cutscene", balconyStarted)
+        assertTrue("Engine must enter isBalconyCutscene", engine.isBalconyCutscene)
+
+        var sawRightHeadTiltAndBlood = false
+        var sawHaseebWalkBackInside = false
+        var maxBloodProgress = 0f
+        var sawBlackFadeBeforeEnd = false
+
+        for (i in 0 until 320) {
+            engine.step(
+                0.05f,
+                onDayResetCollapse = {},
+                onBalconyCutsceneStarted = {},
+                onGameOver = { gameOverFired = true },
+                onEscaped = {}
+            )
+            if (engine.balconyBloodProgress > maxBloodProgress) {
+                maxBloodProgress = engine.balconyBloodProgress
+            }
+            if (engine.cameraRollDeg > 45f && engine.balconyBloodProgress > 0.25f) {
+                sawRightHeadTiltAndBlood = true
+            }
+            val hs = engine.haseebSnapshot
+            if (hs.aiState == HaseebAiState.BALCONY_THROW && hs.yawDeg > 170f && hs.position.z < 11.0f) {
+                sawHaseebWalkBackInside = true
+            }
+            if (!gameOverFired && engine.balconyFadeToBlackAlpha > 0.5f) {
+                sawBlackFadeBeforeEnd = true
+            }
+            if (gameOverFired) break
+        }
+
+        assertTrue("Player head must tilt right while blood pools", sawRightHeadTiltAndBlood)
+        assertTrue("Blood pool must fully expand (max=$maxBloodProgress)", maxBloodProgress >= 0.99f)
+        assertTrue("Haseeb must turn around and walk back inside after looking down", sawHaseebWalkBackInside)
+        assertTrue("Vision must fade to black before Game Over triggers", sawBlackFadeBeforeEnd)
+        assertTrue("onGameOver must fire cleanly at end of balcony cutscene", gameOverFired)
+        assertFalse("isBalconyCutscene must be cleared after Game Over", engine.isBalconyCutscene)
+        assertEquals("Fade alpha must finish at pure black", 1.0f, engine.balconyFadeToBlackAlpha, 0.001f)
+        audio.release()
+    }
 }
 

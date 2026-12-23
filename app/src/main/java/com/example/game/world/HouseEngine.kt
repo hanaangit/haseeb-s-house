@@ -235,8 +235,15 @@ class HouseEngine(
         private set
     var balconyCutsceneCaption: String? = null
         private set
+    var balconyBloodProgress = 0f
+        private set
+    var balconyBloodCenter = Vec3(0.60f, -0.126f, 17.22f)
+        private set
+    var balconyFadeToBlackAlpha = 0f
+        private set
     private var balconyShovePlayed = false
     private var balconyImpactPlayed = false
+    private var balconyTurnPlayed = false
 
     var knockoutFlashAlpha = 0f
         private set
@@ -354,8 +361,11 @@ class HouseEngine(
             isBalconyCutscene = false
             balconyCutsceneTimer = 0f
             balconyCutsceneCaption = null
+            balconyBloodProgress = 0f
+            balconyFadeToBlackAlpha = 0f
             balconyShovePlayed = false
             balconyImpactPlayed = false
+            balconyTurnPlayed = false
             knockoutFlashAlpha = 0f
             isEscaped = false
             stepDistanceAcc = 0f
@@ -1627,71 +1637,259 @@ class HouseEngine(
         audioEngine.stopAllSpecialHorrorAudio()
         isBalconyCutscene = true
         balconyCutsceneTimer = 0f
+        balconyBloodProgress = 0f
+        balconyBloodCenter = Vec3(0.60f, -0.126f, 17.22f)
+        balconyFadeToBlackAlpha = 0f
         balconyShovePlayed = false
         balconyImpactPlayed = false
+        balconyTurnPlayed = false
         playerMode = PlayerMode.STANDING
         activeHideSpot = null
         heldItem = null
-        playerPos = Vec3(0f, 3.0f, 11.55f)
-        eyeHeight = 1.55f
+        playerPos = Vec3(0f, 3.0f, 11.78f)
+        eyeHeight = 1.48f
         yawDeg = 0f
-        pitchDeg = -4f
+        pitchDeg = 2f
         cameraRollDeg = 0f
         hideCamBlending = false
         knockoutFlashAlpha = 0.98f
-        balconyCutsceneCaption = "DAY 5 OVER — HASEEB DRAGS YOU TO THE BALCONY..."
+        balconyCutsceneCaption = "YOU: No — let go of me!"
         world.doors.find { it.id == "door_balcony" }?.let {
             it.isOpen = true
             it.currentYawDeg = it.openYawDeg
         }
-        haseebController.setBalconyCutscenePose(Vec3(0f, 3.0f, 10.15f), yawDeg = 0f, armThrowDeg = -45f)
+        haseebController.setBalconyCutscenePose(
+            pos = Vec3(0f, 3.0f, 10.95f),
+            yawDeg = 0f,
+            armThrowDeg = -76f,
+            bodyLeanDeg = 16f,
+            headPitchDeg = 6f,
+            walkCycle = 0f,
+            poseMode = 0
+        )
         audioEngine.playHaseebAlert()
         onBalconyCutsceneStarted()
+    }
+
+    private fun smoothStep01(v: Float): Float {
+        val c = v.coerceIn(0f, 1f)
+        return c * c * (3f - 2f * c)
     }
 
     private fun stepBalconyCutscene(dt: Float, onGameOver: () -> Unit) {
         balconyCutsceneTimer += dt
         val t = balconyCutsceneTimer
-        if (t < 1.15f) {
-            val fadeInT = (t / 0.42f).coerceIn(0f, 1f)
-            val smoothFadeIn = fadeInT * fadeInT * (3f - 2f * fadeInT)
-            knockoutFlashAlpha = (0.98f * (1f - smoothFadeIn)).coerceIn(0f, 0.98f)
-            val p = (t / 1.15f).coerceIn(0f, 1f)
-            val hz = 10.15f + p * 0.78f
-            val armAngle = if (p < 0.72f) {
-                -45f - p * 45f
-            } else {
-                val shove = ((p - 0.72f) / 0.28f).coerceIn(0f, 1f)
-                -77f - shove * 35f
+        when {
+            // Phase 1 (0.0 -> 2.35s): Brutal struggle at the balcony railing — player fights back
+            t < 2.35f -> {
+                val fadeIn = smoothStep01(t / 0.36f)
+                knockoutFlashAlpha = (0.98f * (1f - fadeIn)).coerceIn(0f, 0.98f)
+                balconyFadeToBlackAlpha = 0f
+                val p = (t / 2.35f).coerceIn(0f, 1f)
+                // Escalating violent resistance bursts
+                val burst = 0.55f + 0.45f * sin(t * 7.8f)
+                val struggleYaw = sin(t * 16.5f) * 11.5f * burst + sin(t * 27.0f) * 3.8f
+                val strugglePitch = 2f + sin(t * 13.0f) * 6.5f + p * 4f
+                val struggleRoll = sin(t * 14.2f) * 9.5f * burst
+                val tugZ = 11.78f + sin(t * 9.4f) * 0.08f + p * 0.16f
+                playerPos = Vec3(sin(t * 12.1f) * 0.06f, 3.0f, tugZ)
+                eyeHeight = 1.48f - abs(sin(t * 10.5f)) * 0.06f
+                yawDeg = struggleYaw
+                pitchDeg = strugglePitch
+                cameraRollDeg = struggleRoll
+
+                val hz = 10.95f + p * 0.30f + sin(t * 9.4f) * 0.05f
+                val armAngle = -78f + sin(t * 15.0f) * 10f
+                haseebController.setBalconyCutscenePose(
+                    pos = Vec3(0f, 3.0f, hz),
+                    yawDeg = sin(t * 12.0f) * 4.5f,
+                    armThrowDeg = armAngle,
+                    bodyLeanDeg = 18f + sin(t * 8.5f) * 5f,
+                    headPitchDeg = 8f,
+                    walkCycle = t * 5.2f,
+                    poseMode = 0
+                )
+                balconyCutsceneCaption = if (t < 1.65f) "YOU: No — let go of me!" else null
             }
-            haseebController.setBalconyCutscenePose(Vec3(0f, 3.0f, hz), yawDeg = 0f, armThrowDeg = armAngle)
-            balconyCutsceneCaption = "DAY 5 OVER — HASEEB THROWS YOU OFF THE BALCONY!"
-        } else {
-            if (!balconyShovePlayed) {
-                balconyShovePlayed = true
-                audioEngine.playKnockoutCatch()
-                knockoutFlashAlpha = 0.50f
-                haseebController.setBalconyCutscenePose(Vec3(0f, 3.0f, 10.95f), yawDeg = 0f, armThrowDeg = -112f)
+
+            // Phase 2 (2.35 -> 2.95s): Violent lunge & forceful shove over the railing
+            t < 2.95f -> {
+                if (!balconyShovePlayed) {
+                    balconyShovePlayed = true
+                    audioEngine.playKnockoutCatch()
+                    balconyCutsceneCaption = null
+                }
+                val s = ((t - 2.35f) / 0.60f).coerceIn(0f, 1f)
+                val se = smoothStep01(s)
+                val hz = 11.25f + se * 0.72f
+                haseebController.setBalconyCutscenePose(
+                    pos = Vec3(0f, 3.0f, hz),
+                    yawDeg = 0f,
+                    armThrowDeg = -84f - se * 38f,
+                    bodyLeanDeg = 20f + se * 20f,
+                    headPitchDeg = 10f + se * 18f,
+                    walkCycle = 0f,
+                    poseMode = 1
+                )
+                // Player violently launched up and over the 4.04m balcony railing
+                playerPos = Vec3(sin(s * PI).toFloat() * 0.14f, 3.0f, 11.94f + se * 0.88f)
+                eyeHeight = 1.48f + sin(s * PI * 0.72).toFloat() * 0.78f
+                yawDeg = sin(s * 22f) * 8f * (1f - s)
+                pitchDeg = 4f - sin(s * PI).toFloat() * 16f
+                cameraRollDeg = -sin(s * PI * 1.1).toFloat() * 24f
+                knockoutFlashAlpha = (0.42f * (1f - s * 0.78f)).coerceIn(0f, 0.42f)
             }
-            val fallT = ((t - 1.15f) / 2.0f).coerceIn(0f, 1f)
-            val totalEyeY = 4.55f + sin(fallT * PI).toFloat() * 0.85f - (fallT * fallT) * 4.20f
-            playerPos = Vec3(0f, 0f, 11.55f + fallT * 3.35f)
-            eyeHeight = totalEyeY
-            pitchDeg = -4f + fallT * 36f
-            cameraRollDeg = sin(fallT * PI * 1.4).toFloat() * 34f
-            val endFadeT = ((t - 2.95f) / 0.85f).coerceIn(0f, 1f)
-            val baseFallAlpha = (0.50f * (1f - fallT)).coerceAtLeast(0.06f)
-            knockoutFlashAlpha = maxOf(baseFallAlpha, endFadeT * 0.96f).coerceIn(0f, 1.0f)
-            if (fallT >= 0.96f && !balconyImpactPlayed) {
-                balconyImpactPlayed = true
-                audioEngine.playNoiseClatter()
-                balconyCutsceneCaption = "GAME OVER — THROWN FROM THE BALCONY!"
+
+            // Phase 3 (2.95 -> 4.15s): Brutal fall straight out looking back up at Haseeb
+            t < 4.15f -> {
+                val f = ((t - 2.95f) / 1.20f).coerceIn(0f, 1f)
+                val gravity = f * f
+                val zEase = 1f - (1f - f) * (1f - f) * 0.25f
+                val eyeWorldY = 5.14f - gravity * 4.88f // 5.14 -> 0.26 (ground -0.14 + 0.40)
+                val pz = 12.82f + (f * 0.78f + zEase * 0.22f) * 5.78f // -> 18.60f
+                playerPos = Vec3(sin(f * PI).toFloat() * 0.18f, eyeWorldY - 0.40f, pz)
+                eyeHeight = 0.40f
+                yawDeg = sin(f * PI * 1.6).toFloat() * 7.5f * (1f - f)
+                pitchDeg = -8f + smoothStep01(f) * 41f // whips upward toward +33 deg looking right at Haseeb
+                cameraRollDeg = -sin(f * PI * 1.75).toFloat() * 28f * (1f - f * 0.55f)
+                knockoutFlashAlpha = (0.14f * (1f - f)).coerceIn(0f, 0.14f)
+
+                val peerEase = smoothStep01(f / 0.55f)
+                haseebController.setBalconyCutscenePose(
+                    pos = Vec3(0f, 3.0f, 11.97f + peerEase * 0.11f),
+                    yawDeg = 0f,
+                    armThrowDeg = -112f + peerEase * 44f,
+                    bodyLeanDeg = 36f - peerEase * 10f,
+                    headPitchDeg = 28f + peerEase * 8f,
+                    walkCycle = 0f,
+                    poseMode = 2
+                )
             }
-        }
-        if (t >= 3.85f) {
-            isBalconyCutscene = false
-            knockoutFlashAlpha = 1.0f
-            onGameOver()
+
+            // Phase 4 (4.15 -> 5.85s): Slam impact — lying broken looking up at Haseeb peering over rail
+            t < 5.85f -> {
+                if (!balconyImpactPlayed) {
+                    balconyImpactPlayed = true
+                    audioEngine.playNoiseClatter(label = "Impact")
+                    audioEngine.playKnockoutCatch()
+                }
+                val ip = (t - 4.15f).coerceAtLeast(0f)
+                val bounce = kotlin.math.exp(-ip * 8.5f) * sin(ip * 28f)
+                val impactFlash = kotlin.math.exp(-ip * 4.4f) * 0.72f
+                val breathe = sin(ip * 3.1f) * 0.012f
+                playerPos = Vec3(0f, -0.14f, 18.60f)
+                eyeHeight = 0.40f + breathe + abs(bounce) * 0.07f
+                yawDeg = bounce * 4.5f
+                pitchDeg = 33.2f + bounce * 6.5f
+                cameraRollDeg = bounce * 11f + smoothStep01(ip / 1.7f) * 4f
+                knockoutFlashAlpha = (impactFlash + 0.08f).coerceIn(0f, 0.78f)
+                balconyFadeToBlackAlpha = 0f
+
+                haseebController.setBalconyCutscenePose(
+                    pos = Vec3(0f, 3.0f, 12.08f),
+                    yawDeg = 0f,
+                    armThrowDeg = -68f,
+                    bodyLeanDeg = 26f + sin(ip * 1.8f) * 1.6f,
+                    headPitchDeg = 36f,
+                    walkCycle = 0f,
+                    poseMode = 2
+                )
+            }
+
+            // Phase 5 (5.85 -> 9.35s): Head tilts right toward ground — realistic blood pools organically
+            t < 9.35f -> {
+                val turnT = smoothStep01((t - 5.85f) / 0.95f)
+                val pulse = (0.5f + 0.5f * sin((t - 5.85f) * 4.6f)).let { it * it }
+                val rawPool = ((t - 6.15f) / 3.10f).coerceIn(0f, 1f)
+                // Viscous spreading curve (fast initial gush, slowing as pool expands and coagulates)
+                balconyBloodProgress = 1f - (1f - rawPool) * (1f - rawPool) * (1f - rawPool * 0.35f)
+                playerPos = Vec3(0f, -0.14f, 18.60f)
+                eyeHeight = 0.39f + sin(t * 2.6f) * 0.010f
+                yawDeg = -24.5f * turnT
+                pitchDeg = 33.2f + (-15.2f - 33.2f) * turnT
+                cameraRollDeg = 4f + 58f * turnT // tilts head cleanly to the right side (+62 deg)
+                knockoutFlashAlpha = (0.08f + pulse * 0.14f).coerceIn(0f, 0.24f)
+                balconyFadeToBlackAlpha = 0f
+
+                haseebController.setBalconyCutscenePose(
+                    pos = Vec3(0f, 3.0f, 12.08f),
+                    yawDeg = 0f,
+                    armThrowDeg = -68f,
+                    bodyLeanDeg = 26f,
+                    headPitchDeg = 36f,
+                    walkCycle = 0f,
+                    poseMode = 2
+                )
+            }
+
+            // Phase 6 (9.35 -> 12.05s): Look weakly back up — Haseeb turns coldly and walks back inside
+            t < 12.05f -> {
+                balconyBloodProgress = 1.0f
+                val lookUpT = smoothStep01((t - 9.35f) / 0.85f)
+                val pulse = (0.5f + 0.5f * sin(t * 3.8f)).let { it * it }
+                playerPos = Vec3(0f, -0.14f, 18.60f)
+                eyeHeight = 0.38f + sin(t * 2.0f) * 0.008f
+                yawDeg = -24.5f * (1f - lookUpT)
+                pitchDeg = -15.2f + (33.0f - (-15.2f)) * lookUpT
+                cameraRollDeg = 62f + (8f - 62f) * lookUpT
+                knockoutFlashAlpha = (0.10f + pulse * 0.10f).coerceIn(0f, 0.22f)
+                balconyFadeToBlackAlpha = 0f
+
+                if (t < 10.05f) {
+                    val tp = smoothStep01((t - 9.55f) / 0.50f)
+                    haseebController.setBalconyCutscenePose(
+                        pos = Vec3(0f, 3.0f, 12.08f),
+                        yawDeg = tp * 180f,
+                        armThrowDeg = -68f + tp * 68f,
+                        bodyLeanDeg = 26f * (1f - tp) + 5f * tp,
+                        headPitchDeg = 36f * (1f - tp),
+                        walkCycle = tp * 1.4f,
+                        poseMode = if (tp > 0.45f) 3 else 2
+                    )
+                } else {
+                    if (!balconyTurnPlayed) {
+                        balconyTurnPlayed = true
+                        audioEngine.playHaseebDisappointed()
+                    }
+                    val wp = ((t - 10.05f) / 2.00f).coerceIn(0f, 1f)
+                    val walkZ = 12.08f - wp * 3.55f // walks calmly right back through door_balcony (z=9.5) into dark house
+                    haseebController.setBalconyCutscenePose(
+                        pos = Vec3(0f, 3.0f, walkZ),
+                        yawDeg = 180f,
+                        armThrowDeg = 0f,
+                        bodyLeanDeg = 5f,
+                        headPitchDeg = 0f,
+                        walkCycle = wp * 13.5f,
+                        poseMode = 3
+                    )
+                }
+            }
+
+            // Phase 7 (12.05 -> 13.50s): Vision smoothly fades to pure black before Game Over screen
+            else -> {
+                balconyBloodProgress = 1.0f
+                val fadeT = smoothStep01((t - 12.05f) / 1.35f)
+                val wp = ((t - 10.05f) / 2.50f).coerceIn(0f, 1f)
+                haseebController.setBalconyCutscenePose(
+                    pos = Vec3(0f, 3.0f, 12.08f - wp * 3.90f),
+                    yawDeg = 180f,
+                    armThrowDeg = 0f,
+                    bodyLeanDeg = 5f,
+                    headPitchDeg = 0f,
+                    walkCycle = wp * 16.5f,
+                    poseMode = 3
+                )
+                pitchDeg = 33.0f - fadeT * 24f
+                cameraRollDeg = 8f + fadeT * 18f
+                knockoutFlashAlpha = (0.12f * (1f - fadeT)).coerceIn(0f, 0.12f)
+                balconyFadeToBlackAlpha = fadeT
+                if (t >= 13.50f) {
+                    isBalconyCutscene = false
+                    balconyFadeToBlackAlpha = 1.0f
+                    knockoutFlashAlpha = 0f
+                    onGameOver()
+                }
+            }
         }
     }
 
@@ -2984,6 +3182,11 @@ class HouseEngine(
             isBalconyCutscene = false
             balconyCutsceneTimer = 0f
             balconyCutsceneCaption = null
+            balconyBloodProgress = 0f
+            balconyFadeToBlackAlpha = 0f
+            balconyShovePlayed = false
+            balconyImpactPlayed = false
+            balconyTurnPlayed = false
             knockoutFlashAlpha = 0f
             isEscaped = false
             stepDistanceAcc = 0f

@@ -269,6 +269,13 @@ fun GameHudScreen(
                     .background(hitTint)
             )
         }
+        if (uiState.balconyFadeToBlackAlpha > 0.005f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = uiState.balconyFadeToBlackAlpha.coerceIn(0f, 1f)))
+            )
+        }
         if (uiState.stunFlashAlpha > 0.01f) {
             Box(
                 modifier = Modifier
@@ -656,7 +663,7 @@ fun GameHudScreen(
             }
         }
 
-        // 10. Day 5 Balcony Throw Cutscene Letterbox & Caption
+        // 10. Day 5 Balcony Throw Cutscene Cinema Letterbox & Bare Subtitle
         AnimatedVisibility(
             visible = uiState.screenState == GameScreenState.DAY5_BALCONY_CUTSCENE,
             enter = fadeIn(tween(260)),
@@ -666,31 +673,33 @@ fun GameHudScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(44.dp)
+                        .height(48.dp)
                         .align(Alignment.TopCenter)
-                        .background(Color.Black.copy(alpha = 0.92f))
+                        .background(Color.Black.copy(alpha = 0.94f))
                 )
                 Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(54.dp)
+                        .height(58.dp)
                         .align(Alignment.BottomCenter)
-                        .background(Color.Black.copy(alpha = 0.92f))
-                )
-                RustedIronPanel(
-                    borderColor = WarningCrimson.copy(alpha = 0.85f),
-                    showRivets = false,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 10.dp, start = 24.dp, end = 24.dp)
+                        .background(Color.Black.copy(alpha = 0.94f))
+                        .padding(horizontal = 24.dp)
                 ) {
-                    Text(
-                        text = uiState.balconyCutsceneCaption ?: "HASEEB THROWS YOU FROM THE BALCONY!",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = BoneParchment,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 7.dp)
-                    )
+                    val caption = uiState.balconyCutsceneCaption
+                    if (!caption.isNullOrBlank()) {
+                        Text(
+                            text = caption,
+                            style = MaterialTheme.typography.bodyLarge.copy(
+                                shadow = androidx.compose.ui.graphics.Shadow(
+                                    color = Color.Black,
+                                    blurRadius = 8f
+                                )
+                            ),
+                            color = BoneParchment.copy(alpha = 0.94f),
+                            textAlign = TextAlign.Center
+                        )
+                    }
                 }
             }
         }

@@ -49,7 +49,10 @@ data class HaseebSnapshot(
     val isRagdollDead: Boolean = false,
     val ragdollBlend: Float = 0f,
     val bodyAlpha: Float = 1f,
-    val goneRemainingSec: Float = 0f
+    val goneRemainingSec: Float = 0f,
+    val balconyHeadPitchDeg: Float = 0f,
+    val balconyWalkCycle: Float = 0f,
+    val balconyPoseMode: Int = 0
 )
 
 interface HaseebController {
@@ -88,7 +91,15 @@ interface HaseebController {
         onPlaceImpact: () -> Unit = {}
     ) {}
     fun restoreFromSave(position: Vec3, yawDeg: Float, aiState: HaseebAiState, stunRemainingSec: Float) {}
-    fun setBalconyCutscenePose(pos: Vec3, yawDeg: Float, armThrowDeg: Float)
+    fun setBalconyCutscenePose(
+        pos: Vec3,
+        yawDeg: Float,
+        armThrowDeg: Float,
+        bodyLeanDeg: Float = 12f,
+        headPitchDeg: Float = 0f,
+        walkCycle: Float = 0f,
+        poseMode: Int = 0
+    )
     fun beginCatchStareHold() {}
     fun releaseCatchStareToSwing() {}
     fun reset()

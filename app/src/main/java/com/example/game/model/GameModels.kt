@@ -677,6 +677,7 @@ data class HudUiState(
     val isDay1PleaActive: Boolean = false,
     val day1PleaSubtitle: String? = null,
     val balconyCutsceneCaption: String? = null,
+    val balconyFadeToBlackAlpha: Float = 0f,
     val escapeRouteLabel: String = "Front Exit",
     val hasSavedRun: Boolean = false,
     val savedRunSummary: String? = null,

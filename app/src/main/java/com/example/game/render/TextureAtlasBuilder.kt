@@ -940,4 +940,123 @@ object TextureAtlasBuilder {
             }
         }
     }
+
+    /**
+     * Procedural 512x512 organic blood pool texture with layered irregular lobes,
+     * dark coagulated crimson core, glossy wet arterial streaks, and satellite droplets.
+     */
+    fun uploadBloodPoolTexture(): Int {
+        val size = 512
+        val px = IntArray(size * size)
+        renderRealisticBloodPool(px, size)
+        val bmp = Bitmap.createBitmap(px, size, size, Bitmap.Config.ARGB_8888)
+        val texId = uploadBitmapToGl(bmp, repeat = false)
+        bmp.recycle()
+        return texId
+    }
+
+    private fun renderRealisticBloodPool(px: IntArray, s: Int) {
+        val inv = 1f / s
+        // Precompute deterministic satellite splatter droplets outside the main puddle
+        val dropCount = 34
+        val dropX = FloatArray(dropCount)
+        val dropY = FloatArray(dropCount)
+        val dropR = FloatArray(dropCount)
+        val dropElong = FloatArray(dropCount)
+        val dropAngCos = FloatArray(dropCount)
+        val dropAngSin = FloatArray(dropCount)
+        for (i in 0 until dropCount) {
+            val ang = hash2(i, 3, 9103) * 6.283185f
+            val dist = 0.25f + hash2(i, 7, 9103) * 0.21f
+            dropX[i] = 0.5f + cos(ang) * dist
+            dropY[i] = 0.5f + sin(ang) * dist
+            dropR[i] = 0.0055f + hash2(i, 11, 9103).let { it * it } * 0.022f
+            dropElong[i] = 1.0f + hash2(i, 17, 9103) * 0.9f
+            dropAngCos[i] = cos(ang)
+            dropAngSin[i] = sin(ang)
+        }
+
+        // Precompute overlapping organic puddle lobes for non-circular coagulating silhouette
+        val lobeCount = 7
+        val lobeX = floatArrayOf(0.50f, 0.41f, 0.61f, 0.48f, 0.57f, 0.36f, 0.65f)
+        val lobeY = floatArrayOf(0.50f, 0.45f, 0.54f, 0.62f, 0.39f, 0.57f, 0.43f)
+        val lobeRx = floatArrayOf(0.24f, 0.16f, 0.15f, 0.14f, 0.13f, 0.10f, 0.09f)
+        val lobeRy = floatArrayOf(0.22f, 0.14f, 0.17f, 0.13f, 0.11f, 0.11f, 0.10f)
+
+        for (y in 0 until s) {
+            val v = y * inv
+            for (x in 0 until s) {
+                val u = x * inv
+                val dx0 = u - 0.5f
+                val dy0 = v - 0.5f
+                val warpX = (fbmTile(u * 2.4f, v * 2.4f, 6, 3, 7321) - 0.5f) * 0.085f
+                val warpY = (fbmTile(u * 2.4f + 0.37f, v * 2.4f + 0.71f, 6, 3, 7351) - 0.5f) * 0.085f
+                val wu = u + warpX
+                val wv = v + warpY
+
+                var field = 0f
+                for (l in 0 until lobeCount) {
+                    val lx = (wu - lobeX[l]) / lobeRx[l]
+                    val ly = (wv - lobeY[l]) / lobeRy[l]
+                    val d2 = lx * lx + ly * ly
+                    if (d2 < 3.5f) {
+                        field += kotlin.math.exp(-d2 * 1.65f) * 0.68f
+                    }
+                }
+
+                // Micro ragged tendrils around outer border
+                val tendrilNoise = fbmTile(u * 5.2f, v * 5.2f, 12, 3, 7411)
+                field += (tendrilNoise - 0.5f) * 0.24f
+
+                // Satellite droplets
+                var dropField = 0f
+                for (i in 0 until dropCount) {
+                    val rx = u - dropX[i]
+                    val ry = v - dropY[i]
+                    if (abs(rx) > 0.045f || abs(ry) > 0.045f) continue
+                    val pxR = (rx * dropAngCos[i] + ry * dropAngSin[i]) / dropElong[i]
+                    val pyR = -rx * dropAngSin[i] + ry * dropAngCos[i]
+                    val nd = sqrt(pxR * pxR + pyR * pyR) / dropR[i]
+                    if (nd < 1.35f) {
+                        val d = (1f - ((nd - 0.55f) / 0.65f).coerceIn(0f, 1f))
+                        if (d > dropField) dropField = d
+                    }
+                }
+
+                val poolAlpha = ((field - 0.44f) / 0.14f).coerceIn(0f, 1f)
+                val alpha = maxOf(poolAlpha, dropField)
+                if (alpha <= 0.004f) {
+                    px[y * s + x] = 0
+                    continue
+                }
+
+                // Depth gradient: thicker nearly black clot in the center, richer venous crimson near outer meniscus
+                val thickness = ((field - 0.44f) / 0.95f).coerceIn(0f, 1f)
+                val rimBand = (1f - abs(thickness - 0.16f) / 0.18f).coerceIn(0f, 1f) * poolAlpha
+                val swirl = fbmTile(u * 3.8f + 0.12f, v * 3.8f + 0.29f, 8, 2, 7507)
+
+                // Dark glossy wet moonlight specular streak angled across the top-left surface
+                val specNoise = fbmTile(u * 6.0f, v * 6.0f, 14, 2, 7583)
+                val specMask = (((dx0 * -0.45f + dy0 * -0.85f) + 0.14f) * 2.6f).coerceIn(0f, 1f)
+                val sheen = (specMask * specMask * (specNoise - 0.48f).coerceAtLeast(0f) * 2.1f) *
+                    (thickness * 0.85f + rimBand * 0.35f)
+
+                // Rich realistic blood palette (deep venous core -> dark arterial mid -> thin crimson edge)
+                var r = 0.38f * (1f - thickness * 0.68f) + rimBand * 0.14f + swirl * 0.05f + sheen * 0.32f
+                var g = 0.024f * (1f - thickness * 0.72f) + rimBand * 0.015f + sheen * 0.10f
+                var b = 0.028f * (1f - thickness * 0.68f) + rimBand * 0.012f + sheen * 0.11f
+
+                // Slightly brighter sheen on fresh droplets
+                if (dropField > poolAlpha) {
+                    r = 0.36f + swirl * 0.08f
+                    g = 0.020f
+                    b = 0.024f
+                }
+
+                // Soft feathered outer stain so blood blends organically into dark soil/grass
+                val finalAlpha = (alpha * (0.86f + 0.14f * thickness)).coerceIn(0f, 0.98f)
+                px[y * s + x] = rgba(r.coerceIn(0f, 1f), g.coerceIn(0f, 1f), b.coerceIn(0f, 1f), finalAlpha)
+            }
+        }
+    }
 }

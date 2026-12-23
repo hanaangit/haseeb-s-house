@@ -283,7 +283,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 showHowToPlayDialog = false,
                 showEscapeChecklist = false,
                 showModMenu = false,
-                balconyCutsceneCaption = null
+                balconyCutsceneCaption = null,
+                balconyFadeToBlackAlpha = 0f
             )
         }
 
@@ -354,7 +355,8 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 showHowToPlayDialog = false,
                 showEscapeChecklist = false,
                 showModMenu = false,
-                balconyCutsceneCaption = null
+                balconyCutsceneCaption = null,
+                balconyFadeToBlackAlpha = 0f
             )
         }
 
@@ -518,6 +520,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update {
                     it.copy(
                         screenState = GameScreenState.GAME_OVER,
+                        balconyFadeToBlackAlpha = 1f,
+                        balconyCutsceneCaption = null,
+                        knockoutFlashAlpha = 0f,
                         hasSavedRun = false,
                         savedRunSummary = null
                     )
@@ -817,6 +822,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 day1PleaSubtitle = engine.day1PleaSubtitle,
                 isMomAudioPlaying = audioEngine.isMomAudioPlaying,
                 balconyCutsceneCaption = engine.balconyCutsceneCaption,
+                balconyFadeToBlackAlpha = engine.balconyFadeToBlackAlpha,
                 escapeRouteLabel = engine.escapeRouteLabel,
                 modNoClip = engine.modNoClip,
                 modFly = engine.modFly,

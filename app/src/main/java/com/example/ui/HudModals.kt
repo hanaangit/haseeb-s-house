@@ -13,7 +13,10 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,18 +48,27 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.game.model.HudUiState
+import com.example.ui.theme.CinzelFontFamily
 import com.example.ui.theme.AgedParchment
 import com.example.ui.theme.AmberGlow
 import com.example.ui.theme.AshGray
@@ -286,57 +298,207 @@ fun AnimatedVisibilityScope.GameOverOverlay(
     onExitToTitle: () -> Unit
 ) {
     Box(
-        contentAlignment = Alignment.Center,
         modifier = Modifier
             .fillMaxSize()
-            .background(ManorVoid.copy(alpha = 0.90f))
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(20.dp)
+            .background(Color(0xFF040102))
     ) {
-        RustedIronPanel(
-            borderColor = WarningCrimson,
-            showRivets = true,
+        // Deep blood-black radial vignette & organic dried blood drips from top edge
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            drawRect(
+                brush = Brush.radialGradient(
+                    0.0f to Color(0xFF2B0407).copy(alpha = 0.62f),
+                    0.46f to Color(0xFF140204).copy(alpha = 0.55f),
+                    0.82f to Color(0xFF050102).copy(alpha = 0.88f),
+                    1.0f to Color(0xFF020001),
+                    center = Offset(w * 0.5f, h * 0.44f),
+                    radius = maxOf(w, h) * 0.68f
+                )
+            )
+            // Subtle asymmetrical crimson drips along the top edge
+            val drips = floatArrayOf(0.08f, 0.14f, 0.21f, 0.34f, 0.47f, 0.62f, 0.76f, 0.84f, 0.92f)
+            val lengths = floatArrayOf(0.16f, 0.28f, 0.11f, 0.21f, 0.14f, 0.25f, 0.13f, 0.31f, 0.18f)
+            val widths = floatArrayOf(0.012f, 0.018f, 0.009f, 0.014f, 0.010f, 0.016f, 0.011f, 0.020f, 0.013f)
+            for (i in drips.indices) {
+                val cx = w * drips[i]
+                val dw = w * widths[i]
+                val dh = h * lengths[i]
+                val dripPath = Path().apply {
+                    moveTo(cx - dw * 1.4f, 0f)
+                    lineTo(cx + dw * 1.4f, 0f)
+                    cubicTo(cx + dw * 0.7f, dh * 0.26f, cx + dw * 0.45f, dh * 0.72f, cx + dw * 0.60f, dh * 0.90f)
+                    cubicTo(cx + dw * 0.65f, dh * 1.03f, cx - dw * 0.65f, dh * 1.03f, cx - dw * 0.60f, dh * 0.90f)
+                    cubicTo(cx - dw * 0.45f, dh * 0.72f, cx - dw * 0.7f, dh * 0.26f, cx - dw * 1.4f, 0f)
+                    close()
+                }
+                drawPath(
+                    path = dripPath,
+                    brush = Brush.verticalGradient(
+                        0f to Color(0xFF280205).copy(alpha = 0.85f),
+                        0.68f to Color(0xFF4B060B).copy(alpha = 0.56f),
+                        1f to Color(0xFF6B0910).copy(alpha = 0.40f),
+                        startY = 0f,
+                        endY = dh
+                    )
+                )
+            }
+            // Faint bottom dried-blood haze
+            drawRect(
+                brush = Brush.verticalGradient(
+                    0.55f to Color.Transparent,
+                    1.0f to Color(0xFF1D0204).copy(alpha = 0.70f),
+                    startY = h * 0.45f,
+                    endY = h
+                )
+            )
+        }
+
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
             modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(horizontal = 28.dp, vertical = 20.dp)
                 .animateEnterExit(
-                    enter = ManorMotion.dialogCardEnter,
-                    exit = ManorMotion.dialogCardExit
+                    enter = fadeIn(tween(900, easing = FastOutSlowInEasing)) +
+                        scaleIn(initialScale = 0.94f, animationSpec = tween(1100, easing = FastOutSlowInEasing)),
+                    exit = fadeOut(tween(260))
                 )
-                .widthIn(max = 460.dp)
-                .fillMaxWidth()
         ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.padding(horizontal = 24.dp, vertical = 22.dp)
+            Spacer(modifier = Modifier.weight(1f))
+
+            Text(
+                text = "YOU DIED",
+                style = TextStyle(
+                    fontFamily = CinzelFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 54.sp,
+                    letterSpacing = 9.sp,
+                    color = Color(0xFFB31218),
+                    shadow = Shadow(
+                        color = Color(0xFF5A0408),
+                        offset = Offset(0f, 0f),
+                        blurRadius = 32f
+                    )
+                ),
+                textAlign = TextAlign.Center,
+                maxLines = 1
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Tapered horizontal blood-smear hairline
+            Box(
+                modifier = Modifier
+                    .widthIn(max = 360.dp)
+                    .fillMaxWidth(0.76f)
+                    .height(1.5.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            0.0f to Color.Transparent,
+                            0.25f to Color(0xFF6B0B10).copy(alpha = 0.65f),
+                            0.5f to Color(0xFFA8141A).copy(alpha = 0.95f),
+                            0.75f to Color(0xFF6B0B10).copy(alpha = 0.65f),
+                            1.0f to Color.Transparent
+                        )
+                    )
+            )
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Text(
+                text = "THROWN FROM THE BALCONY  ·  DAY ${uiState.maxDays}",
+                style = TextStyle(
+                    fontFamily = CinzelFontFamily,
+                    fontWeight = FontWeight.Normal,
+                    fontSize = 12.sp,
+                    letterSpacing = 3.2.sp,
+                    color = BoneParchment.copy(alpha = 0.62f),
+                    shadow = Shadow(color = Color.Black, blurRadius = 10f)
+                ),
+                textAlign = TextAlign.Center
+            )
+
+            Spacer(modifier = Modifier.weight(0.95f))
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(26.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(bottom = 12.dp)
             ) {
-                Text("GAME OVER", style = MaterialTheme.typography.displaySmall, color = WarningCrimson)
-                Text(
-                    text = "Haseeb caught you on Day ${uiState.maxDays} and threw you off the balcony.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = AgedParchment,
-                    textAlign = TextAlign.Center
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                Surface(
+                    shape = RoundedCornerShape(2.dp),
+                    color = Color(0xFF1A0406).copy(alpha = 0.78f),
+                    border = BorderStroke(1.dp, Color(0xFF8C141A).copy(alpha = 0.85f)),
+                    modifier = Modifier
+                        .testTag("game_over_try_again_button")
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = ripple(color = Color(0xFFB31218)),
+                            role = Role.Button,
+                            onClick = onTryAgain
+                        )
                 ) {
-                    ForgedActionButton(
-                        onClick = onTryAgain,
-                        containerColor = WaxSealCrimson,
-                        borderColor = RivetBronze,
-                        minHeight = 48.dp,
-                        modifier = Modifier.weight(1f)
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .height(50.dp)
+                            .padding(horizontal = 30.dp)
                     ) {
-                        Text("TRY AGAIN", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "TRY AGAIN",
+                            style = TextStyle(
+                                fontFamily = CinzelFontFamily,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.5.sp,
+                                letterSpacing = 3.5.sp,
+                                color = Color(0xFFEBD6CE)
+                            )
+                        )
                     }
-                    ForgedActionButton(
-                        onClick = onExitToTitle,
-                        containerColor = ManorSurface,
-                        borderColor = OxidizedIronBorder,
-                        minHeight = 48.dp,
-                        modifier = Modifier.weight(1f)
+                }
+
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .testTag("game_over_main_menu_button")
+                        .height(50.dp)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = ripple(color = BoneParchment.copy(alpha = 0.35f)),
+                            role = Role.Button,
+                            onClick = onExitToTitle
+                        )
+                        .padding(horizontal = 24.dp)
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        Text("MAIN MENU", style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            text = "MAIN MENU",
+                            style = TextStyle(
+                                fontFamily = CinzelFontFamily,
+                                fontWeight = FontWeight.Normal,
+                                fontSize = 13.sp,
+                                letterSpacing = 3.2.sp,
+                                color = BoneParchment.copy(alpha = 0.78f)
+                            )
+                        )
+                        Box(
+                            modifier = Modifier
+                                .width(104.dp)
+                                .height(1.dp)
+                                .background(
+                                    Brush.horizontalGradient(
+                                        0f to Color.Transparent,
+                                        0.5f to BoneParchment.copy(alpha = 0.38f),
+                                        1f to Color.Transparent
+                                    )
+                                )
+                        )
                     }
                 }
             }

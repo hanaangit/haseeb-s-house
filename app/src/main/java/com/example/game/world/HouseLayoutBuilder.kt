@@ -2170,9 +2170,9 @@ object HouseLayoutBuilder {
             addHauntedPine(px, pz, sc)
         }
 
-        // Low drifting mist ribbons floating among the distant pines
-        addBox(-19.0f, 0.14f, 15.8f, 19.0f, 0.18f, 19.8f, TextureAtlasBuilder.TILE_WHITE_SOLID, TINT_MIST, collide = false)
-        addBox(-22.0f, 0.55f, 21.8f, 22.0f, 0.59f, 25.5f, TextureAtlasBuilder.TILE_WHITE_SOLID, TINT_MIST, collide = false)
+        // Low drifting mist ribbons floating among the distant pines (kept clear of front landing zone)
+        addBox(-19.0f, 0.14f, 19.8f, 19.0f, 0.18f, 22.6f, TextureAtlasBuilder.TILE_WHITE_SOLID, TINT_MIST, collide = false)
+        addBox(-22.0f, 0.55f, 22.6f, 22.0f, 0.59f, 26.2f, TextureAtlasBuilder.TILE_WHITE_SOLID, TINT_MIST, collide = false)
         addBox(-18.0f, 0.18f, -25.5f, 18.0f, 0.22f, -21.5f, TextureAtlasBuilder.TILE_WHITE_SOLID, TINT_MIST, collide = false)
 
         // =========================================================================

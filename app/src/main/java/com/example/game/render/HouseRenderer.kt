@@ -165,6 +165,8 @@ class HouseRenderer(
     private var houseAtlasTextureId = 0
     private var haseebTextureId = 0
     private var haseebClosedEyesTextureId = 0
+    private var bloodPoolTextureId = 0
+    private var bloodPoolQuadVbo = 0 to 0
     private var hammerTextureId = 0
     private var hammerUsesFlatGlb = false
     private var materialTextures: Map<Int, Int> = emptyMap()
@@ -340,6 +342,10 @@ class HouseRenderer(
         haseebClosedEyesTextureId = TextureAtlasBuilder.uploadHaseebClosedEyesTexture(context).also {
             if (it != 0) allocatedTextureIds.add(it)
         }
+        bloodPoolTextureId = TextureAtlasBuilder.uploadBloodPoolTexture().also {
+            if (it != 0) allocatedTextureIds.add(it)
+        }
+        uploadBloodPoolQuad()
 
         uploadStaticHouseMesh()
         uploadUnitBoxMeshes()
@@ -389,6 +395,8 @@ class HouseRenderer(
         houseAtlasTextureId = 0
         haseebTextureId = 0
         haseebClosedEyesTextureId = 0
+        bloodPoolTextureId = 0
+        bloodPoolQuadVbo = 0 to 0
         hammerTextureId = 0
         hammerUsesFlatGlb = false
         mudTexId = 0
@@ -645,19 +653,23 @@ class HouseRenderer(
         val staticPropAnchorsRef: List<com.example.game.world.StaticPropPlacement>
         val haseebSnap: HaseebSnapshot
         val hideViewmodel: Boolean
+        val balconyBloodP: Float
+        val balconyBloodCenterCopy: Vec3
 
         synchronized(engine.lock) {
             eye = engine.getEyePosition()
             targetYawDeg = engine.yawDeg
             targetPitchDeg = engine.pitchDeg
             instantCam = engine.isWakingUp || engine.isCollapsing || engine.isBalconyCutscene
-            isDarkMode = engine.darkMode && !engine.modFullbright
+            isDarkMode = engine.darkMode && !engine.modFullbright && !engine.isBalconyCutscene
             flashOn = isDarkMode && engine.isFlashlightOn && engine.playerMode != PlayerMode.HIDING && !engine.isBalconyCutscene
             heldItem = engine.heldItem
             rollDeg = engine.cameraRollDeg
             walkBobPhaseCopy = engine.walkBobPhase
             haseebSnap = engine.haseebSnapshot
             hideViewmodel = engine.playerMode == PlayerMode.HIDING || engine.isCollapsing || engine.isBalconyCutscene || engine.isWakingUp
+            balconyBloodP = engine.balconyBloodProgress
+            balconyBloodCenterCopy = engine.balconyBloodCenter
 
             val fl = engine.frontLocks
             val bl = engine.backyardLocks
@@ -1451,6 +1463,32 @@ class HouseRenderer(
             GLES20.glDisable(GLES20.GL_BLEND)
         }
 
+        // 6D. Spreading Realistic Blood Pool during Day 5 Balcony Throw Cutscene
+        if (balconyBloodP > 0.005f && bloodPoolTextureId != 0 && bloodPoolQuadVbo.first != 0) {
+            val scale = 0.16f + 1.06f * balconyBloodP
+            val poolAlpha = (0.38f + 0.60f * (balconyBloodP / 0.35f).coerceIn(0f, 1f)).coerceIn(0f, 0.96f)
+            GLES20.glEnable(GLES20.GL_BLEND)
+            GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+            GLES20.glDepthMask(false)
+            GLES20.glEnable(GLES20.GL_POLYGON_OFFSET_FILL)
+            GLES20.glPolygonOffset(-2.0f, -2.0f)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, bloodPoolTextureId)
+            boundTexId = bloodPoolTextureId
+            GLES20.glVertexAttrib1f(shader.aAlphaLoc, poolAlpha)
+            setTint(0.98f, 0.86f, 0.86f)
+            setMaterialFlags(0f, 0f, 0.24f)
+            Matrix.setIdentityM(modelMatrix, 0)
+            Matrix.translateM(modelMatrix, 0, balconyBloodCenterCopy.x, balconyBloodCenterCopy.y, balconyBloodCenterCopy.z)
+            Matrix.rotateM(modelMatrix, 0, 22f, 0f, 1f, 0f)
+            Matrix.scaleM(modelMatrix, 0, scale * 1.16f, 1f, scale * 0.94f)
+            drawVbo(bloodPoolQuadVbo.first, bloodPoolQuadVbo.second, modelMatrix)
+            setMaterialFlags(0f, 0f, 0f)
+            GLES20.glVertexAttrib1f(shader.aAlphaLoc, 1.0f)
+            GLES20.glDisable(GLES20.GL_POLYGON_OFFSET_FILL)
+            GLES20.glDepthMask(true)
+            GLES20.glDisable(GLES20.GL_BLEND)
+        }
+
         // 7. Render Held Item Viewmodel with real world room, dark-mode, and flashlight lighting
         if (heldItem != null && !hideViewmodel) {
             itemVbos[heldItem]?.let { (vbo, vCount) ->
@@ -1535,13 +1573,17 @@ class HouseRenderer(
             else -> setTint(1.02f, 0.99f, 0.98f)
         }
 
-        val isMoving = snap.aiState != HaseebAiState.DISAPPOINTED_SEARCH &&
-            snap.aiState != HaseebAiState.WAITING_AT_HIDE &&
-            snap.aiState != HaseebAiState.KNOCKING_OUT_PLAYER &&
-            snap.aiState != HaseebAiState.BALCONY_THROW &&
-            !isStunned &&
-            !isRagdoll &&
-            snap.aiState != HaseebAiState.PLACING_TRAP
+        val isBalconyWalking = snap.aiState == HaseebAiState.BALCONY_THROW && snap.balconyPoseMode == 3
+        val isMoving = isBalconyWalking || (
+            snap.aiState != HaseebAiState.DISAPPOINTED_SEARCH &&
+                snap.aiState != HaseebAiState.WAITING_AT_HIDE &&
+                snap.aiState != HaseebAiState.KNOCKING_OUT_PLAYER &&
+                snap.aiState != HaseebAiState.BALCONY_THROW &&
+                !isStunned &&
+                !isRagdoll &&
+                snap.aiState != HaseebAiState.PLACING_TRAP
+            )
+        val activeWalkCycle = if (isBalconyWalking) snap.balconyWalkCycle else snap.walkCycle
         val peer = snap.crouchPeerBlend.coerceIn(0f, 1f)
         val place = snap.trapPlaceBlend.coerceIn(0f, 1f)
         val push = snap.doorPushBlend.coerceIn(0f, 1f)
@@ -1550,23 +1592,23 @@ class HouseRenderer(
         val grab = if (stareHold) snap.grabBlend.coerceIn(0f, 1f) else 0f
         val grabTremor = if (stareHold) sin(animTimeSec * 4.2f) * 2.2f * grab else 0f
 
-        val legSwing = if (isMoving) sin(snap.walkCycle) * 34f else 0f
-        val armSwing = if (isMoving) sin(snap.walkCycle) * 28f else 0f
+        val legSwing = if (isMoving) sin(activeWalkCycle) * 34f else 0f
+        val armSwing = if (isMoving) sin(activeWalkCycle) * 28f else 0f
         val leftKneeBend = when {
-            isMoving -> maxOf(0f, -cos(snap.walkCycle)) * 26f
+            isMoving -> maxOf(0f, -cos(activeWalkCycle)) * 26f
             isTaserStun -> 18f + abs(taseFast) * 14f
             isPepperStun -> 12f + abs(sprayBob) * 6f
             isRagdoll -> 16f * rag
             else -> 0f
         }
         val rightKneeBend = when {
-            isMoving -> maxOf(0f, cos(snap.walkCycle)) * 26f
+            isMoving -> maxOf(0f, cos(activeWalkCycle)) * 26f
             isTaserStun -> 14f + abs(taseMid) * 14f
             isPepperStun -> 10f
             isRagdoll -> 24f * rag
             else -> 0f
         }
-        val bodyBob = (if (isMoving) abs(sin(snap.walkCycle)) * 0.036f else 0f) -
+        val bodyBob = (if (isMoving) abs(sin(activeWalkCycle)) * 0.036f else 0f) -
             peer * 0.24f - place * 0.36f -
             (if (isTaserStun) 0.06f + abs(taseCross) * 0.028f else 0f) -
             (if (isPepperStun) 0.04f + abs(sprayBob) * 0.02f else 0f) +
@@ -1629,6 +1671,7 @@ class HouseRenderer(
         Matrix.rotateM(subMatrix, 0, headYaw, 0f, 1f, 0f)
         when (snap.aiState) {
             HaseebAiState.WAITING_AT_HIDE -> Matrix.rotateM(subMatrix, 0, 16f + peer * 8f, 1f, 0f, 0f)
+            HaseebAiState.BALCONY_THROW -> Matrix.rotateM(subMatrix, 0, snap.balconyHeadPitchDeg, 1f, 0f, 0f)
             HaseebAiState.STUNNED -> {
                 if (isTaserStun) {
                     Matrix.rotateM(subMatrix, 0, -10f + taseMid * 22f, 1f, 0f, 0f)
@@ -1654,8 +1697,26 @@ class HouseRenderer(
         var lElbow = -14f
         when (snap.aiState) {
             HaseebAiState.BALCONY_THROW -> {
-                Matrix.rotateM(subMatrix, 0, snap.armThrowDeg, 1f, 0f, 0f)
-                lElbow = -24f
+                when (snap.balconyPoseMode) {
+                    0 -> {
+                        Matrix.rotateM(subMatrix, 0, snap.armThrowDeg, 1f, 0f, 0f)
+                        Matrix.rotateM(subMatrix, 0, 16f, 0f, 1f, 0f)
+                        lElbow = -18f
+                    }
+                    1 -> {
+                        Matrix.rotateM(subMatrix, 0, snap.armThrowDeg, 1f, 0f, 0f)
+                        lElbow = -8f
+                    }
+                    2 -> {
+                        Matrix.rotateM(subMatrix, 0, -64f, 1f, 0f, 0f)
+                        Matrix.rotateM(subMatrix, 0, -14f, 0f, 0f, 1f)
+                        lElbow = -28f
+                    }
+                    else -> {
+                        Matrix.rotateM(subMatrix, 0, armSwing, 1f, 0f, 0f)
+                        lElbow = -16f - maxOf(0f, -armSwing) * 0.45f
+                    }
+                }
             }
             HaseebAiState.STUNNED -> {
                 if (isTaserStun) {
@@ -1719,8 +1780,26 @@ class HouseRenderer(
         var rElbow = -14f
         when (snap.aiState) {
             HaseebAiState.BALCONY_THROW -> {
-                Matrix.rotateM(subMatrix, 0, snap.armThrowDeg, 1f, 0f, 0f)
-                rElbow = -24f
+                when (snap.balconyPoseMode) {
+                    0 -> {
+                        Matrix.rotateM(subMatrix, 0, snap.armThrowDeg, 1f, 0f, 0f)
+                        Matrix.rotateM(subMatrix, 0, -16f, 0f, 1f, 0f)
+                        rElbow = -18f
+                    }
+                    1 -> {
+                        Matrix.rotateM(subMatrix, 0, snap.armThrowDeg, 1f, 0f, 0f)
+                        rElbow = -8f
+                    }
+                    2 -> {
+                        Matrix.rotateM(subMatrix, 0, -64f, 1f, 0f, 0f)
+                        Matrix.rotateM(subMatrix, 0, 14f, 0f, 0f, 1f)
+                        rElbow = -28f
+                    }
+                    else -> {
+                        Matrix.rotateM(subMatrix, 0, -armSwing * 0.45f - 14f, 1f, 0f, 0f)
+                        rElbow = -26f
+                    }
+                }
             }
             HaseebAiState.STUNNED -> {
                 if (isTaserStun) {
@@ -1798,6 +1877,10 @@ class HouseRenderer(
             // Bat lies flat alongside collapsed hand
             Matrix.rotateM(jointMatrix, 0, 96f - rag * 76f, 1f, 0f, 0f)
             Matrix.rotateM(jointMatrix, 0, 8f + rag * 24f, 0f, 0f, 1f)
+        } else if (snap.aiState == HaseebAiState.BALCONY_THROW && snap.balconyPoseMode < 3) {
+            // Keep bat lowered out of Haseeb's face during balcony struggle/throw/peer
+            Matrix.rotateM(jointMatrix, 0, 72f, 1f, 0f, 0f)
+            Matrix.rotateM(jointMatrix, 0, 32f, 0f, 0f, 1f)
         } else {
             // Tuck bat up/sideways while kneeling so it never clips into the floor
             Matrix.rotateM(jointMatrix, 0, 96f + place * 42f, 1f, 0f, 0f)
@@ -2559,6 +2642,19 @@ class HouseRenderer(
         haseebRightShinVbo = createVbo(parts.rightShin) to (parts.rightShin.size / 11)
         val batVerts = HaseebCharacterMesh.buildGrannyBat()
         haseebBatVbo = createVbo(batVerts) to (batVerts.size / 11)
+    }
+
+    private fun uploadBloodPoolQuad() {
+        // Horizontal ground quad (-1..1 on X/Z, normal +Y) using 11-float vertex stride
+        val verts = floatArrayOf(
+            -1f, 0f, -1f,  0f, 1f, 0f,  0f, 0f,  1f, 1f, 1f,
+            -1f, 0f,  1f,  0f, 1f, 0f,  0f, 1f,  1f, 1f, 1f,
+             1f, 0f,  1f,  0f, 1f, 0f,  1f, 1f,  1f, 1f, 1f,
+            -1f, 0f, -1f,  0f, 1f, 0f,  0f, 0f,  1f, 1f, 1f,
+             1f, 0f,  1f,  0f, 1f, 0f,  1f, 1f,  1f, 1f, 1f,
+             1f, 0f, -1f,  0f, 1f, 0f,  1f, 0f,  1f, 1f, 1f
+        )
+        bloodPoolQuadVbo = createVbo(verts) to 6
     }
 
     private fun createVbo(data: FloatArray): Int {

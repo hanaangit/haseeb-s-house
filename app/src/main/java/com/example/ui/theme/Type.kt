@@ -8,6 +8,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.example.R
 
+val CinzelFontFamily = FontFamily(
+    Font(R.font.cinzel, FontWeight.Normal),
+    Font(R.font.cinzel, FontWeight.SemiBold),
+    Font(R.font.cinzel, FontWeight.Bold)
+)
+
 val CormorantGaramondFontFamily = FontFamily(
     Font(R.font.cormorant_garamond, FontWeight.Normal),
     Font(R.font.cormorant_garamond, FontWeight.SemiBold),
