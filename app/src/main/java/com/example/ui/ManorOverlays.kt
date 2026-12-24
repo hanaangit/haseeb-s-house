@@ -686,34 +686,20 @@ fun AnimatedVisibilityScope.SettingsDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (showSecretModButton) {
-                        val secretShape = RoundedCornerShape(10.dp)
-                        Surface(
-                            shape = secretShape,
-                            color = ManorVoid.copy(alpha = 0.42f),
-                            border = BorderStroke(1.dp, OxidizedIronBorder.copy(alpha = 0.30f)),
+                        Box(
+                            contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .height(48.dp)
-                                .clip(secretShape)
+                                .size(48.dp)
+                                .clip(RoundedCornerShape(10.dp))
                                 .tactileSpringClickable { onSecretModClick() }
                                 .testTag("secret_mod_menu_button")
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                modifier = Modifier.padding(horizontal = 12.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Key,
-                                    contentDescription = "Manor archive secret seal",
-                                    tint = AgedParchment.copy(alpha = 0.50f),
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Text(
-                                    text = "MANOR ARCHIVE • v1.0",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                    color = AgedParchment.copy(alpha = 0.52f)
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.Default.Key,
+                                contentDescription = "Archive key",
+                                tint = AgedParchment.copy(alpha = 0.45f),
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
                     }
 

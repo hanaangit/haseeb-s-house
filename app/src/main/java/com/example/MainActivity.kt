@@ -169,7 +169,14 @@ class MainActivity : ComponentActivity() {
                                         onModTeleportTo = viewModel::modTeleportTo,
                                         onModStunHaseeb = viewModel::modStunHaseeb,
                                         onModUnlockAllEscapes = viewModel::modUnlockAllEscapes,
-                                        onModOpenAllDoors = viewModel::modOpenAllDoors
+                                        onModOpenAllDoors = viewModel::modOpenAllDoors,
+                                        onModTriggerHaseebTrap = viewModel::modTriggerHaseebTrap,
+                                        onModTriggerBalconyThrow = viewModel::modTriggerBalconyThrow,
+                                        onModCallHaseebToPlayer = viewModel::modCallHaseebToPlayer,
+                                        onModTriggerPepperBlind = viewModel::modTriggerPepperSprayBlind,
+                                        onModTriggerTaserRagdoll = viewModel::modTriggerTaserRagdoll,
+                                        onModTriggerAudioEvent = viewModel::modTriggerAudioEvent,
+                                        onModSkipToDay5 = { viewModel.modSkipToDay(5) }
                                     )
                                 }
 

@@ -113,6 +113,7 @@ class GameAudioEngine(private val context: Context) {
     private var bgEventPlayer: MediaPlayer? = null
     private var jumpscareScreamPlayer: MediaPlayer? = null
     private var forgivePleaPlayer: MediaPlayer? = null
+    private var balconyAudioPlayer: MediaPlayer? = null
     private var momWhereFadeJob: Job? = null
     private var mommyFadeJob: Job? = null
     private var bgEventFadeJob: Job? = null
@@ -375,6 +376,10 @@ class GameAudioEngine(private val context: Context) {
                 if (isForgivePleaPlaying) {
                     val fv = field.coerceIn(0.80f, 1f)
                     forgivePleaPlayer?.setVolume(fv, fv)
+                }
+                balconyAudioPlayer?.let { bp ->
+                    val bv = field.coerceIn(0.78f, 1f)
+                    bp.setVolume(bv, bv)
                 }
                 if (isJumpscareScreamPlaying) {
                     val jv = field.coerceIn(0.75f, 1f)
@@ -1151,6 +1156,7 @@ class GameAudioEngine(private val context: Context) {
         stopBgEventImmediate()
         stopJumpscareScreamImmediate()
         stopForgivePleaImmediate()
+        stopBalconyAudioImmediate()
         restoreMenuDuckIfNeeded()
     }
 
@@ -1214,6 +1220,15 @@ class GameAudioEngine(private val context: Context) {
             player?.release()
         }
         restoreMenuDuckIfNeeded()
+    }
+
+    fun stopBalconyAudioImmediate() {
+        val player = balconyAudioPlayer
+        balconyAudioPlayer = null
+        runCatching {
+            if (player?.isPlaying == true) player.stop()
+            player?.release()
+        }
     }
 
     private fun stopBgEventImmediate() {
@@ -1304,56 +1319,81 @@ class GameAudioEngine(private val context: Context) {
 
         val pickIdx = (nextRand() * eligible.size).toInt().coerceIn(0, eligible.lastIndex)
         val picked = eligible[pickIdx]
-        val started = when (picked) {
-            "mom_where" -> playMomWhereWereYou()
-            "mommy_horror" -> playMommyHorror()
-            "scary_laugh" -> playSpatialBgEvent(
-                key = "scary_laugh",
-                resId = R.raw.bg_scary_laugh,
-                contentType = AudioAttributes.CONTENT_TYPE_SONIFICATION,
-                reverbPreset = PresetReverb.PRESET_LARGEHALL,
-                peakGain = 0.46f,
-                fadeInMs = 600L,
-                fadeOutMs = 3000L,
-                distant = true,
-                panSweep = false
-            )
-            "woman_scream" -> playSpatialBgEvent(
-                key = "woman_scream",
-                resId = R.raw.bg_woman_scream,
-                contentType = AudioAttributes.CONTENT_TYPE_SONIFICATION,
-                reverbPreset = PresetReverb.PRESET_LARGEHALL,
-                peakGain = 0.62f,
-                fadeInMs = 180L,
-                fadeOutMs = 1200L,
-                distant = true,
-                panSweep = false
-            )
-            "horror_wind" -> playSpatialBgEvent(
-                key = "horror_wind",
-                resId = R.raw.bg_horror_wind,
-                contentType = AudioAttributes.CONTENT_TYPE_MUSIC,
-                reverbPreset = PresetReverb.PRESET_LARGEROOM,
-                peakGain = 0.58f,
-                fadeInMs = 1100L,
-                fadeOutMs = 2600L,
-                distant = false,
-                panSweep = true
-            )
-            "i_see_you" -> playSpatialBgEvent(
-                key = "i_see_you",
-                resId = R.raw.bg_i_see_you,
-                contentType = AudioAttributes.CONTENT_TYPE_SPEECH,
-                reverbPreset = PresetReverb.PRESET_MEDIUMROOM,
-                peakGain = 0.66f,
-                fadeInMs = 350L,
-                fadeOutMs = 1400L,
-                distant = false,
-                panSweep = false
-            )
-            else -> false
-        }
+        val started = playBgEventByKey(picked)
         return if (started) picked else null
+    }
+
+    /**
+     * Immediately triggers a specific (or random) spatialized horror audio event for sandbox/mod testing.
+     * Bypasses rare cooldowns and per-game play caps, cleanly stopping any currently active event first.
+     */
+    fun playForcedBgEvent(key: String = "random"): String? {
+        if (isPausedOrStopped) return null
+        val allKeys = listOf(
+            "scary_laugh",
+            "woman_scream",
+            "horror_wind",
+            "i_see_you",
+            "mom_where",
+            "mommy_horror"
+        )
+        val picked = if (key == "random" || key !in allKeys) {
+            allKeys[Random.nextInt(allKeys.size)]
+        } else {
+            key
+        }
+        stopAllAmbientHorrorAudio()
+        return if (playBgEventByKey(picked)) picked else null
+    }
+
+    private fun playBgEventByKey(picked: String): Boolean = when (picked) {
+        "mom_where" -> playMomWhereWereYou()
+        "mommy_horror" -> playMommyHorror()
+        "scary_laugh" -> playSpatialBgEvent(
+            key = "scary_laugh",
+            resId = R.raw.bg_scary_laugh,
+            contentType = AudioAttributes.CONTENT_TYPE_SONIFICATION,
+            reverbPreset = PresetReverb.PRESET_LARGEHALL,
+            peakGain = 0.46f,
+            fadeInMs = 600L,
+            fadeOutMs = 3000L,
+            distant = true,
+            panSweep = false
+        )
+        "woman_scream" -> playSpatialBgEvent(
+            key = "woman_scream",
+            resId = R.raw.bg_woman_scream,
+            contentType = AudioAttributes.CONTENT_TYPE_SONIFICATION,
+            reverbPreset = PresetReverb.PRESET_LARGEHALL,
+            peakGain = 0.62f,
+            fadeInMs = 180L,
+            fadeOutMs = 1200L,
+            distant = true,
+            panSweep = false
+        )
+        "horror_wind" -> playSpatialBgEvent(
+            key = "horror_wind",
+            resId = R.raw.bg_horror_wind,
+            contentType = AudioAttributes.CONTENT_TYPE_MUSIC,
+            reverbPreset = PresetReverb.PRESET_LARGEROOM,
+            peakGain = 0.58f,
+            fadeInMs = 1100L,
+            fadeOutMs = 2600L,
+            distant = false,
+            panSweep = true
+        )
+        "i_see_you" -> playSpatialBgEvent(
+            key = "i_see_you",
+            resId = R.raw.bg_i_see_you,
+            contentType = AudioAttributes.CONTENT_TYPE_SPEECH,
+            reverbPreset = PresetReverb.PRESET_MEDIUMROOM,
+            peakGain = 0.66f,
+            fadeInMs = 350L,
+            fadeOutMs = 1400L,
+            distant = false,
+            panSweep = false
+        )
+        else -> false
     }
 
     private fun playSpatialBgEvent(
@@ -1760,6 +1800,48 @@ class GameAudioEngine(private val context: Context) {
         }
         return true
     }
+
+    private fun playBalconyClip(resId: Int, contentType: Int, reverbPreset: Short): Boolean {
+        stopBalconyAudioImmediate()
+        val mp = createPreparedSpeechOrAudioPlayer(resId = resId, contentType = contentType)
+            ?: return false
+        runCatching {
+            attachManorReverb(mp.audioSessionId, reverbPreset)
+            val vol = sfxVolume.coerceIn(0.78f, 1f)
+            mp.setVolume(vol, vol)
+            mp.setOnCompletionListener { completed ->
+                runCatching { completed.release() }
+                if (balconyAudioPlayer === completed) {
+                    balconyAudioPlayer = null
+                }
+            }
+            mp.setOnErrorListener { failed, _, _ ->
+                runCatching { failed.release() }
+                if (balconyAudioPlayer === failed) {
+                    balconyAudioPlayer = null
+                }
+                true
+            }
+            balconyAudioPlayer = mp
+            mp.start()
+        }.onFailure {
+            stopBalconyAudioImmediate()
+            return false
+        }
+        return true
+    }
+
+    /** Player begging Haseeb not to throw them off the balcony while struggling. */
+    fun playBalconyBegging(): Boolean =
+        playBalconyClip(R.raw.sfx_haseeb_begging, AudioAttributes.CONTENT_TYPE_SPEECH, PresetReverb.PRESET_LARGEROOM)
+
+    /** Bone fracture crunch triggered the instant the player slams into the ground. */
+    fun playBoneFracture(): Boolean =
+        playBalconyClip(R.raw.sfx_bone_fracture, AudioAttributes.CONTENT_TYPE_SONIFICATION, PresetReverb.PRESET_MEDIUMROOM)
+
+    /** Injured groan triggered right after the player sees their own blood pooling. */
+    fun playBalconyGroan(): Boolean =
+        playBalconyClip(R.raw.sfx_balcony_groan, AudioAttributes.CONTENT_TYPE_SPEECH, PresetReverb.PRESET_MEDIUMROOM)
 
     // =========================================================================
     // TACTILE UI & 3D SPATIAL GAMEPLAY SFX

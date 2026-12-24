@@ -656,7 +656,15 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(gameplayMusicEnabled = enabled) }
     }
 
+    private var secretModTapCount = 0
+
     fun openModMenuFromSecret() {
+        secretModTapCount++
+        if (secretModTapCount < 5) {
+            audioEngine.playUiClick()
+            return
+        }
+        secretModTapCount = 0
         audioEngine.playUnlock()
         val wasPaused = _uiState.value.screenState == GameScreenState.PAUSED
         if (wasPaused) {
@@ -750,6 +758,46 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     fun modUnlockAllEscapes() {
         engine.modUnlockAllEscapes()
+        syncHudNow()
+    }
+
+    fun modTriggerHaseebTrap() {
+        engine.modTriggerHaseebTrap()
+        syncHudNow()
+    }
+
+    fun modTriggerBalconyThrow() {
+        _uiState.update { it.copy(showModMenu = false) }
+        engine.modTriggerBalconyThrow(
+            onBalconyCutsceneStarted = {
+                _uiState.update { it.copy(screenState = GameScreenState.DAY5_BALCONY_CUTSCENE, showModMenu = false) }
+            }
+        )
+        syncHudNow()
+    }
+
+    fun modCallHaseebToPlayer() {
+        engine.modCallHaseebToPlayer()
+        syncHudNow()
+    }
+
+    fun modTriggerPepperSprayBlind() {
+        engine.modTriggerPepperSprayBlind()
+        syncHudNow()
+    }
+
+    fun modTriggerTaserRagdoll() {
+        engine.modTriggerTaserRagdoll()
+        syncHudNow()
+    }
+
+    fun modTriggerAudioEvent(key: String) {
+        engine.modTriggerAudioEvent(key)
+        syncHudNow()
+    }
+
+    fun modSkipToDay(day: Int) {
+        engine.modSkipToDay(day)
         syncHudNow()
     }
 

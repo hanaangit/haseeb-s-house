@@ -188,7 +188,14 @@ fun GameHudScreen(
     onModTeleportTo: (Vec3, Float) -> Unit = { _, _ -> },
     onModStunHaseeb: () -> Unit = {},
     onModUnlockAllEscapes: () -> Unit = {},
-    onModOpenAllDoors: () -> Unit = {}
+    onModOpenAllDoors: () -> Unit = {},
+    onModTriggerHaseebTrap: () -> Unit = {},
+    onModTriggerBalconyThrow: () -> Unit = {},
+    onModCallHaseebToPlayer: () -> Unit = {},
+    onModTriggerPepperBlind: () -> Unit = {},
+    onModTriggerTaserRagdoll: () -> Unit = {},
+    onModTriggerAudioEvent: (String) -> Unit = {},
+    onModSkipToDay5: () -> Unit = {}
 ) {
     BackHandler {
         when {
@@ -782,7 +789,14 @@ fun GameHudScreen(
             onTeleportTo = onModTeleportTo,
             onStunHaseeb = onModStunHaseeb,
             onUnlockAllEscapes = onModUnlockAllEscapes,
-            onOpenAllDoors = onModOpenAllDoors
+            onOpenAllDoors = onModOpenAllDoors,
+            onTriggerHaseebTrap = onModTriggerHaseebTrap,
+            onTriggerBalconyThrow = onModTriggerBalconyThrow,
+            onCallHaseebToPlayer = onModCallHaseebToPlayer,
+            onTriggerPepperBlind = onModTriggerPepperBlind,
+            onTriggerTaserRagdoll = onModTriggerTaserRagdoll,
+            onTriggerAudioEvent = onModTriggerAudioEvent,
+            onSkipToDay5 = onModSkipToDay5
         )
     }
 }

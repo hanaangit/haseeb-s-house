@@ -2295,7 +2295,12 @@ class HouseEngineTest {
             vm.engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
         }
 
-        // 1. Secret button unlocks Mod Menu & enables live HUD coordinates
+        // 1. Secret key button requires 5 silent taps with no hint message
+        repeat(4) {
+            vm.openModMenuFromSecret()
+            assertFalse("Mod Menu must stay locked before 5 taps", vm.uiState.value.showModMenu)
+            assertEquals("No hint toast should appear before 5 taps", null, vm.uiState.value.toastMessage)
+        }
         vm.openModMenuFromSecret()
         assertTrue(vm.uiState.value.modMenuUnlocked)
         assertTrue(vm.uiState.value.showModMenu)
@@ -3202,13 +3207,18 @@ class HouseEngineTest {
         beginBalcony.invoke(engine, startCb)
         assertTrue("Day 5 catch must start balcony throw cutscene", balconyStarted)
         assertTrue("Engine must enter isBalconyCutscene", engine.isBalconyCutscene)
+        assertEquals(
+            "Begging subtitle must show exact YOU: prefix",
+            "YOU: haseeb don't do it, don't do it",
+            engine.balconyCutsceneCaption
+        )
 
         var sawRightHeadTiltAndBlood = false
         var sawHaseebWalkBackInside = false
         var maxBloodProgress = 0f
         var sawBlackFadeBeforeEnd = false
 
-        for (i in 0 until 320) {
+        for (i in 0 until 340) {
             engine.step(
                 0.05f,
                 onDayResetCollapse = {},
@@ -3221,6 +3231,11 @@ class HouseEngineTest {
             }
             if (engine.cameraRollDeg > 45f && engine.balconyBloodProgress > 0.25f) {
                 sawRightHeadTiltAndBlood = true
+                val distToBlood = engine.balconyBloodCenter.horizontalDistTo(engine.playerPos)
+                assertTrue(
+                    "Blood must pool directly underneath the player (dist=$distToBlood)",
+                    distToBlood <= 0.25f
+                )
             }
             val hs = engine.haseebSnapshot
             if (hs.aiState == HaseebAiState.BALCONY_THROW && hs.yawDeg > 170f && hs.position.z < 11.0f) {
@@ -3239,6 +3254,31 @@ class HouseEngineTest {
         assertTrue("onGameOver must fire cleanly at end of balcony cutscene", gameOverFired)
         assertFalse("isBalconyCutscene must be cleared after Game Over", engine.isBalconyCutscene)
         assertEquals("Fade alpha must finish at pure black", 1.0f, engine.balconyFadeToBlackAlpha, 0.001f)
+        audio.release()
+    }
+
+    @Test
+    fun modMenuEventTriggersWorkCleanly() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val audio = GameAudioEngine(context)
+        val haseeb = HaseebAiController(audio)
+        val engine = HouseEngine(audio, haseeb)
+        engine.newGame(difficulty = DifficultyLevel.NORMAL, darkMode = false)
+
+        // Skip to Day 5
+        engine.modSkipToDay(5)
+        assertEquals(5, engine.currentDay)
+
+        // Trigger Haseeb placing a bear trap
+        assertTrue(engine.modTriggerHaseebTrap())
+        assertEquals(HaseebAiState.PLACING_TRAP, engine.haseebSnapshot.aiState)
+
+        // Trigger balcony throw immediately
+        var started = false
+        engine.modTriggerBalconyThrow { started = true }
+        assertTrue(started)
+        assertTrue(engine.isBalconyCutscene)
+
         audio.release()
     }
 }

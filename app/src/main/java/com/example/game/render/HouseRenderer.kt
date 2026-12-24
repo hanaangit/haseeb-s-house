@@ -1463,10 +1463,10 @@ class HouseRenderer(
             GLES20.glDisable(GLES20.GL_BLEND)
         }
 
-        // 6D. Spreading Realistic Blood Pool during Day 5 Balcony Throw Cutscene
+        // 6D. Spreading Realistic Blood Pool directly underneath the player during Day 5 Balcony Throw Cutscene
         if (balconyBloodP > 0.005f && bloodPoolTextureId != 0 && bloodPoolQuadVbo.first != 0) {
-            val scale = 0.16f + 1.06f * balconyBloodP
-            val poolAlpha = (0.38f + 0.60f * (balconyBloodP / 0.35f).coerceIn(0f, 1f)).coerceIn(0f, 0.96f)
+            val scale = 0.22f + 1.18f * balconyBloodP
+            val poolAlpha = (0.44f + 0.54f * (balconyBloodP / 0.30f).coerceIn(0f, 1f)).coerceIn(0f, 0.96f)
             GLES20.glEnable(GLES20.GL_BLEND)
             GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
             GLES20.glDepthMask(false)
@@ -1476,11 +1476,11 @@ class HouseRenderer(
             boundTexId = bloodPoolTextureId
             GLES20.glVertexAttrib1f(shader.aAlphaLoc, poolAlpha)
             setTint(0.98f, 0.86f, 0.86f)
-            setMaterialFlags(0f, 0f, 0.24f)
+            setMaterialFlags(0f, 0f, 0.26f)
             Matrix.setIdentityM(modelMatrix, 0)
             Matrix.translateM(modelMatrix, 0, balconyBloodCenterCopy.x, balconyBloodCenterCopy.y, balconyBloodCenterCopy.z)
             Matrix.rotateM(modelMatrix, 0, 22f, 0f, 1f, 0f)
-            Matrix.scaleM(modelMatrix, 0, scale * 1.16f, 1f, scale * 0.94f)
+            Matrix.scaleM(modelMatrix, 0, scale * 1.18f, 1f, scale * 0.96f)
             drawVbo(bloodPoolQuadVbo.first, bloodPoolQuadVbo.second, modelMatrix)
             setMaterialFlags(0f, 0f, 0f)
             GLES20.glVertexAttrib1f(shader.aAlphaLoc, 1.0f)

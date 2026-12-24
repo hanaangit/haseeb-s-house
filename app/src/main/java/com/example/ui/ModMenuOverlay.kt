@@ -33,18 +33,22 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DoorFront
 import androidx.compose.material.icons.filled.Flight
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.LayersClear
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -128,7 +132,14 @@ fun AnimatedVisibilityScope.ModMenuDialog(
     onTeleportTo: (Vec3, Float) -> Unit,
     onStunHaseeb: () -> Unit,
     onUnlockAllEscapes: () -> Unit,
-    onOpenAllDoors: () -> Unit
+    onOpenAllDoors: () -> Unit,
+    onTriggerHaseebTrap: () -> Unit = {},
+    onTriggerBalconyThrow: () -> Unit = {},
+    onCallHaseebToPlayer: () -> Unit = {},
+    onTriggerPepperBlind: () -> Unit = {},
+    onTriggerTaserRagdoll: () -> Unit = {},
+    onTriggerAudioEvent: (String) -> Unit = {},
+    onSkipToDay5: () -> Unit = {}
 ) {
     BackHandler { onDismiss() }
 
@@ -479,6 +490,190 @@ fun AnimatedVisibilityScope.ModMenuDialog(
 
                 HorizontalDivider(color = OxidizedIronBorder.copy(alpha = 0.55f))
 
+                // Trigger Live Horror & Gameplay Events
+                Text(
+                    text = "TRIGGER EVENTS",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = AgedParchment
+                )
+                val eventActions = listOf(
+                    ModEventSpec(
+                        tag = "mod_event_balcony_throw",
+                        label = "Balcony Throw",
+                        icon = Icons.Default.Warning,
+                        border = WarningCrimson.copy(alpha = 0.85f),
+                        tint = WarningCrimson
+                    ) {
+                        statusBanner = "Launching balcony throw..."
+                        onTriggerBalconyThrow()
+                    },
+                    ModEventSpec(
+                        tag = "mod_event_bear_trap",
+                        label = "Put Bear Trap",
+                        icon = Icons.Default.Build,
+                        border = RivetBronze,
+                        tint = AmberGlow
+                    ) {
+                        onTriggerHaseebTrap()
+                        statusBanner = "Haseeb placing a bear trap"
+                    },
+                    ModEventSpec(
+                        tag = "mod_event_call_haseeb",
+                        label = "Lure Haseeb",
+                        icon = Icons.Default.NotificationsActive,
+                        border = AmberLantern,
+                        tint = AmberGlow
+                    ) {
+                        onCallHaseebToPlayer()
+                        statusBanner = "Noise emitted — Haseeb inbound"
+                    },
+                    ModEventSpec(
+                        tag = "mod_event_pepper_blind",
+                        label = "Pepper Blind",
+                        icon = Icons.Default.VisibilityOff,
+                        border = OxidizedIronBorder,
+                        tint = AmberGlow
+                    ) {
+                        onTriggerPepperBlind()
+                        statusBanner = "Haseeb blinded for 10s"
+                    },
+                    ModEventSpec(
+                        tag = "mod_event_taser_ragdoll",
+                        label = "Taser Ragdoll",
+                        icon = Icons.Default.Bolt,
+                        border = OxidizedIronBorder,
+                        tint = EscapeEmerald
+                    ) {
+                        onTriggerTaserRagdoll()
+                        statusBanner = "Haseeb tased into ragdoll"
+                    },
+                    ModEventSpec(
+                        tag = "mod_event_day5",
+                        label = "Jump to Day 5",
+                        icon = Icons.Default.CalendarToday,
+                        border = OxidizedIronBorder,
+                        tint = BoneParchment
+                    ) {
+                        onSkipToDay5()
+                        statusBanner = "Day set to Day 5"
+                    }
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    eventActions.chunked(3).forEach { rowEvents ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            rowEvents.forEach { ev ->
+                                val shape = RoundedCornerShape(10.dp)
+                                Surface(
+                                    shape = shape,
+                                    color = ManorVoid.copy(alpha = 0.70f),
+                                    border = BorderStroke(1.dp, ev.border),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .clip(shape)
+                                        .tactileSpringClickable { ev.onClick() }
+                                        .testTag(ev.tag)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center,
+                                        modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = ev.icon,
+                                            contentDescription = null,
+                                            tint = ev.tint,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Spacer(Modifier.width(5.dp))
+                                        Text(
+                                            text = ev.label,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                            color = BoneParchment,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                            repeat(3 - rowEvents.size) {
+                                Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+
+                // Spatial Horror Audio Event Triggers
+                Text(
+                    text = "AUDIO EVENTS",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = AshGray
+                )
+                val audioEvents = listOf(
+                    "random" to "Random",
+                    "scary_laugh" to "Scary Laugh",
+                    "woman_scream" to "Woman Scream",
+                    "horror_wind" to "Horror Wind",
+                    "i_see_you" to "I See You",
+                    "mom_where" to "Mom Voice",
+                    "mommy_horror" to "Mommy Horror"
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    audioEvents.chunked(3).forEach { rowAudio ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            rowAudio.forEach { (key, label) ->
+                                val shape = RoundedCornerShape(10.dp)
+                                Surface(
+                                    shape = shape,
+                                    color = ManorSurface.copy(alpha = 0.85f),
+                                    border = BorderStroke(1.dp, OxidizedIronBorder.copy(alpha = 0.85f)),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .clip(shape)
+                                        .tactileSpringClickable {
+                                            onTriggerAudioEvent(key)
+                                            statusBanner = "Triggered audio: $label"
+                                        }
+                                        .testTag("mod_audio_$key")
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center,
+                                        modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.GraphicEq,
+                                            contentDescription = null,
+                                            tint = AmberGlow,
+                                            modifier = Modifier.size(13.dp)
+                                        )
+                                        Spacer(Modifier.width(4.dp))
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = BoneParchment,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                            repeat(3 - rowAudio.size) {
+                                Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = OxidizedIronBorder.copy(alpha = 0.55f))
+
                 // Quick Teleports
                 Text(
                     text = "QUICK TELEPORT",
@@ -657,6 +852,15 @@ private data class ModToggleSpec(
     val subtitle: String,
     val active: Boolean,
     val icon: ImageVector,
+    val onClick: () -> Unit
+)
+
+private data class ModEventSpec(
+    val tag: String,
+    val label: String,
+    val icon: ImageVector,
+    val border: Color,
+    val tint: Color,
     val onClick: () -> Unit
 )
 
