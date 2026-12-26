@@ -49,7 +49,7 @@ class HouseRenderer(
         val maxX: Float,
         val maxY: Float,
         val maxZ: Float,
-        val permanent: Boolean = false
+        val zoneId: Int = 6
     )
 
     private data class DrawerBatchVbo(
@@ -240,11 +240,16 @@ class HouseRenderer(
     private val mvpMatrix = FloatArray(16)
     private val frustumPlanes = FloatArray(24)
 
-    // Pre-allocated 8-light uniform buffers + room bounds
+    // Pre-allocated permanent-light frame arrays & per-zone upload cache (all 27 lights permanently active, zero culling!)
+    private val frameLightPosRad = FloatArray(32 * 4)
+    private val frameLightColor = FloatArray(32 * 4)
+    private val frameLightBoundsMin = FloatArray(32 * 4)
+    private val frameLightBoundsMax = FloatArray(32 * 4)
     private val lightPosRadBuf = FloatArray(HouseShader.MAX_ACTIVE_LIGHTS * 4)
     private val lightColorBuf = FloatArray(HouseShader.MAX_ACTIVE_LIGHTS * 4)
     private val lightBoundsMinBuf = FloatArray(HouseShader.MAX_ACTIVE_LIGHTS * 4)
     private val lightBoundsMaxBuf = FloatArray(HouseShader.MAX_ACTIVE_LIGHTS * 4)
+    private var lastUploadedLightMask = -1
     private val selectedLightIndices = IntArray(HouseShader.MAX_ACTIVE_LIGHTS)
     private val selectedLightScores = FloatArray(HouseShader.MAX_ACTIVE_LIGHTS)
 
@@ -451,144 +456,123 @@ class HouseRenderer(
         }
     }
 
-    private fun uploadPermanentManorLights(
-        isDarkMode: Boolean,
-        eye: Vec3,
-        lookX: Float,
-        lookY: Float,
-        lookZ: Float
-    ) {
+    private fun preparePermanentFrameLights(isDarkMode: Boolean) {
+        lastUploadedLightMask = -1
         if (isDarkMode) {
             GLES20.glUniform1i(shader.uActiveLightCountLoc, 0)
+            lastUploadedLightMask = 0
             return
         }
-        val playerInBasement = eye.y < -0.25f
-        val playerOn2ndFloor = eye.y > 2.85f
-        val playerOutdoors = eye.y >= -0.25f && (eye.z < -8.9f || eye.z > 9.4f || abs(eye.x) > 11.4f || eye.y > 6.0f)
-        val nearTunnelShed = eye.x < -5.2f && eye.z < -7.5f
-
-        var selectedCount = 0
-        // Pass 1: Stairwell lights stay permanently active in Light Mode regardless of floor or camera angle
-        for (k in manorLights.indices) {
-            if (manorLights[k].permanent && selectedCount < HouseShader.MAX_ACTIVE_LIGHTS) {
-                selectedLightIndices[selectedCount] = k
-                selectedLightScores[selectedCount] = -1f
-                selectedCount++
-            }
-        }
-        val permanentCount = selectedCount
-
-        // Pass 2: Smooth eye-distance selection with zero harsh coordinate snap-cutoffs or camera-turn popping
+        val t = animTimeSec
         for (k in manorLights.indices) {
             val l = manorLights[k]
-            if (l.permanent) continue
-            val isBasementLight = l.maxY < 0.0f
-            val is2ndFloorLight = l.minY > 2.5f && !l.isOutdoor
-            val isGroundFloorLight = !isBasementLight && !is2ndFloorLight && !l.isOutdoor
-            val isToolShed = l.isOutdoor && l.maxX < -5.0f && l.maxZ < -11.0f
-
-            if (playerOutdoors) {
-                if (!l.isOutdoor) continue
-            } else if (playerInBasement) {
-                if (is2ndFloorLight) continue
-                if (l.isOutdoor && !(isToolShed && nearTunnelShed)) continue
-                if (isGroundFloorLight && eye.z < -8.2f) continue
-            } else if (playerOn2ndFloor) {
-                if (isBasementLight) continue
-            }
-
-            // Distance from eye to nearest point inside the light's room bounds
-            val bx = eye.x.coerceIn(l.minX, l.maxX)
-            val by = eye.y.coerceIn(l.minY, l.maxY)
-            val bz = eye.z.coerceIn(l.minZ, l.maxZ)
-            val bdx = eye.x - bx
-            val bdy = eye.y - by
-            val bdz = eye.z - bz
-            val boxDistSq = bdx * bdx + bdy * bdy + bdz * bdz
-            val inRoom = boxDistSq < 0.0001f
-
-            // True 3D distance from eye to bulb position (rotation-invariant so looking around never swaps lights!)
-            val ldx = l.x - eye.x
-            val ldy = l.y - eye.y
-            val ldz = l.z - eye.z
-            val bulbDistSq = ldx * ldx + ldy * ldy + ldz * ldz
-
-            // Never frustum-cull lights the player is inside or close to (stops camera-angle & approach popping)
-            val keepAlways = inRoom || (playerOutdoors && l.isOutdoor && l.z < -8.5f && eye.z < -8.5f) ||
-                bulbDistSq < (l.radius * l.radius * 1.35f)
-            if (!keepAlways) {
-                if (!isSphereInFrustum(l.x, l.y, l.z, l.radius)) continue
-                if (!isBoxInFrustum(l.minX - 0.15f, l.minY - 0.15f, l.minZ - 0.15f, l.maxX + 0.15f, l.maxY + 0.15f, l.maxZ + 0.15f)) continue
-            }
-
-            val crossFloorPenalty = when {
-                isToolShed && nearTunnelShed -> 0f
-                playerOutdoors && l.isOutdoor -> 0f
-                playerInBasement && isGroundFloorLight -> 28f
-                playerOn2ndFloor && isGroundFloorLight -> 18f
-                !playerInBasement && !playerOn2ndFloor && is2ndFloorLight -> 18f
-                !playerInBasement && !playerOn2ndFloor && isBasementLight -> 20f
-                l.isOutdoor && !playerOutdoors -> 26f
-                else -> 0f
-            }
-            val score = if (inRoom) boxDistSq + bulbDistSq * 0.05f else boxDistSq * 1.8f + bulbDistSq * 0.25f + crossFloorPenalty
-
-            if (selectedCount < HouseShader.MAX_ACTIVE_LIGHTS) {
-                var pos = selectedCount
-                while (pos > permanentCount && selectedLightScores[pos - 1] > score) {
-                    selectedLightScores[pos] = selectedLightScores[pos - 1]
-                    selectedLightIndices[pos] = selectedLightIndices[pos - 1]
-                    pos--
-                }
-                selectedLightScores[pos] = score
-                selectedLightIndices[pos] = k
-                selectedCount++
-            } else if (score < selectedLightScores[HouseShader.MAX_ACTIVE_LIGHTS - 1]) {
-                var pos = HouseShader.MAX_ACTIVE_LIGHTS - 1
-                while (pos > permanentCount && selectedLightScores[pos - 1] > score) {
-                    selectedLightScores[pos] = selectedLightScores[pos - 1]
-                    selectedLightIndices[pos] = selectedLightIndices[pos - 1]
-                    pos--
-                }
-                selectedLightScores[pos] = score
-                selectedLightIndices[pos] = k
-            }
-        }
-
-        for (i in 0 until selectedCount) {
-            val k = selectedLightIndices[i]
-            val l = manorLights[k]
-            val flicker = 1.0f + sin(animTimeSec * l.flickerSpeed + k * 1.7f) * l.flickerAmp
-            // Brighter, clearer illumination from all light sources in Light Mode
+            val flicker = 1.0f + sin(t * l.flickerSpeed + k * 1.7f) * l.flickerAmp
             val modeScale = if (l.isOutdoor) 1.66f else 1.56f
-            val radScale = 1.12f
-            val effRadius = l.radius * radScale
+            val effRadius = l.radius * 1.12f
             val gain = flicker * modeScale
-            val base = i * 4
-            lightPosRadBuf[base] = l.x
-            lightPosRadBuf[base + 1] = l.y
-            lightPosRadBuf[base + 2] = l.z
-            lightPosRadBuf[base + 3] = effRadius * effRadius
-            lightColorBuf[base] = l.r * gain
-            lightColorBuf[base + 1] = l.g * gain
-            lightColorBuf[base + 2] = l.b * gain
-            lightColorBuf[base + 3] = l.spec * modeScale
-            lightBoundsMinBuf[base] = l.minX
-            lightBoundsMinBuf[base + 1] = l.minY
-            lightBoundsMinBuf[base + 2] = l.minZ
-            lightBoundsMinBuf[base + 3] = 1.0f / effRadius
-            lightBoundsMaxBuf[base] = l.maxX
-            lightBoundsMaxBuf[base + 1] = l.maxY
-            lightBoundsMaxBuf[base + 2] = l.maxZ
-            lightBoundsMaxBuf[base + 3] = 0f
+            val base = k * 4
+            frameLightPosRad[base] = l.x
+            frameLightPosRad[base + 1] = l.y
+            frameLightPosRad[base + 2] = l.z
+            frameLightPosRad[base + 3] = effRadius * effRadius
+            frameLightColor[base] = l.r * gain
+            frameLightColor[base + 1] = l.g * gain
+            frameLightColor[base + 2] = l.b * gain
+            frameLightColor[base + 3] = l.spec * modeScale
+            frameLightBoundsMin[base] = l.minX
+            frameLightBoundsMin[base + 1] = l.minY
+            frameLightBoundsMin[base + 2] = l.minZ
+            frameLightBoundsMin[base + 3] = 1.0f / effRadius
+            frameLightBoundsMax[base] = l.maxX
+            frameLightBoundsMax[base + 1] = l.maxY
+            frameLightBoundsMax[base + 2] = l.maxZ
+            frameLightBoundsMax[base + 3] = 0f
         }
-        GLES20.glUniform1i(shader.uActiveLightCountLoc, selectedCount)
-        if (selectedCount > 0) {
-            GLES20.glUniform4fv(shader.uLightPosRadLoc, selectedCount, lightPosRadBuf, 0)
-            GLES20.glUniform4fv(shader.uLightColorLoc, selectedCount, lightColorBuf, 0)
-            GLES20.glUniform4fv(shader.uLightBoundsMinLoc, selectedCount, lightBoundsMinBuf, 0)
-            GLES20.glUniform4fv(shader.uLightBoundsMaxLoc, selectedCount, lightBoundsMaxBuf, 0)
+    }
+
+    /**
+     * Binds EVERY permanent manor light whose room bounds overlap the given AABB.
+     * Zero frustum, floor, or distance culling — all 27 lights stay permanently active simultaneously!
+     * Uses a 32-bit mask cache so consecutive draws in the same zone perform 0 uniform uploads.
+     */
+    private fun bindPermanentLightsForBox(
+        isDarkMode: Boolean,
+        minX: Float, minY: Float, minZ: Float,
+        maxX: Float, maxY: Float, maxZ: Float
+    ) {
+        if (isDarkMode) return
+        val cx = (minX + maxX) * 0.5f
+        val cy = (minY + maxY) * 0.5f
+        val cz = (minZ + maxZ) * 0.5f
+        var count = 0
+        var mask = 0
+        for (k in manorLights.indices) {
+            val l = manorLights[k]
+            if (maxX < l.minX - 0.04f || minX > l.maxX + 0.04f ||
+                maxY < l.minY - 0.04f || minY > l.maxY + 0.04f ||
+                maxZ < l.minZ - 0.04f || minZ > l.maxZ + 0.04f
+            ) continue
+            val dx = l.x - cx
+            val dy = l.y - cy
+            val dz = l.z - cz
+            val distSq = dx * dx + dy * dy + dz * dz
+            if (count < HouseShader.MAX_ACTIVE_LIGHTS) {
+                var pos = count
+                while (pos > 0 && selectedLightScores[pos - 1] > distSq) {
+                    selectedLightScores[pos] = selectedLightScores[pos - 1]
+                    selectedLightIndices[pos] = selectedLightIndices[pos - 1]
+                    pos--
+                }
+                selectedLightScores[pos] = distSq
+                selectedLightIndices[pos] = k
+                count++
+            } else if (distSq < selectedLightScores[HouseShader.MAX_ACTIVE_LIGHTS - 1]) {
+                var pos = HouseShader.MAX_ACTIVE_LIGHTS - 1
+                while (pos > 0 && selectedLightScores[pos - 1] > distSq) {
+                    selectedLightScores[pos] = selectedLightScores[pos - 1]
+                    selectedLightIndices[pos] = selectedLightIndices[pos - 1]
+                    pos--
+                }
+                selectedLightScores[pos] = distSq
+                selectedLightIndices[pos] = k
+            }
         }
+        for (i in 0 until count) {
+            mask = mask or (1 shl selectedLightIndices[i])
+        }
+        if (mask == lastUploadedLightMask) return
+        lastUploadedLightMask = mask
+        for (i in 0 until count) {
+            val src = selectedLightIndices[i] * 4
+            val dst = i * 4
+            lightPosRadBuf[dst] = frameLightPosRad[src]
+            lightPosRadBuf[dst + 1] = frameLightPosRad[src + 1]
+            lightPosRadBuf[dst + 2] = frameLightPosRad[src + 2]
+            lightPosRadBuf[dst + 3] = frameLightPosRad[src + 3]
+            lightColorBuf[dst] = frameLightColor[src]
+            lightColorBuf[dst + 1] = frameLightColor[src + 1]
+            lightColorBuf[dst + 2] = frameLightColor[src + 2]
+            lightColorBuf[dst + 3] = frameLightColor[src + 3]
+            lightBoundsMinBuf[dst] = frameLightBoundsMin[src]
+            lightBoundsMinBuf[dst + 1] = frameLightBoundsMin[src + 1]
+            lightBoundsMinBuf[dst + 2] = frameLightBoundsMin[src + 2]
+            lightBoundsMinBuf[dst + 3] = frameLightBoundsMin[src + 3]
+            lightBoundsMaxBuf[dst] = frameLightBoundsMax[src]
+            lightBoundsMaxBuf[dst + 1] = frameLightBoundsMax[src + 1]
+            lightBoundsMaxBuf[dst + 2] = frameLightBoundsMax[src + 2]
+            lightBoundsMaxBuf[dst + 3] = frameLightBoundsMax[src + 3]
+        }
+        GLES20.glUniform1i(shader.uActiveLightCountLoc, count)
+        if (count > 0) {
+            GLES20.glUniform4fv(shader.uLightPosRadLoc, count, lightPosRadBuf, 0)
+            GLES20.glUniform4fv(shader.uLightColorLoc, count, lightColorBuf, 0)
+            GLES20.glUniform4fv(shader.uLightBoundsMinLoc, count, lightBoundsMinBuf, 0)
+            GLES20.glUniform4fv(shader.uLightBoundsMaxLoc, count, lightBoundsMaxBuf, 0)
+        }
+    }
+
+    private fun bindPermanentLightsForPoint(isDarkMode: Boolean, px: Float, py: Float, pz: Float, pad: Float = 0.45f) {
+        bindPermanentLightsForBox(isDarkMode, px - pad, py - pad, pz - pad, px + pad, py + pad, pz + pad)
     }
 
     private fun extractFrustumPlanes() {
@@ -954,9 +938,10 @@ class HouseRenderer(
         GLES20.glUniform1f(shader.uFlashOnLoc, if (flashOn) 1f else 0f)
         GLES20.glUniform1f(shader.uDarkModeLoc, if (isDarkMode) 1f else 0f)
         GLES20.glUniform1f(shader.uTimeLoc, animTimeSec)
-        uploadPermanentManorLights(isDarkMode, eye, lookX, lookY, lookZ)
+        preparePermanentFrameLights(isDarkMode)
 
         // 1. Render Multi-Material Static Manor Architecture, 1-Pass Splat Terrain & Exterior Windows
+        // Sorted by (zoneId, materialId) so consecutive draws share the exact same permanent light bitmask & texture
         // Defer Night Sky until after all opaque world geometry so Early-Z skips occluded sky pixels
         Matrix.setIdentityM(modelMatrix, 0)
         setTint(1f, 1f, 1f)
@@ -989,6 +974,9 @@ class HouseRenderer(
                 }
             }
             setMaterialFlags(isTerrain, 0f, emissive)
+            if (emissive < 0.90f) {
+                bindPermanentLightsForBox(isDarkMode, batch.minX, batch.minY, batch.minZ, batch.maxX, batch.maxY, batch.maxZ)
+            }
             drawVbo(batch.vboId, batch.vertexCount, modelMatrix)
         }
 
@@ -1042,6 +1030,7 @@ class HouseRenderer(
                     sculptedWoodDoorVbo
                 }
             }
+            bindPermanentLightsForPoint(isDarkMode, door.hx, door.hy + door.height * 0.5f, door.hz, 0.75f)
             drawVbo(leafVbo.first, leafVbo.second, modelMatrix)
         }
 
@@ -1087,6 +1076,7 @@ class HouseRenderer(
             Matrix.translateM(modelMatrix, 0, 0f, 0f, -cab.thickness * 0.5f)
             Matrix.scaleM(modelMatrix, 0, cab.width, cab.height, cab.thickness)
             setTint(cab.r, cab.g, cab.b)
+            bindPermanentLightsForPoint(isDarkMode, cab.hx, cab.hy + cab.height * 0.5f, cab.hz, 0.55f)
             drawVbo(doorPanelBoxVboId, unitBoxVertexCount, modelMatrix)
         }
 
@@ -1130,6 +1120,7 @@ class HouseRenderer(
             }
             Matrix.setIdentityM(modelMatrix, 0)
             Matrix.translateM(modelMatrix, 0, cx, cy, cz)
+            bindPermanentLightsForPoint(isDarkMode, cx, cy, cz, 0.55f)
             drawVbo(dr.woodVbo, dr.woodVerts, modelMatrix)
         }
         if (houseAtlasTextureId != boundTexId) {
@@ -1144,6 +1135,7 @@ class HouseRenderer(
             if (!isSphereInFrustum(cx, cy, cz, 0.75f)) continue
             Matrix.setIdentityM(modelMatrix, 0)
             Matrix.translateM(modelMatrix, 0, cx, cy, cz)
+            bindPermanentLightsForPoint(isDarkMode, cx, cy, cz, 0.55f)
             drawVbo(dr.metalVbo, dr.metalVerts, modelMatrix)
         }
 
@@ -1158,6 +1150,7 @@ class HouseRenderer(
             Matrix.rotateM(modelMatrix, 0, -5f, 0f, 0f, 1f)
             Matrix.scaleM(modelMatrix, 0, 1.76f, 0.22f, 0.07f)
             setTint(0.88f, 0.70f, 0.48f)
+            bindPermanentLightsForPoint(isDarkMode, 0f, 1.15f, 9.32f, 0.8f)
             drawVbo(plankBarricadeVbo.first, plankBarricadeVbo.second, modelMatrix)
         }
 
@@ -1170,6 +1163,7 @@ class HouseRenderer(
             Matrix.setIdentityM(modelMatrix, 0)
             Matrix.translateM(modelMatrix, 0, 0.52f, 0.92f, 9.28f)
             setTint(1.0f, 1.0f, 1.0f)
+            bindPermanentLightsForPoint(isDarkMode, 0.52f, 0.92f, 9.28f, 0.6f)
             drawVbo(padlockVbo.first, padlockVbo.second, modelMatrix)
         }
 
@@ -1178,6 +1172,7 @@ class HouseRenderer(
             Matrix.setIdentityM(modelMatrix, 0)
             Matrix.translateM(modelMatrix, 0, keypadPos.x, keypadPos.y, keypadPos.z)
             setTint(1f, 1f, 1f)
+            bindPermanentLightsForPoint(isDarkMode, keypadPos.x, keypadPos.y, keypadPos.z, 0.5f)
             drawVbo(keypadUnitVbo.first, keypadUnitVbo.second, modelMatrix)
 
             Matrix.setIdentityM(modelMatrix, 0)
@@ -1200,6 +1195,7 @@ class HouseRenderer(
             Matrix.setIdentityM(modelMatrix, 0)
             Matrix.translateM(modelMatrix, 0, wirePos.x, wirePos.y, wirePos.z)
             setTint(1f, 1f, 1f)
+            bindPermanentLightsForPoint(isDarkMode, wirePos.x, wirePos.y, wirePos.z, 0.5f)
             if (!alarmWireCut) {
                 drawVbo(wireIntactVbo.first, wireIntactVbo.second, modelMatrix)
             } else {
@@ -1209,6 +1205,7 @@ class HouseRenderer(
 
         // Detailed Basement Breaker Box
         if (isSphereInFrustum(breakerPos.x, breakerPos.y, breakerPos.z, 1.2f)) {
+            bindPermanentLightsForPoint(isDarkMode, breakerPos.x, breakerPos.y, breakerPos.z, 0.6f)
             Matrix.setIdentityM(modelMatrix, 0)
             Matrix.translateM(modelMatrix, 0, breakerPos.x, breakerPos.y, breakerPos.z)
             setTint(1f, 1f, 1f)
@@ -1236,10 +1233,14 @@ class HouseRenderer(
 
             if (powerRestored) {
                 itemVbos[ItemType.FUSE]?.let { (fVbo, fCount) ->
+                    // Full-size fuse seated snugly across both top (+0.115m) & bottom (-0.105m) brass clips
+                    setMaterialFlags(0f, 0f, if (isDarkMode) 0f else 0.14f)
                     Matrix.setIdentityM(modelMatrix, 0)
-                    Matrix.translateM(modelMatrix, 0, breakerPos.x - 0.12f, breakerPos.y - 0.11f, breakerPos.z - 0.22f)
-                    setTint(1.05f, 1.05f, 1.1f)
+                    Matrix.translateM(modelMatrix, 0, breakerPos.x - 0.12f, breakerPos.y - 0.125f, breakerPos.z - 0.23f)
+                    Matrix.scaleM(modelMatrix, 0, 1.90f, 2.55f, 1.90f)
+                    setTint(1.08f, 1.08f, 1.12f)
                     drawVbo(fVbo, fCount, modelMatrix)
+                    setMaterialFlags(0f, 0f, 0f)
                 }
             }
         }
@@ -1254,6 +1255,7 @@ class HouseRenderer(
             Matrix.translateM(modelMatrix, 0, gateAnchor.x - 0.58f, gateAnchor.y + 1.16f, gateAnchor.z + 0.08f)
             Matrix.scaleM(modelMatrix, 0, 1.16f, 0.10f, 0.06f)
             setTint(0.68f, 0.72f, 0.78f)
+            bindPermanentLightsForPoint(isDarkMode, gateAnchor.x, gateAnchor.y + 1.1f, gateAnchor.z, 0.8f)
             drawVbo(gateBoltVbo.first, gateBoltVbo.second, modelMatrix)
 
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, houseAtlasTextureId)
@@ -1267,6 +1269,7 @@ class HouseRenderer(
             Matrix.setIdentityM(modelMatrix, 0)
             Matrix.translateM(modelMatrix, 0, gateAnchor.x + 0.68f, gateAnchor.y + 0.96f, gateAnchor.z + 0.12f)
             setTint(0.96f, 0.78f, 0.30f)
+            bindPermanentLightsForPoint(isDarkMode, gateAnchor.x + 0.68f, gateAnchor.y + 0.96f, gateAnchor.z, 0.6f)
             drawVbo(padlockVbo.first, padlockVbo.second, modelMatrix)
         }
 
@@ -1280,6 +1283,7 @@ class HouseRenderer(
             Matrix.translateM(modelMatrix, 0, 5.5f, 1.98f, -14.5f)
             Matrix.rotateM(modelMatrix, 0, wellCrankP * 2880f, 1f, 0f, 0f)
             setTint(0.92f, 0.86f, 0.78f)
+            bindPermanentLightsForPoint(isDarkMode, 5.5f, 1.4f, -14.5f, 1.2f)
             drawVbo(wellWindlassVbo.first, wellWindlassVbo.second, modelMatrix)
 
             val by = -3.10f + wellCrankP * (bucketPos.y - (-3.10f))
@@ -1327,6 +1331,7 @@ class HouseRenderer(
                 Matrix.setIdentityM(modelMatrix, 0)
                 Matrix.translateM(modelMatrix, 0, trap.x, trap.y + 0.004f, trap.z)
                 val (tVbo, tCount) = if (trap.triggered) bearTrapClosedVbo else bearTrapOpenVbo
+                bindPermanentLightsForPoint(isDarkMode, trap.x, trap.y + 0.08f, trap.z, 0.45f)
                 drawVbo(tVbo, tCount, modelMatrix)
             }
             if (blendActive) {
@@ -1359,6 +1364,7 @@ class HouseRenderer(
                 1 -> kettleVbo
                 else -> radioVbo
             }
+            bindPermanentLightsForPoint(isDarkMode, prop.x, prop.y + 0.15f, prop.z, 0.45f)
             drawVbo(pVbo, pCount, modelMatrix)
         }
 
@@ -1380,6 +1386,7 @@ class HouseRenderer(
                 if (anchor.rollDeg != 0f) Matrix.rotateM(modelMatrix, 0, anchor.rollDeg, 0f, 0f, 1f)
                 if (!hammerUsesFlatGlb) Matrix.rotateM(modelMatrix, 0, 90f, 1f, 0f, 0f)
                 if (anchor.scale != 1f) Matrix.scaleM(modelMatrix, 0, anchor.scale, anchor.scale, anchor.scale)
+                bindPermanentLightsForPoint(isDarkMode, anchor.pos.x, anchor.pos.y, anchor.pos.z, 0.45f)
                 drawVbo(hammerPropVbo.first, hammerPropVbo.second, modelMatrix)
             }
         }
@@ -1408,6 +1415,7 @@ class HouseRenderer(
             if (isTipped) {
                 Matrix.translateM(modelMatrix, 0, 0f, -item.centerLocalY, 0f)
             }
+            bindPermanentLightsForPoint(isDarkMode, item.x, item.y + 0.1f, item.z, 0.45f)
             drawVbo(vbo, vCount, modelMatrix)
         }
         setPickupGlow(0f)
@@ -1429,6 +1437,7 @@ class HouseRenderer(
             if (isTipped) {
                 Matrix.translateM(modelMatrix, 0, 0f, -thrown.centerLocalY, 0f)
             }
+            bindPermanentLightsForPoint(isDarkMode, thrown.x, thrown.y, thrown.z, 0.45f)
             drawVbo(vbo, vCount, modelMatrix)
         }
 
@@ -1444,6 +1453,7 @@ class HouseRenderer(
                 GLES20.glDepthMask(false)
                 GLES20.glVertexAttrib1f(shader.aAlphaLoc, haseebSnap.bodyAlpha.coerceIn(0f, 1f))
             }
+            bindPermanentLightsForPoint(isDarkMode, haseebSnap.position.x, haseebSnap.position.y + 0.95f, haseebSnap.position.z, 0.85f)
             drawHaseebCharacter(haseebSnap)
             if (haseebFade) {
                 GLES20.glVertexAttrib1f(shader.aAlphaLoc, 1.0f)
@@ -2100,7 +2110,7 @@ class HouseRenderer(
             drawerBatchVbos.clear()
         }
 
-        fun buildBatchVbo(matId: Int, verts: FloatArray, strideFloats: Int): StaticBatchVbo {
+        fun buildBatchVbo(matId: Int, verts: FloatArray, strideFloats: Int, zoneId: Int = 6): StaticBatchVbo {
             var minX = Float.POSITIVE_INFINITY
             var minY = Float.POSITIVE_INFINITY
             var minZ = Float.POSITIVE_INFINITY
@@ -2121,7 +2131,7 @@ class HouseRenderer(
                 i += strideFloats
             }
             val vboId = createVbo(verts)
-            return StaticBatchVbo(matId, vboId, verts.size / strideFloats, minX, minY, minZ, maxX, maxY, maxZ)
+            return StaticBatchVbo(matId, vboId, verts.size / strideFloats, minX, minY, minZ, maxX, maxY, maxZ, zoneId)
         }
 
         val sortedIds = currentWorld.staticBatches.keys.sorted()
@@ -2131,8 +2141,8 @@ class HouseRenderer(
             val verts = currentWorld.staticBatches[matId] ?: continue
             if (verts.isEmpty()) continue
             val vertCount = verts.size / 11
-            if (matId == TextureAtlasBuilder.MAT_NIGHT_SKY || vertCount <= 1800) {
-                staticBatchVbos.add(buildBatchVbo(matId, verts, 11))
+            if (matId == TextureAtlasBuilder.MAT_NIGHT_SKY || vertCount <= 120) {
+                staticBatchVbos.add(buildBatchVbo(matId, verts, 11, zoneId = 6))
                 continue
             }
             val triTotal = verts.size / triFloats
@@ -2169,9 +2179,11 @@ class HouseRenderer(
             }
             for (z in 0 until zoneCount) {
                 val dst = zoneArrays[z] ?: continue
-                staticBatchVbos.add(buildBatchVbo(matId, dst, 11))
+                staticBatchVbos.add(buildBatchVbo(matId, dst, 11, zoneId = z))
             }
         }
+        // Sort by (zoneId, materialId) to maximize light-mask & texture cache hit rates
+        staticBatchVbos.sortWith(compareBy({ it.zoneId }, { it.materialId }))
 
         val sortedBlendIds = currentWorld.blendBatches.keys.sorted()
         for (matId in sortedBlendIds) {

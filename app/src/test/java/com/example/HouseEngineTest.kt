@@ -2370,7 +2370,7 @@ class HouseEngineTest {
         val vm = GameViewModel(app)
         assertTrue("GameViewModel darkMode should default to true", vm.uiState.value.darkMode)
         assertTrue("GameViewModel isFlashlightOn should default to true", vm.uiState.value.isFlashlightOn)
-        assertEquals(8, com.example.game.render.HouseShader.MAX_ACTIVE_LIGHTS)
+        assertEquals(12, com.example.game.render.HouseShader.MAX_ACTIVE_LIGHTS)
 
         vm.audioEngine.release()
     }

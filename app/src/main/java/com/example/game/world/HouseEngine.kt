@@ -1025,8 +1025,11 @@ class HouseEngine(
                 is InteractTarget.BreakerTarget -> {
                     if (heldItem == ItemType.FUSE && !frontLocks.powerRestored) {
                         frontLocks = frontLocks.copy(powerRestored = true)
+                        heldItem = null
+                        heldItemCharges = 0
                         audioEngine.playShortCircuitSparks()
                         emitNoise(playerPos, radius = 7.5f, intensity = 0.6f, label = "Breaker Powered")
+                        updateRaycastTarget()
                     } else if (!frontLocks.powerRestored) {
                         audioEngine.playLockedRattle()
                     }
@@ -2258,8 +2261,11 @@ class HouseEngine(
             EscapeLockId.FRONT_KEYPAD -> {
                 if (heldItem == ItemType.FUSE && !frontLocks.powerRestored) {
                     frontLocks = frontLocks.copy(powerRestored = true)
+                    heldItem = null
+                    heldItemCharges = 0
                     audioEngine.playShortCircuitSparks()
                     emitNoise(world.keypadAnchor, radius = 7.5f, intensity = 0.6f, label = "Keypad")
+                    updateRaycastTarget()
                 } else if (!frontLocks.powerRestored) {
                     audioEngine.playLockedRattle()
                 }
