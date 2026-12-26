@@ -112,6 +112,9 @@ class GameAudioEngine(private val context: Context) {
     private var mommyHorrorPlayer: MediaPlayer? = null
     private var bgEventPlayer: MediaPlayer? = null
     private var jumpscareScreamPlayer: MediaPlayer? = null
+    @Volatile
+    private var jumpscareScreamStreamId: Int = 0
+    private var jumpscareClearJob: Job? = null
     private var forgivePleaPlayer: MediaPlayer? = null
     private var balconyAudioPlayer: MediaPlayer? = null
     private var momWhereFadeJob: Job? = null
@@ -267,6 +270,7 @@ class GameAudioEngine(private val context: Context) {
     private var dropMetalClinkId = 0
     private var dropLightId = 0
     private var dropHeavyId = 0
+    private var jumpscareScreamId = 0
 
     val isSpatialAudioSupported: Boolean by lazy {
         runCatching {
@@ -302,13 +306,20 @@ class GameAudioEngine(private val context: Context) {
 
     private fun attachManorReverb(audioSessionId: Int, preset: Short = PresetReverb.PRESET_MEDIUMROOM) {
         if (audioSessionId == 0) return
+        synchronized(activeReverbs) {
+            if (activeReverbs.size >= 8) return
+        }
         runCatching {
             val reverb = PresetReverb(0, audioSessionId).apply {
                 this.preset = preset
                 enabled = true
             }
             synchronized(activeReverbs) {
-                activeReverbs.add(reverb)
+                if (activeReverbs.size < 8) {
+                    activeReverbs.add(reverb)
+                } else {
+                    runCatching { reverb.release() }
+                }
             }
         }
     }
@@ -351,6 +362,7 @@ class GameAudioEngine(private val context: Context) {
             dropMetalClinkId = pool.load(context, R.raw.sfx_drop_metal_clink, 1)
             dropLightId = pool.load(context, R.raw.sfx_drop_light, 1)
             dropHeavyId = pool.load(context, R.raw.sfx_drop_heavy, 1)
+            jumpscareScreamId = pool.load(context, R.raw.sfx_jumpscare_scream, 1)
             soundPool = pool
         }
     }
@@ -384,6 +396,10 @@ class GameAudioEngine(private val context: Context) {
                 if (isJumpscareScreamPlaying) {
                     val jv = field.coerceIn(0.75f, 1f)
                     jumpscareScreamPlayer?.setVolume(jv, jv)
+                    val sid = jumpscareScreamStreamId
+                    if (sid != 0) {
+                        soundPool?.setVolume(sid, jv, jv)
+                    }
                 }
             }
         }
@@ -734,6 +750,8 @@ class GameAudioEngine(private val context: Context) {
         dropMetalClinkId = 0
         dropLightId = 0
         dropHeavyId = 0
+        jumpscareScreamId = 0
+        jumpscareScreamStreamId = 0
     }
 
     fun stopWakeAndDayCues() {
@@ -1201,6 +1219,13 @@ class GameAudioEngine(private val context: Context) {
     }
 
     fun stopJumpscareScreamImmediate() {
+        jumpscareClearJob?.cancel()
+        jumpscareClearJob = null
+        val sid = jumpscareScreamStreamId
+        jumpscareScreamStreamId = 0
+        if (sid != 0) {
+            runCatching { soundPool?.stop(sid) }
+        }
         val player = jumpscareScreamPlayer
         jumpscareScreamPlayer = null
         isJumpscareScreamPlaying = false
@@ -1702,17 +1727,46 @@ class GameAudioEngine(private val context: Context) {
             fadeMenuGainTo(computeTargetMenuGain(), durationMs = 120L)
         }
 
-        val mp = createPreparedSpeechOrAudioPlayer(
-            resId = R.raw.sfx_jumpscare_scream,
-            contentType = AudioAttributes.CONTENT_TYPE_SONIFICATION
-        )
+        val vol = sfxVolume.coerceIn(0.75f, 1f)
+        val pool = soundPool
+        val soundId = jumpscareScreamId
+        if (pool != null && soundId != 0) {
+            val streamId = runCatching {
+                pool.play(soundId, vol, vol, 10, 0, 1.0f)
+            }.getOrDefault(0)
+            if (streamId != 0) {
+                jumpscareScreamStreamId = streamId
+                jumpscareClearJob = scope.launch {
+                    delay(1450L)
+                    if (jumpscareScreamStreamId == streamId) {
+                        jumpscareScreamStreamId = 0
+                        isJumpscareScreamPlaying = false
+                        restoreMenuDuckIfNeeded()
+                    }
+                }
+                return true
+            }
+        }
+
+        // Reverb-free fallback MediaPlayer if SoundPool sample isn't ready yet
+        val mp = runCatching {
+            val afd = context.resources.openRawResourceFd(R.raw.sfx_jumpscare_scream)
+            val created = MediaPlayer()
+            created.setAudioAttributes(
+                buildGameAudioAttributes(AudioAttributes.CONTENT_TYPE_SONIFICATION, spatialized = false)
+            )
+            created.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+            afd.close()
+            created.prepare()
+            created
+        }.getOrElse {
+            runCatching { MediaPlayer.create(context, R.raw.sfx_jumpscare_scream) }.getOrNull()
+        }
         if (mp == null) {
             isJumpscareScreamPlaying = false
             return true
         }
         runCatching {
-            attachManorReverb(mp.audioSessionId, PresetReverb.PRESET_MEDIUMROOM)
-            val vol = sfxVolume.coerceIn(0.75f, 1f)
             mp.setVolume(vol, vol)
             mp.setOnCompletionListener { completed ->
                 runCatching { completed.release() }

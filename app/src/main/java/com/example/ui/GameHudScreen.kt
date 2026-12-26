@@ -614,32 +614,6 @@ fun GameHudScreen(
             }
         }
 
-        // 9. Caught Collapse Banner (hidden during Day 1 eye-contact plea)
-        AnimatedVisibility(
-            visible = uiState.screenState == GameScreenState.CAUGHT_COLLAPSE && !uiState.isDay1PleaActive,
-            enter = fadeIn(tween(260)),
-            exit = fadeOut(tween(220))
-        ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier.fillMaxSize()
-            ) {
-                RustedIronPanel(borderColor = WarningCrimson, showRivets = true) {
-                    val caughtMsg = when {
-                        uiState.currentDay >= uiState.maxDays -> "DAY 5 OVER..."
-                        uiState.wasPulledFromHiding -> "FOUND IN HIDING — DAY ${uiState.currentDay + 1}"
-                        else -> "KNOCKED UNCONSCIOUS — DAY ${uiState.currentDay + 1}"
-                    }
-                    Text(
-                        text = caughtMsg,
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = WarningCrimson,
-                        modifier = Modifier.padding(horizontal = 26.dp, vertical = 16.dp)
-                    )
-                }
-            }
-        }
-
         // 9b. Day 1 Kashmiri Plea Subtitle
         AnimatedVisibility(
             visible = uiState.screenState == GameScreenState.CAUGHT_COLLAPSE && uiState.isDay1PleaActive,

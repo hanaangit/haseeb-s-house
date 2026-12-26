@@ -856,7 +856,7 @@ class HaseebAiController(
                 headShakeDeg = 0f,
                 bodyLeanDeg = lean,
                 aiState = HaseebAiState.KNOCKING_OUT_PLAYER,
-                alertLabel = "KNOCKED UNCONSCIOUS!",
+                alertLabel = null,
                 stareHold = false
             )
             return
@@ -3467,7 +3467,7 @@ class HaseebAiController(
             HaseebAiState.STUNNED -> "HASEEB STUNNED (${ceil(stunRemainingSec).toInt()}s) — RUN!"
             HaseebAiState.INVESTIGATING_NOISE -> "Haseeb heard something..."
             HaseebAiState.DISAPPOINTED_SEARCH -> "Haseeb couldn't find you..."
-            HaseebAiState.KNOCKING_OUT_PLAYER -> "KNOCKED UNCONSCIOUS!"
+            HaseebAiState.KNOCKING_OUT_PLAYER,
             HaseebAiState.PATROL,
             HaseebAiState.BALCONY_THROW,
             HaseebAiState.PLACING_TRAP,

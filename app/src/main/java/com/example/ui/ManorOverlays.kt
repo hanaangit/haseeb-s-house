@@ -5,6 +5,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -12,6 +13,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -30,6 +32,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -70,6 +73,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -109,6 +113,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
 import com.example.ui.theme.BarlowCondensedFontFamily
 import com.example.ui.theme.RoadRageFontFamily
+import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -152,6 +157,18 @@ fun LoadingManorScreen(
         targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(14000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "loader_dust_drift"
+    )
+    val ahtmgWavePhase by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = (2.0 * PI).toFloat(),
+        animationSpec = infiniteRepeatable(tween(2600, easing = LinearEasing), RepeatMode.Restart),
+        label = "ahtmg_wave_phase"
+    )
+    val ahtmgFlickerPhase by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = (2.0 * PI).toFloat(),
+        animationSpec = infiniteRepeatable(tween(4300, easing = LinearEasing), RepeatMode.Restart),
+        label = "ahtmg_flicker_phase"
     )
 
     Box(
@@ -249,44 +266,158 @@ fun LoadingManorScreen(
                 )
 
                 val letters = listOf("A", "H", "T", "M", "G")
-                Box(
+                val shockwaveProgress = remember { Animatable(0f) }
+                LaunchedEffect(startupShowEnjoy) {
+                    if (startupShowEnjoy) {
+                        shockwaveProgress.snapTo(0f)
+                        shockwaveProgress.animateTo(1f, tween(900, easing = FastOutSlowInEasing))
+                    }
+                }
+                BoxWithConstraints(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(86.dp)
+                        .height(152.dp)
                 ) {
+                    val isNarrow = maxWidth < 430.dp
+                    val letterSizeSp = when {
+                        maxWidth < 360.dp -> 82.sp
+                        isNarrow -> 98.sp
+                        maxWidth < 680.dp -> 118.sp
+                        else -> 132.sp
+                    }
+                    val letterSpacingDp = when {
+                        maxWidth < 360.dp -> 10.dp
+                        isNarrow -> 14.dp
+                        else -> 22.dp
+                    }
+                    val haloRadius = (letterSizeSp.value * 2.1f).dp
+
+                    // Pulsing blood-red aura + impact shockwave ring behind AHTMG
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val center = Offset(size.width * 0.5f, size.height * 0.5f)
+                        val pulseR = haloRadius.toPx() * (0.90f + 0.14f * sin(ahtmgWavePhase))
+                        val visibleFactor = (startupLettersCount / 5f).coerceIn(0f, 1f)
+                        if (visibleFactor > 0f) {
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colorStops = arrayOf(
+                                        0.00f to LoaderHorrorRed.copy(alpha = 0.24f * visibleFactor * glowPulse),
+                                        0.52f to LoaderHorrorRedDark.copy(alpha = 0.16f * visibleFactor),
+                                        1.00f to Color.Transparent
+                                    ),
+                                    center = center,
+                                    radius = pulseR
+                                ),
+                                radius = pulseR,
+                                center = center
+                            )
+                        }
+                        val sw = shockwaveProgress.value
+                        if (sw > 0.001f && sw < 0.999f) {
+                            val ringR = size.maxDimension * (0.12f + sw * 0.42f)
+                            drawCircle(
+                                color = LoaderHorrorRed.copy(alpha = (1f - sw) * 0.48f),
+                                radius = ringR,
+                                center = center,
+                                style = Stroke(width = (1f - sw) * 5.dp.toPx())
+                            )
+                        }
+                    }
+
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally),
+                        horizontalArrangement = Arrangement.spacedBy(letterSpacingDp, Alignment.CenterHorizontally),
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         letters.forEachIndexed { index, ch ->
+                            val isRevealed = index < startupLettersCount
+                            val slamScale = remember { Animatable(2.15f) }
+                            val slamOffsetY = remember { Animatable(-34f) }
+                            val slamTilt = remember { Animatable(if (index % 2 == 0) -14f else 14f) }
+                            val impactFlash = remember { Animatable(0f) }
+
+                            LaunchedEffect(isRevealed) {
+                                if (isRevealed) {
+                                    slamScale.snapTo(2.15f)
+                                    slamOffsetY.snapTo(-34f)
+                                    slamTilt.snapTo(if (index % 2 == 0) -14f else 14f)
+                                    impactFlash.snapTo(1f)
+                                    launch {
+                                        slamScale.animateTo(
+                                            targetValue = 1.0f,
+                                            animationSpec = spring(dampingRatio = 0.52f, stiffness = 420f)
+                                        )
+                                    }
+                                    launch {
+                                        slamOffsetY.animateTo(
+                                            targetValue = 0f,
+                                            animationSpec = spring(dampingRatio = 0.56f, stiffness = 380f)
+                                        )
+                                    }
+                                    launch {
+                                        slamTilt.animateTo(
+                                            targetValue = 0f,
+                                            animationSpec = spring(dampingRatio = 0.54f, stiffness = 360f)
+                                        )
+                                    }
+                                    impactFlash.animateTo(0f, tween(340, easing = FastOutSlowInEasing))
+                                } else {
+                                    slamScale.snapTo(2.15f)
+                                    slamOffsetY.snapTo(-34f)
+                                    slamTilt.snapTo(if (index % 2 == 0) -14f else 14f)
+                                    impactFlash.snapTo(0f)
+                                }
+                            }
+
                             AnimatedVisibility(
-                                visible = index < startupLettersCount,
-                                enter = fadeIn(tween(95)) + scaleIn(
-                                    initialScale = 1.28f,
-                                    animationSpec = tween(140, easing = FastOutSlowInEasing)
-                                ),
+                                visible = isRevealed,
+                                enter = fadeIn(tween(75)),
                                 exit = fadeOut(tween(120))
                             ) {
+                                val phaseOffset = index * 1.18f
+                                val floatY = sin(ahtmgWavePhase + phaseOffset) * 9.5f
+                                val breatheScale = 1.0f + sin(ahtmgWavePhase * 1.5f + phaseOffset) * 0.055f
+                                val idleTilt = sin(ahtmgWavePhase * 0.85f + phaseOffset * 1.3f) * 3.6f
+                                // Occasional sharp horror flicker / micro-jitter per letter
+                                val twitchRaw = sin(ahtmgFlickerPhase * 5f + index * 2.1f) *
+                                    sin(ahtmgFlickerPhase * 13f + index * 3.7f)
+                                val twitchX = if (twitchRaw > 0.72f) (twitchRaw - 0.72f) * 14f * (if (index % 2 == 0) 1f else -1f) else 0f
+                                val flickerDim = if (twitchRaw > 0.82f) 0.55f else 1.0f
+                                val flashAmt = impactFlash.value
+                                val letterColor = Color(
+                                    red = (LoaderHorrorRed.red + (1f - LoaderHorrorRed.red) * flashAmt * 0.65f).coerceIn(0f, 1f),
+                                    green = (LoaderHorrorRed.green + (0.85f - LoaderHorrorRed.green) * flashAmt * 0.55f).coerceIn(0f, 1f),
+                                    blue = (LoaderHorrorRed.blue + (0.82f - LoaderHorrorRed.blue) * flashAmt * 0.55f).coerceIn(0f, 1f),
+                                    alpha = (0.98f * glowPulse * flickerDim).coerceIn(0.45f, 1f)
+                                )
+
                                 Text(
                                     text = ch,
                                     style = TextStyle(
                                         fontFamily = RoadRageFontFamily,
                                         fontStyle = FontStyle.Normal,
                                         fontWeight = FontWeight.Normal,
-                                        fontSize = 72.sp,
-                                        lineHeight = 74.sp,
-                                        letterSpacing = 2.sp,
-                                        color = LoaderHorrorRed.copy(alpha = 0.97f * glowPulse),
+                                        fontSize = letterSizeSp,
+                                        lineHeight = letterSizeSp * 0.96f,
+                                        letterSpacing = 1.5.sp,
+                                        color = letterColor,
                                         shadow = Shadow(
-                                            color = LoaderHorrorRedDark.copy(alpha = 0.94f),
-                                            offset = Offset(3f, 4f),
-                                            blurRadius = 20f
+                                            color = if (flashAmt > 0.1f) LoaderHorrorRed else LoaderHorrorRedDark.copy(alpha = 0.96f),
+                                            offset = Offset(3f, 5f),
+                                            blurRadius = 22f + flashAmt * 30f
                                         )
                                     ),
                                     textAlign = TextAlign.Center,
-                                    modifier = Modifier.testTag("startup_letter_${ch.lowercase()}")
+                                    modifier = Modifier
+                                        .graphicsLayer {
+                                            scaleX = slamScale.value * breatheScale
+                                            scaleY = slamScale.value * breatheScale
+                                            translationX = twitchX
+                                            translationY = slamOffsetY.value + floatY
+                                            rotationZ = slamTilt.value + idleTilt
+                                        }
+                                        .testTag("startup_letter_${ch.lowercase()}")
                                 )
                             }
                         }
