@@ -2025,10 +2025,52 @@ class HouseRenderer(
         }
 
         val sortedIds = currentWorld.staticBatches.keys.sorted()
+        val zoneCount = 6
+        val triFloats = 33 // 3 verts * 11 floats
         for (matId in sortedIds) {
             val verts = currentWorld.staticBatches[matId] ?: continue
             if (verts.isEmpty()) continue
-            staticBatchVbos.add(buildBatchVbo(matId, verts, 11))
+            val vertCount = verts.size / 11
+            if (matId == TextureAtlasBuilder.MAT_NIGHT_SKY || vertCount <= 1800) {
+                staticBatchVbos.add(buildBatchVbo(matId, verts, 11))
+                continue
+            }
+            val triTotal = verts.size / triFloats
+            val zoneTriCounts = IntArray(zoneCount)
+            val triZones = IntArray(triTotal)
+            var t = 0
+            while (t < triTotal) {
+                val base = t * triFloats
+                val cx = (verts[base] + verts[base + 11] + verts[base + 22]) * (1f / 3f)
+                val cy = (verts[base + 1] + verts[base + 12] + verts[base + 23]) * (1f / 3f)
+                val cz = (verts[base + 2] + verts[base + 13] + verts[base + 24]) * (1f / 3f)
+                val z = when {
+                    cy < -0.15f -> 0 // Basement & lower tunnel
+                    cz < -9.05f -> 1 // Backyard & Tool Shed
+                    cy < 2.95f -> if (cx < 0f) 2 else 3 // Ground Floor W / E
+                    else -> if (cx < 0f) 4 else 5       // Upper Floor W / E
+                }
+                triZones[t] = z
+                zoneTriCounts[z]++
+                t++
+            }
+            val zoneArrays = Array<FloatArray?>(zoneCount) { z ->
+                if (zoneTriCounts[z] > 0) FloatArray(zoneTriCounts[z] * triFloats) else null
+            }
+            val zoneCursors = IntArray(zoneCount)
+            t = 0
+            while (t < triTotal) {
+                val z = triZones[t]
+                val dst = zoneArrays[z]!!
+                val dstOff = zoneCursors[z]
+                System.arraycopy(verts, t * triFloats, dst, dstOff, triFloats)
+                zoneCursors[z] = dstOff + triFloats
+                t++
+            }
+            for (z in 0 until zoneCount) {
+                val dst = zoneArrays[z] ?: continue
+                staticBatchVbos.add(buildBatchVbo(matId, dst, 11))
+            }
         }
 
         val sortedBlendIds = currentWorld.blendBatches.keys.sorted()
