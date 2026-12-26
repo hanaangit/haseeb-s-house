@@ -8,33 +8,33 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 
 private val ManorShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(14.dp),
-    large = RoundedCornerShape(18.dp),
-    extraLarge = RoundedCornerShape(24.dp)
+    extraSmall = RoundedCornerShape(2.dp),
+    small = RoundedCornerShape(3.dp),
+    medium = RoundedCornerShape(4.dp),
+    large = RoundedCornerShape(6.dp),
+    extraLarge = RoundedCornerShape(8.dp)
 )
 
 private val ManorColorScheme = darkColorScheme(
-    primary = AmberLantern,
-    onPrimary = ManorVoid,
-    primaryContainer = BloodRust,
-    onPrimaryContainer = BoneParchment,
-    secondary = BloodRustBright,
-    onSecondary = BoneParchment,
-    secondaryContainer = ManorSurfaceElevated,
-    onSecondaryContainer = AmberGlow,
-    tertiary = EscapeEmerald,
-    onTertiary = ManorVoid,
-    background = ManorVoid,
-    onBackground = BoneParchment,
-    surface = ManorCharcoal,
-    onSurface = BoneParchment,
-    surfaceVariant = ManorSurface,
-    onSurfaceVariant = AshGray,
-    outline = MutedSlate,
-    error = WarningCrimson,
-    onError = BoneParchment
+    primary = HorrorBlood,
+    onPrimary = HorrorTextWhite,
+    primaryContainer = HorrorBloodDark,
+    onPrimaryContainer = HorrorTextWhite,
+    secondary = HorrorTealBorderBright,
+    onSecondary = HorrorTextWhite,
+    secondaryContainer = HorrorPanelElevated,
+    onSecondaryContainer = HorrorTextWhite,
+    tertiary = HorrorSafeGreen,
+    onTertiary = HorrorVoid,
+    background = HorrorVoid,
+    onBackground = HorrorTextWhite,
+    surface = HorrorPanelDark,
+    onSurface = HorrorTextWhite,
+    surfaceVariant = HorrorPanelSurface,
+    onSurfaceVariant = HorrorTextMuted,
+    outline = HorrorTealBorder,
+    error = HorrorBlood,
+    onError = HorrorTextWhite
 )
 
 @Composable

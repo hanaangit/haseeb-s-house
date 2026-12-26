@@ -117,7 +117,7 @@ class HouseEngineTest {
     @Test
     fun roomDetectionMapsAllFloorsAndBackyardAccurately() {
         assertEquals("Master Bedroom" to "2nd Floor", HouseLayoutBuilder.getRoomAndFloorName(Vec3(-5.5f, 3.0f, 5.0f)))
-        assertEquals("Main Foyer" to "Ground Floor", HouseLayoutBuilder.getRoomAndFloorName(Vec3(0.0f, 0.0f, 5.0f)))
+        assertEquals("Main Hall" to "Ground Floor", HouseLayoutBuilder.getRoomAndFloorName(Vec3(0.0f, 0.0f, 5.0f)))
         assertEquals("Dark Cellar" to "Basement", HouseLayoutBuilder.getRoomAndFloorName(Vec3(-2.0f, -3.0f, -2.0f)))
         assertEquals("Front Porch" to "Outside", HouseLayoutBuilder.getRoomAndFloorName(Vec3(0.0f, 0.0f, 11.0f)))
         assertEquals("Upper Balcony" to "2nd Floor", HouseLayoutBuilder.getRoomAndFloorName(Vec3(0.0f, 3.0f, 11.0f)))

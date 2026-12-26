@@ -78,20 +78,34 @@ import androidx.compose.ui.unit.sp
 import com.example.game.model.HudUiState
 import com.example.game.model.ItemType
 import com.example.game.model.Vec3
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontStyle
+import com.example.ui.theme.BarlowCondensedFontFamily
+import com.example.ui.theme.HorrorBlood
+import com.example.ui.theme.HorrorBloodDark
+import com.example.ui.theme.HorrorPanelDark
+import com.example.ui.theme.HorrorPanelSurface
+import com.example.ui.theme.HorrorSafeGreen
+import com.example.ui.theme.HorrorSafeGreenDark
+import com.example.ui.theme.HorrorTealBorder
+import com.example.ui.theme.HorrorTealBorderBright
+import com.example.ui.theme.HorrorTextMuted
+import com.example.ui.theme.HorrorTextWhite
+import com.example.ui.theme.HorrorVoid
+import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.WarningCrimson
 import com.example.ui.theme.AgedParchment
 import com.example.ui.theme.AmberGlow
 import com.example.ui.theme.AmberLantern
 import com.example.ui.theme.AshGray
 import com.example.ui.theme.BoneParchment
 import com.example.ui.theme.EscapeEmerald
-import com.example.ui.theme.JetBrainsMonoFontFamily
 import com.example.ui.theme.ManorCharcoal
 import com.example.ui.theme.ManorSurface
 import com.example.ui.theme.ManorVoid
 import com.example.ui.theme.OxidizedIronBorder
 import com.example.ui.theme.PatinaGreenDark
 import com.example.ui.theme.RivetBronze
-import com.example.ui.theme.WarningCrimson
 import com.example.ui.theme.WaxSealCrimson
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -105,7 +119,7 @@ data class ModTeleportPreset(
 
 private val MOD_TELEPORT_PRESETS = listOf(
     ModTeleportPreset("master_bed", "Master Bedroom", Vec3(-8.25f, 3.0f, 2.30f), 180f),
-    ModTeleportPreset("foyer", "Main Foyer", Vec3(0.0f, 0.0f, 4.50f), 0f),
+    ModTeleportPreset("foyer", "Main Hall", Vec3(0.0f, 0.0f, 4.50f), 0f),
     ModTeleportPreset("front_door", "Front Door", Vec3(0.0f, 0.0f, 8.10f), 180f),
     ModTeleportPreset("study_safe", "Study / Safe", Vec3(8.50f, 0.0f, -1.50f), 270f),
     ModTeleportPreset("kitchen", "Kitchen", Vec3(7.20f, 0.0f, 4.80f), 180f),
@@ -151,7 +165,7 @@ fun AnimatedVisibilityScope.ModMenuDialog(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .fillMaxSize()
-            .background(ManorVoid.copy(alpha = 0.78f))
+            .background(HorrorVoid.copy(alpha = 0.84f))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -161,8 +175,9 @@ fun AnimatedVisibilityScope.ModMenuDialog(
             .padding(16.dp)
     ) {
         RustedIronPanel(
-            borderColor = RivetBronze,
-            showRivets = true,
+            borderColor = HorrorTealBorderBright,
+            showRivets = false,
+            cornerRadius = 5.dp,
             modifier = Modifier
                 .animateEnterExit(
                     enter = ManorMotion.dialogCardEnter,
@@ -198,19 +213,30 @@ fun AnimatedVisibilityScope.ModMenuDialog(
                         Icon(
                             imageVector = Icons.Default.Build,
                             contentDescription = null,
-                            tint = AmberGlow,
+                            tint = HorrorBlood,
                             modifier = Modifier.size(20.dp)
                         )
                         Column {
                             Text(
-                                text = "MANOR MOD MENU",
-                                style = MaterialTheme.typography.headlineSmall,
-                                color = BoneParchment
+                                text = "MOD MENU",
+                                style = TextStyle(
+                                    fontFamily = BarlowCondensedFontFamily,
+                                    fontStyle = FontStyle.Normal,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 24.sp,
+                                    letterSpacing = 2.4.sp,
+                                    color = HorrorBlood
+                                )
                             )
                             Text(
-                                text = statusBanner ?: "Developer Sandbox & Debug Controls",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (statusBanner != null) EscapeEmerald else AgedParchment
+                                text = statusBanner ?: "Developer Sandbox & Testing Controls",
+                                style = TextStyle(
+                                    fontFamily = BarlowCondensedFontFamily,
+                                    fontStyle = FontStyle.Normal,
+                                    fontSize = 12.sp,
+                                    letterSpacing = 0.8.sp
+                                ),
+                                color = if (statusBanner != null) HorrorSafeGreen else HorrorTextMuted
                             )
                         }
                     }
@@ -219,21 +245,21 @@ fun AnimatedVisibilityScope.ModMenuDialog(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        val coordsShape = RoundedCornerShape(10.dp)
+                        val coordsShape = RoundedCornerShape(3.dp)
                         val coordsBg by animateColorAsState(
-                            targetValue = if (uiState.showDebugCoords) PatinaGreenDark else ManorVoid.copy(alpha = 0.72f),
+                            targetValue = if (uiState.showDebugCoords) HorrorSafeGreenDark else HorrorVoid.copy(alpha = 0.72f),
                             animationSpec = ManorMotion.colorTween,
                             label = "coords_toggle_bg"
                         )
                         val coordsBorder by animateColorAsState(
-                            targetValue = if (uiState.showDebugCoords) EscapeEmerald else OxidizedIronBorder,
+                            targetValue = if (uiState.showDebugCoords) HorrorSafeGreen else HorrorTealBorder,
                             animationSpec = ManorMotion.colorTween,
                             label = "coords_toggle_border"
                         )
                         Surface(
                             shape = coordsShape,
                             color = coordsBg,
-                            border = BorderStroke(1.2.dp, coordsBorder),
+                            border = BorderStroke(1.dp, coordsBorder),
                             modifier = Modifier
                                 .height(48.dp)
                                 .clip(coordsShape)
@@ -248,13 +274,19 @@ fun AnimatedVisibilityScope.ModMenuDialog(
                                 Icon(
                                     imageVector = Icons.Default.MyLocation,
                                     contentDescription = "Toggle on-screen coordinates",
-                                    tint = if (uiState.showDebugCoords) EscapeEmerald else AshGray,
+                                    tint = if (uiState.showDebugCoords) HorrorSafeGreen else HorrorTextMuted,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text(
                                     text = if (uiState.showDebugCoords) "HUD COORDS: ON" else "HUD COORDS: OFF",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = BoneParchment
+                                    style = TextStyle(
+                                        fontFamily = BarlowCondensedFontFamily,
+                                        fontStyle = FontStyle.Normal,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp,
+                                        letterSpacing = 1.sp
+                                    ),
+                                    color = HorrorTextWhite
                                 )
                             }
                         }
@@ -263,16 +295,16 @@ fun AnimatedVisibilityScope.ModMenuDialog(
                             onClick = onDismiss,
                             modifier = Modifier.testTag("mod_menu_close_button")
                         ) {
-                            Icon(Icons.Default.Close, contentDescription = "Close mod menu", tint = AmberGlow)
+                            Icon(Icons.Default.Close, contentDescription = "Close mod menu", tint = HorrorTextWhite)
                         }
                     }
                 }
 
                 // Live Coordinates Telemetry Card
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = ManorVoid.copy(alpha = 0.74f),
-                    border = BorderStroke(1.dp, OxidizedIronBorder)
+                    shape = RoundedCornerShape(3.dp),
+                    color = HorrorVoid.copy(alpha = 0.78f),
+                    border = BorderStroke(1.dp, HorrorTealBorder)
                 ) {
                     Row(
                         modifier = Modifier
@@ -290,28 +322,28 @@ fun AnimatedVisibilityScope.ModMenuDialog(
                                 fontFamily = JetBrainsMonoFontFamily,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = AmberGlow
+                                color = HorrorTextWhite
                             )
                             Text(
                                 text = "YAW:${uiState.playerYawDeg.roundToInt()}°  PITCH:${uiState.playerPitchDeg.roundToInt()}°  •  ${uiState.currentRoomName} (${uiState.currentFloorName})",
                                 fontFamily = JetBrainsMonoFontFamily,
                                 fontSize = 11.sp,
-                                color = AgedParchment
+                                color = HorrorTextMuted
                             )
                             Text(
                                 text = "HASEEB  X:${fmtCoord(uiState.haseebPosX)}  Y:${fmtCoord(uiState.haseebPosY)}  Z:${fmtCoord(uiState.haseebPosZ)}  [${uiState.haseebAiStateLabel}]",
                                 fontFamily = JetBrainsMonoFontFamily,
                                 fontSize = 11.sp,
-                                color = if (uiState.haseebAiStateLabel == "CHASING") WarningCrimson else AshGray
+                                color = if (uiState.haseebAiStateLabel == "CHASING") HorrorBlood else HorrorTextMuted
                             )
                         }
                         Spacer(Modifier.width(10.dp))
-                        val copyShape = RoundedCornerShape(10.dp)
+                        val copyShape = RoundedCornerShape(3.dp)
                         Surface(
                             shape = copyShape,
-                            color = ManorSurface,
-                            contentColor = BoneParchment,
-                            border = BorderStroke(1.2.dp, RivetBronze),
+                            color = HorrorPanelSurface,
+                            contentColor = HorrorTextWhite,
+                            border = BorderStroke(1.dp, HorrorTealBorderBright),
                             modifier = Modifier
                                 .height(48.dp)
                                 .clip(copyShape)
@@ -333,12 +365,18 @@ fun AnimatedVisibilityScope.ModMenuDialog(
                                 Icon(
                                     imageVector = Icons.Default.ContentCopy,
                                     contentDescription = "Copy coordinates",
-                                    tint = AmberGlow,
+                                    tint = HorrorBlood,
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text(
                                     text = "COPY",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    style = TextStyle(
+                                        fontFamily = BarlowCondensedFontFamily,
+                                        fontStyle = FontStyle.Normal,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.5.sp,
+                                        letterSpacing = 1.2.sp
+                                    ),
                                     maxLines = 1
                                 )
                             }
@@ -349,8 +387,14 @@ fun AnimatedVisibilityScope.ModMenuDialog(
                 // Core Toggles Grid
                 Text(
                     text = "MOD TOGGLES",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = AgedParchment
+                    style = TextStyle(
+                        fontFamily = BarlowCondensedFontFamily,
+                        fontStyle = FontStyle.Normal,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                        letterSpacing = 2.sp
+                    ),
+                    color = HorrorBlood
                 )
                 val toggleItems = listOf(
                     ModToggleSpec(
@@ -446,13 +490,15 @@ fun AnimatedVisibilityScope.ModMenuDialog(
                             onStunHaseeb()
                             statusBanner = "Haseeb stunned for 12s"
                         },
-                        containerColor = ManorSurface,
-                        borderColor = AmberLantern,
+                        containerColor = HorrorPanelSurface,
+                        borderColor = HorrorBlood,
+                        contentColor = HorrorTextWhite,
+                        cornerRadius = 3.dp,
                         minHeight = 48.dp,
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                         modifier = Modifier.weight(1f).testTag("mod_action_stun_haseeb")
                     ) {
-                        Icon(Icons.Default.Bolt, contentDescription = null, tint = AmberGlow, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.Bolt, contentDescription = null, tint = HorrorBlood, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(5.dp))
                         Text("STUN HASEEB", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
@@ -461,13 +507,15 @@ fun AnimatedVisibilityScope.ModMenuDialog(
                             onUnlockAllEscapes()
                             statusBanner = "All Front & Gate locks unlocked"
                         },
-                        containerColor = PatinaGreenDark,
-                        borderColor = EscapeEmerald,
+                        containerColor = HorrorSafeGreenDark,
+                        borderColor = HorrorSafeGreen,
+                        contentColor = HorrorTextWhite,
+                        cornerRadius = 3.dp,
                         minHeight = 48.dp,
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                         modifier = Modifier.weight(1f).testTag("mod_action_unlock_all")
                     ) {
-                        Icon(Icons.Default.LockOpen, contentDescription = null, tint = BoneParchment, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.LockOpen, contentDescription = null, tint = HorrorSafeGreen, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(5.dp))
                         Text("UNLOCK EXITS", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
@@ -476,33 +524,41 @@ fun AnimatedVisibilityScope.ModMenuDialog(
                             onOpenAllDoors()
                             statusBanner = "Opened all doors, cabinets & drawers"
                         },
-                        containerColor = ManorSurface,
-                        borderColor = RivetBronze,
+                        containerColor = HorrorPanelSurface,
+                        borderColor = HorrorTealBorderBright,
+                        contentColor = HorrorTextWhite,
+                        cornerRadius = 3.dp,
                         minHeight = 48.dp,
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                         modifier = Modifier.weight(1f).testTag("mod_action_open_doors")
                     ) {
-                        Icon(Icons.Default.DoorFront, contentDescription = null, tint = AmberGlow, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.DoorFront, contentDescription = null, tint = HorrorTextMuted, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(5.dp))
                         Text("OPEN ALL", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
 
-                HorizontalDivider(color = OxidizedIronBorder.copy(alpha = 0.55f))
+                HorizontalDivider(color = HorrorTealBorder.copy(alpha = 0.65f))
 
                 // Trigger Live Horror & Gameplay Events
                 Text(
                     text = "TRIGGER EVENTS",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = AgedParchment
+                    style = TextStyle(
+                        fontFamily = BarlowCondensedFontFamily,
+                        fontStyle = FontStyle.Normal,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                        letterSpacing = 2.sp
+                    ),
+                    color = HorrorBlood
                 )
                 val eventActions = listOf(
                     ModEventSpec(
                         tag = "mod_event_balcony_throw",
                         label = "Balcony Throw",
                         icon = Icons.Default.Warning,
-                        border = WarningCrimson.copy(alpha = 0.85f),
-                        tint = WarningCrimson
+                        border = HorrorBlood.copy(alpha = 0.85f),
+                        tint = HorrorBlood
                     ) {
                         statusBanner = "Launching balcony throw..."
                         onTriggerBalconyThrow()
@@ -511,8 +567,8 @@ fun AnimatedVisibilityScope.ModMenuDialog(
                         tag = "mod_event_bear_trap",
                         label = "Put Bear Trap",
                         icon = Icons.Default.Build,
-                        border = RivetBronze,
-                        tint = AmberGlow
+                        border = HorrorTealBorderBright,
+                        tint = HorrorTextWhite
                     ) {
                         onTriggerHaseebTrap()
                         statusBanner = "Haseeb placing a bear trap"
@@ -521,18 +577,18 @@ fun AnimatedVisibilityScope.ModMenuDialog(
                         tag = "mod_event_call_haseeb",
                         label = "Lure Haseeb",
                         icon = Icons.Default.NotificationsActive,
-                        border = AmberLantern,
-                        tint = AmberGlow
+                        border = HorrorTealBorderBright,
+                        tint = HorrorBlood
                     ) {
                         onCallHaseebToPlayer()
-                        statusBanner = "Noise emitted — Haseeb inbound"
+                        statusBanner = "Noise played — Haseeb coming"
                     },
                     ModEventSpec(
                         tag = "mod_event_pepper_blind",
                         label = "Pepper Blind",
                         icon = Icons.Default.VisibilityOff,
-                        border = OxidizedIronBorder,
-                        tint = AmberGlow
+                        border = HorrorTealBorder,
+                        tint = HorrorTextWhite
                     ) {
                         onTriggerPepperBlind()
                         statusBanner = "Haseeb blinded for 10s"
@@ -541,18 +597,18 @@ fun AnimatedVisibilityScope.ModMenuDialog(
                         tag = "mod_event_taser_ragdoll",
                         label = "Taser Ragdoll",
                         icon = Icons.Default.Bolt,
-                        border = OxidizedIronBorder,
-                        tint = EscapeEmerald
+                        border = HorrorTealBorder,
+                        tint = HorrorSafeGreen
                     ) {
                         onTriggerTaserRagdoll()
-                        statusBanner = "Haseeb tased into ragdoll"
+                        statusBanner = "Haseeb tased"
                     },
                     ModEventSpec(
                         tag = "mod_event_day5",
                         label = "Jump to Day 5",
                         icon = Icons.Default.CalendarToday,
-                        border = OxidizedIronBorder,
-                        tint = BoneParchment
+                        border = HorrorTealBorder,
+                        tint = HorrorTextWhite
                     ) {
                         onSkipToDay5()
                         statusBanner = "Day set to Day 5"
@@ -565,10 +621,10 @@ fun AnimatedVisibilityScope.ModMenuDialog(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             rowEvents.forEach { ev ->
-                                val shape = RoundedCornerShape(10.dp)
+                                val shape = RoundedCornerShape(3.dp)
                                 Surface(
                                     shape = shape,
-                                    color = ManorVoid.copy(alpha = 0.70f),
+                                    color = HorrorVoid.copy(alpha = 0.72f),
                                     border = BorderStroke(1.dp, ev.border),
                                     modifier = Modifier
                                         .weight(1f)
@@ -592,7 +648,7 @@ fun AnimatedVisibilityScope.ModMenuDialog(
                                         Text(
                                             text = ev.label,
                                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                            color = BoneParchment,
+                                            color = HorrorTextWhite,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -609,8 +665,14 @@ fun AnimatedVisibilityScope.ModMenuDialog(
                 // Spatial Horror Audio Event Triggers
                 Text(
                     text = "AUDIO EVENTS",
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                    color = AshGray
+                    style = TextStyle(
+                        fontFamily = BarlowCondensedFontFamily,
+                        fontStyle = FontStyle.Normal,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        letterSpacing = 1.6.sp
+                    ),
+                    color = HorrorTextMuted
                 )
                 val audioEvents = listOf(
                     "random" to "Random",
@@ -628,18 +690,18 @@ fun AnimatedVisibilityScope.ModMenuDialog(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             rowAudio.forEach { (key, label) ->
-                                val shape = RoundedCornerShape(10.dp)
+                                val shape = RoundedCornerShape(3.dp)
                                 Surface(
                                     shape = shape,
-                                    color = ManorSurface.copy(alpha = 0.85f),
-                                    border = BorderStroke(1.dp, OxidizedIronBorder.copy(alpha = 0.85f)),
+                                    color = HorrorPanelSurface.copy(alpha = 0.88f),
+                                    border = BorderStroke(1.dp, HorrorTealBorder),
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(48.dp)
                                         .clip(shape)
                                         .tactileSpringClickable {
                                             onTriggerAudioEvent(key)
-                                            statusBanner = "Triggered audio: $label"
+                                            statusBanner = "Played sound: $label"
                                         }
                                         .testTag("mod_audio_$key")
                                 ) {
@@ -651,14 +713,14 @@ fun AnimatedVisibilityScope.ModMenuDialog(
                                         Icon(
                                             imageVector = Icons.Default.GraphicEq,
                                             contentDescription = null,
-                                            tint = AmberGlow,
+                                            tint = HorrorBlood,
                                             modifier = Modifier.size(13.dp)
                                         )
                                         Spacer(Modifier.width(4.dp))
                                         Text(
                                             text = label,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = BoneParchment,
+                                            color = HorrorTextWhite,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -672,13 +734,19 @@ fun AnimatedVisibilityScope.ModMenuDialog(
                     }
                 }
 
-                HorizontalDivider(color = OxidizedIronBorder.copy(alpha = 0.55f))
+                HorizontalDivider(color = HorrorTealBorder.copy(alpha = 0.65f))
 
                 // Quick Teleports
                 Text(
                     text = "QUICK TELEPORT",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = AgedParchment
+                    style = TextStyle(
+                        fontFamily = BarlowCondensedFontFamily,
+                        fontStyle = FontStyle.Normal,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                        letterSpacing = 2.sp
+                    ),
+                    color = HorrorBlood
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     MOD_TELEPORT_PRESETS.chunked(3).forEach { rowPresets ->
@@ -687,11 +755,11 @@ fun AnimatedVisibilityScope.ModMenuDialog(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             rowPresets.forEach { preset ->
-                                val shape = RoundedCornerShape(10.dp)
+                                val shape = RoundedCornerShape(3.dp)
                                 Surface(
                                     shape = shape,
-                                    color = ManorVoid.copy(alpha = 0.65f),
-                                    border = BorderStroke(1.dp, OxidizedIronBorder),
+                                    color = HorrorVoid.copy(alpha = 0.68f),
+                                    border = BorderStroke(1.dp, HorrorTealBorder),
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(48.dp)
@@ -710,14 +778,14 @@ fun AnimatedVisibilityScope.ModMenuDialog(
                                         Icon(
                                             imageVector = Icons.Default.Place,
                                             contentDescription = null,
-                                            tint = AmberGlow,
+                                            tint = HorrorBlood,
                                             modifier = Modifier.size(14.dp)
                                         )
                                         Spacer(Modifier.width(4.dp))
                                         Text(
                                             text = preset.label,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = BoneParchment,
+                                            color = HorrorTextWhite,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -731,7 +799,7 @@ fun AnimatedVisibilityScope.ModMenuDialog(
                     }
                 }
 
-                HorizontalDivider(color = OxidizedIronBorder.copy(alpha = 0.55f))
+                HorizontalDivider(color = HorrorTealBorder.copy(alpha = 0.65f))
 
                 // Spawn Any Item Section
                 Row(
@@ -741,20 +809,26 @@ fun AnimatedVisibilityScope.ModMenuDialog(
                 ) {
                     Text(
                         text = "SPAWN ANY ITEM",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = AgedParchment
+                        style = TextStyle(
+                            fontFamily = BarlowCondensedFontFamily,
+                            fontStyle = FontStyle.Normal,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp,
+                            letterSpacing = 2.sp
+                        ),
+                        color = HorrorBlood
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(true to "IN HAND", false to "DROP IN FRONT").forEach { (isHand, label) ->
                             val selected = equipInHand == isHand
-                            val modeShape = RoundedCornerShape(8.dp)
+                            val modeShape = RoundedCornerShape(3.dp)
                             val modeBg by animateColorAsState(
-                                targetValue = if (selected) WaxSealCrimson else ManorVoid.copy(alpha = 0.68f),
+                                targetValue = if (selected) HorrorBloodDark.copy(alpha = 0.85f) else HorrorVoid.copy(alpha = 0.68f),
                                 animationSpec = ManorMotion.colorTween,
                                 label = "spawn_mode_bg"
                             )
                             val modeBorder by animateColorAsState(
-                                targetValue = if (selected) RivetBronze else OxidizedIronBorder,
+                                targetValue = if (selected) HorrorBlood else HorrorTealBorder,
                                 animationSpec = ManorMotion.colorTween,
                                 label = "spawn_mode_border"
                             )
@@ -774,8 +848,14 @@ fun AnimatedVisibilityScope.ModMenuDialog(
                                 ) {
                                     Text(
                                         text = label,
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = if (selected) BoneParchment else AshGray
+                                        style = TextStyle(
+                                            fontFamily = BarlowCondensedFontFamily,
+                                            fontStyle = FontStyle.Normal,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 13.sp,
+                                            letterSpacing = 1.sp
+                                        ),
+                                        color = if (selected) HorrorTextWhite else HorrorTextMuted
                                     )
                                 }
                             }
@@ -790,7 +870,7 @@ fun AnimatedVisibilityScope.ModMenuDialog(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             rowItems.forEach { item ->
-                                val itemShape = RoundedCornerShape(10.dp)
+                                val itemShape = RoundedCornerShape(3.dp)
                                 val dotColor = Color(
                                     red = item.colorRgb.first.coerceIn(0f, 1f),
                                     green = item.colorRgb.second.coerceIn(0f, 1f),
@@ -798,8 +878,8 @@ fun AnimatedVisibilityScope.ModMenuDialog(
                                 )
                                 Surface(
                                     shape = itemShape,
-                                    color = ManorSurface.copy(alpha = 0.90f),
-                                    border = BorderStroke(1.dp, OxidizedIronBorder),
+                                    color = HorrorPanelSurface.copy(alpha = 0.90f),
+                                    border = BorderStroke(1.dp, HorrorTealBorder),
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(48.dp)
@@ -828,7 +908,7 @@ fun AnimatedVisibilityScope.ModMenuDialog(
                                         Text(
                                             text = item.displayName,
                                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                                            color = BoneParchment,
+                                            color = HorrorTextWhite,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -869,21 +949,21 @@ private fun ModToggleTile(
     spec: ModToggleSpec,
     modifier: Modifier = Modifier
 ) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(3.dp)
     val bg by animateColorAsState(
-        targetValue = if (spec.active) PatinaGreenDark else ManorVoid.copy(alpha = 0.68f),
+        targetValue = if (spec.active) HorrorSafeGreenDark else HorrorVoid.copy(alpha = 0.68f),
         animationSpec = ManorMotion.colorTween,
         label = "mod_tile_bg"
     )
     val border by animateColorAsState(
-        targetValue = if (spec.active) EscapeEmerald else OxidizedIronBorder,
+        targetValue = if (spec.active) HorrorSafeGreen else HorrorTealBorder,
         animationSpec = ManorMotion.colorTween,
         label = "mod_tile_border"
     )
     Surface(
         shape = shape,
         color = bg,
-        border = BorderStroke(1.2.dp, border),
+        border = BorderStroke(1.dp, border),
         modifier = modifier
             .height(54.dp)
             .clip(shape)
@@ -903,21 +983,32 @@ private fun ModToggleTile(
                 Icon(
                     imageVector = spec.icon,
                     contentDescription = null,
-                    tint = if (spec.active) EscapeEmerald else AmberGlow,
+                    tint = if (spec.active) HorrorSafeGreen else HorrorBlood,
                     modifier = Modifier.size(18.dp)
                 )
                 Column {
                     Text(
-                        text = spec.title,
-                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
-                        color = BoneParchment,
+                        text = spec.title.uppercase(),
+                        style = TextStyle(
+                            fontFamily = BarlowCondensedFontFamily,
+                            fontStyle = FontStyle.Normal,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp,
+                            letterSpacing = 1.sp
+                        ),
+                        color = HorrorTextWhite,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = spec.subtitle,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
-                        color = AgedParchment.copy(alpha = 0.80f),
+                        style = TextStyle(
+                            fontFamily = BarlowCondensedFontFamily,
+                            fontStyle = FontStyle.Normal,
+                            fontSize = 11.sp,
+                            letterSpacing = 0.4.sp
+                        ),
+                        color = HorrorTextMuted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -926,8 +1017,14 @@ private fun ModToggleTile(
             Spacer(Modifier.width(6.dp))
             Text(
                 text = if (spec.active) "ON" else "OFF",
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                color = if (spec.active) EscapeEmerald else AshGray
+                style = TextStyle(
+                    fontFamily = BarlowCondensedFontFamily,
+                    fontStyle = FontStyle.Normal,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp,
+                    letterSpacing = 1.sp
+                ),
+                color = if (spec.active) HorrorSafeGreen else HorrorTextMuted
             )
         }
     }
@@ -947,9 +1044,9 @@ fun DebugCoordinatesHudPill(
         if (uiState.modFullbright) add("BRIGHT")
     }
     Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = ManorCharcoal.copy(alpha = 0.82f),
-        border = BorderStroke(1.dp, OxidizedIronBorder),
+        shape = RoundedCornerShape(3.dp),
+        color = HorrorPanelDark.copy(alpha = 0.84f),
+        border = BorderStroke(1.dp, HorrorTealBorder),
         modifier = modifier.testTag("debug_coords_hud_pill")
     ) {
         Column(
@@ -961,14 +1058,14 @@ fun DebugCoordinatesHudPill(
                 fontFamily = JetBrainsMonoFontFamily,
                 fontSize = 10.5.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = AmberGlow
+                color = HorrorTextWhite
             )
             Text(
                 text = "HASEEB: ${fmtCoord(uiState.haseebPosX)}, ${fmtCoord(uiState.haseebPosY)}, ${fmtCoord(uiState.haseebPosZ)} [${uiState.haseebAiStateLabel}]" +
                     if (activeFlags.isNotEmpty()) "  •  ${activeFlags.joinToString(" ")}" else "",
                 fontFamily = JetBrainsMonoFontFamily,
                 fontSize = 9.5.sp,
-                color = if (uiState.haseebAiStateLabel == "CHASING") WarningCrimson else AgedParchment
+                color = if (uiState.haseebAiStateLabel == "CHASING") HorrorBlood else HorrorTextMuted
             )
         }
     }
@@ -1009,12 +1106,12 @@ private fun FlyHoldButton(
     var pressed by remember { mutableStateOf(false) }
     val haptics = LocalHapticFeedback.current
     val bg by animateColorAsState(
-        targetValue = if (pressed) WaxSealCrimson else ManorCharcoal.copy(alpha = 0.88f),
+        targetValue = if (pressed) HorrorBloodDark else HorrorPanelDark.copy(alpha = 0.88f),
         animationSpec = ManorMotion.colorTween,
         label = "fly_btn_bg"
     )
     val border by animateColorAsState(
-        targetValue = if (pressed) AmberGlow else RivetBronze,
+        targetValue = if (pressed) HorrorBlood else HorrorTealBorderBright,
         animationSpec = ManorMotion.colorTween,
         label = "fly_btn_border"
     )
@@ -1049,11 +1146,11 @@ private fun FlyHoldButton(
             verticalArrangement = Arrangement.Center,
             modifier = Modifier.fillMaxSize()
         ) {
-            Icon(icon, contentDescription = "Fly $label", tint = AmberGlow, modifier = Modifier.size(20.dp))
+            Icon(icon, contentDescription = "Fly $label", tint = HorrorBlood, modifier = Modifier.size(20.dp))
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp, fontWeight = FontWeight.Bold),
-                color = BoneParchment
+                color = HorrorTextWhite
             )
         }
     }

@@ -175,7 +175,7 @@ enum class ItemType(
     ),
     TABLE_LAMP(
         displayName = "Table Lamp",
-        shortHint = "Heavy manor lamp. Throw to distract or lure Haseeb.",
+        shortHint = "Heavy table lamp. Throw to distract or lure Haseeb.",
         colorRgb = Triple(0.94f, 0.84f, 0.56f),
         isDecorProp = true,
         breakChanceOnThrow = 0f
@@ -683,7 +683,7 @@ data class HudUiState(
     val savedRunSummary: String? = null,
     val hasWatchedIntro: Boolean = false,
     val loadingProgress: Float = 0.08f,
-    val loadingPhaseLabel: String = "Kindling manor lanterns...",
+    val loadingPhaseLabel: String = "Loading the house...",
     val loadingTip: String = "",
     val startupLettersCount: Int = 0,
     val startupShowEnjoy: Boolean = false,

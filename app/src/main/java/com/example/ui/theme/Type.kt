@@ -52,6 +52,16 @@ val BarlowCondensedFontFamily = FontFamily(
     Font(R.font.barlow_condensed, FontWeight.Bold)
 )
 
+val NosiferFontFamily = FontFamily(
+    Font(R.font.nosifer, FontWeight.Normal),
+    Font(R.font.nosifer, FontWeight.Bold)
+)
+
+val ButchermanFontFamily = FontFamily(
+    Font(R.font.butcherman, FontWeight.Normal),
+    Font(R.font.butcherman, FontWeight.Bold)
+)
+
 val Typography = Typography(
     displayLarge = TextStyle(
         fontFamily = CormorantGaramondFontFamily,

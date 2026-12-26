@@ -430,8 +430,8 @@ fun LoadingManorScreen(
                         letterSpacing = 2.sp,
                         color = LoaderHorrorRed.copy(alpha = 0.98f * glowPulse),
                         shadow = Shadow(
-                            color = LoaderHorrorRedDark.copy(alpha = 0.92f),
-                            offset = Offset(3f, 4f),
+                            color = LoaderHorrorRedDark.copy(alpha = 0.95f),
+                            offset = Offset(2f, 4f),
                             blurRadius = 20f
                         )
                     ),
@@ -536,7 +536,7 @@ fun AnimatedVisibilityScope.SettingsDialog(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .fillMaxSize()
-            .background(ManorVoid.copy(alpha = 0.80f))
+            .background(LoaderTealVoid.copy(alpha = 0.84f))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -546,8 +546,9 @@ fun AnimatedVisibilityScope.SettingsDialog(
             .padding(20.dp)
     ) {
         RustedIronPanel(
-            borderColor = RivetBronze,
-            showRivets = true,
+            borderColor = com.example.ui.theme.HorrorTealBorderBright,
+            showRivets = false,
+            cornerRadius = 5.dp,
             modifier = Modifier
                 .animateEnterExit(
                     enter = ManorMotion.dialogCardEnter,
@@ -573,14 +574,22 @@ fun AnimatedVisibilityScope.SettingsDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "GAME SETTINGS",
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = BoneParchment
+                        text = "SETTINGS",
+                        style = TextStyle(
+                            fontFamily = BarlowCondensedFontFamily,
+                            fontStyle = FontStyle.Normal,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 26.sp,
+                            letterSpacing = 2.6.sp,
+                            color = LoaderHorrorRed
+                        )
                     )
                     TactileIconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = "Close settings", tint = AmberGlow)
+                        Icon(Icons.Default.Close, contentDescription = "Close settings", tint = LoaderHorrorWhite)
                     }
                 }
+
+                ParchmentDivider()
 
                 // Target Refresh Rate (60 / 90 FPS)
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -590,14 +599,30 @@ fun AnimatedVisibilityScope.SettingsDialog(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Speed, contentDescription = null, tint = AmberGlow, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Default.Speed, contentDescription = null, tint = LoaderHorrorRed, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
-                            Text("Frame Rate Cap", style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp), color = BoneParchment)
+                            Text(
+                                "FRAME RATE",
+                                style = TextStyle(
+                                    fontFamily = BarlowCondensedFontFamily,
+                                    fontStyle = FontStyle.Normal,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 15.sp,
+                                    letterSpacing = 1.6.sp,
+                                    color = LoaderHorrorWhite
+                                )
+                            )
                         }
                         Text(
-                            text = "Screen Max: ${uiState.maxDisplayHz} Hz",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (uiState.maxDisplayHz >= 90) EscapeEmerald else AshGray
+                            text = "SCREEN MAX: ${uiState.maxDisplayHz} HZ",
+                            style = TextStyle(
+                                fontFamily = BarlowCondensedFontFamily,
+                                fontStyle = FontStyle.Normal,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 11.5.sp,
+                                letterSpacing = 1.2.sp,
+                                color = if (uiState.maxDisplayHz >= 90) com.example.ui.theme.HorrorSafeGreen else LoaderHorrorMuted
+                            )
                         )
                     }
 
@@ -608,21 +633,21 @@ fun AnimatedVisibilityScope.SettingsDialog(
                         TargetFps.entries.forEach { fps ->
                             val selected = uiState.targetFps == fps
                             val supported = uiState.maxDisplayHz >= fps.hz - 5
-                            val fpsShape = RoundedCornerShape(10.dp)
+                            val fpsShape = RoundedCornerShape(3.dp)
                             val chipBg by animateColorAsState(
-                                targetValue = if (selected) WaxSealCrimson else ManorVoid.copy(alpha = 0.72f),
+                                targetValue = if (selected) LoaderHorrorRedDark.copy(alpha = 0.72f) else LoaderTealVoid.copy(alpha = 0.65f),
                                 animationSpec = ManorMotion.colorTween,
                                 label = "fps_bg"
                             )
                             val chipBorder by animateColorAsState(
-                                targetValue = if (selected) RivetBronze else OxidizedIronBorder.copy(alpha = if (supported) 0.75f else 0.35f),
+                                targetValue = if (selected) LoaderHorrorRed else com.example.ui.theme.HorrorTealBorder.copy(alpha = if (supported) 0.90f else 0.45f),
                                 animationSpec = ManorMotion.colorTween,
                                 label = "fps_border"
                             )
                             Surface(
                                 shape = fpsShape,
                                 color = chipBg,
-                                border = BorderStroke(1.2.dp, chipBorder),
+                                border = BorderStroke(1.dp, chipBorder),
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(48.dp)
@@ -637,17 +662,25 @@ fun AnimatedVisibilityScope.SettingsDialog(
                                 ) {
                                     Text(
                                         text = "${fps.hz} FPS",
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontSize = 11.sp,
+                                        style = TextStyle(
+                                            fontFamily = BarlowCondensedFontFamily,
+                                            fontStyle = FontStyle.Normal,
+                                            fontSize = 14.sp,
+                                            letterSpacing = 1.6.sp,
                                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                                         ),
-                                        color = if (selected) BoneParchment else if (supported) AshGray else AshGray.copy(alpha = 0.45f)
+                                        color = if (selected) LoaderHorrorWhite else if (supported) LoaderHorrorMuted else LoaderHorrorMuted.copy(alpha = 0.45f)
                                     )
                                     if (!supported) {
                                         Text(
-                                            text = "Not Native",
-                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
-                                            color = AshGray.copy(alpha = 0.45f)
+                                            text = "NOT NATIVE",
+                                            style = TextStyle(
+                                                fontFamily = BarlowCondensedFontFamily,
+                                                fontStyle = FontStyle.Normal,
+                                                fontSize = 9.5.sp,
+                                                letterSpacing = 1.sp
+                                            ),
+                                            color = LoaderHorrorMuted.copy(alpha = 0.50f)
                                         )
                                     }
                                 }
@@ -661,17 +694,37 @@ fun AnimatedVisibilityScope.SettingsDialog(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("Look Sensitivity", style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp), color = BoneParchment)
-                        Text("${(uiState.lookSensitivity * 100).roundToInt()}%", style = MaterialTheme.typography.labelSmall, color = AmberGlow)
+                        Text(
+                            "LOOK SPEED",
+                            style = TextStyle(
+                                fontFamily = BarlowCondensedFontFamily,
+                                fontStyle = FontStyle.Normal,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 15.sp,
+                                letterSpacing = 1.6.sp,
+                                color = LoaderHorrorWhite
+                            )
+                        )
+                        Text(
+                            "${(uiState.lookSensitivity * 100).roundToInt()}%",
+                            style = TextStyle(
+                                fontFamily = BarlowCondensedFontFamily,
+                                fontStyle = FontStyle.Normal,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp,
+                                letterSpacing = 1.sp,
+                                color = LoaderHorrorRed
+                            )
+                        )
                     }
                     Slider(
                         value = uiState.lookSensitivity,
                         onValueChange = onSensitivityChange,
                         valueRange = 0.4f..2.2f,
                         colors = SliderDefaults.colors(
-                            thumbColor = AmberGlow,
-                            activeTrackColor = WaxSealCrimson,
-                            inactiveTrackColor = ManorSurface
+                            thumbColor = LoaderHorrorWhite,
+                            activeTrackColor = LoaderHorrorRed,
+                            inactiveTrackColor = LoaderTealMist.copy(alpha = 0.55f)
                         )
                     )
                 }
@@ -681,17 +734,37 @@ fun AnimatedVisibilityScope.SettingsDialog(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("SFX Volume", style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp), color = BoneParchment)
-                        Text("${(uiState.sfxVolume * 100).roundToInt()}%", style = MaterialTheme.typography.labelSmall, color = AmberGlow)
+                        Text(
+                            "SOUND EFFECTS",
+                            style = TextStyle(
+                                fontFamily = BarlowCondensedFontFamily,
+                                fontStyle = FontStyle.Normal,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 15.sp,
+                                letterSpacing = 1.6.sp,
+                                color = LoaderHorrorWhite
+                            )
+                        )
+                        Text(
+                            "${(uiState.sfxVolume * 100).roundToInt()}%",
+                            style = TextStyle(
+                                fontFamily = BarlowCondensedFontFamily,
+                                fontStyle = FontStyle.Normal,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp,
+                                letterSpacing = 1.sp,
+                                color = LoaderHorrorRed
+                            )
+                        )
                     }
                     Slider(
                         value = uiState.sfxVolume,
                         onValueChange = onSfxVolumeChange,
                         valueRange = 0f..1f,
                         colors = SliderDefaults.colors(
-                            thumbColor = AmberGlow,
-                            activeTrackColor = WaxSealCrimson,
-                            inactiveTrackColor = ManorSurface
+                            thumbColor = LoaderHorrorWhite,
+                            activeTrackColor = LoaderHorrorRed,
+                            inactiveTrackColor = LoaderTealMist.copy(alpha = 0.55f)
                         )
                     )
                 }
@@ -702,41 +775,61 @@ fun AnimatedVisibilityScope.SettingsDialog(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, tint = AgedParchment, modifier = Modifier.size(16.dp))
+                            Icon(Icons.AutoMirrored.Filled.VolumeUp, contentDescription = null, tint = LoaderHorrorMuted, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(5.dp))
-                            Text("Music & Chase Audio", style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp), color = BoneParchment)
+                            Text(
+                                "MUSIC & CHASE SOUND",
+                                style = TextStyle(
+                                    fontFamily = BarlowCondensedFontFamily,
+                                    fontStyle = FontStyle.Normal,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 15.sp,
+                                    letterSpacing = 1.6.sp,
+                                    color = LoaderHorrorWhite
+                                )
+                            )
                         }
-                        Text("${(uiState.musicVolume * 100).roundToInt()}%", style = MaterialTheme.typography.labelSmall, color = AmberGlow)
+                        Text(
+                            "${(uiState.musicVolume * 100).roundToInt()}%",
+                            style = TextStyle(
+                                fontFamily = BarlowCondensedFontFamily,
+                                fontStyle = FontStyle.Normal,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.sp,
+                                letterSpacing = 1.sp,
+                                color = LoaderHorrorRed
+                            )
+                        )
                     }
                     Slider(
                         value = uiState.musicVolume,
                         onValueChange = onMusicVolumeChange,
                         valueRange = 0f..1f,
                         colors = SliderDefaults.colors(
-                            thumbColor = AmberGlow,
-                            activeTrackColor = WaxSealCrimson,
-                            inactiveTrackColor = ManorSurface
+                            thumbColor = LoaderHorrorWhite,
+                            activeTrackColor = LoaderHorrorRed,
+                            inactiveTrackColor = LoaderTealMist.copy(alpha = 0.55f)
                         )
                     )
                 }
 
-                val musicRowShape = RoundedCornerShape(12.dp)
+                val musicRowShape = RoundedCornerShape(3.dp)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(musicRowShape)
-                        .background(ManorVoid.copy(alpha = 0.56f))
+                        .background(LoaderTealVoid.copy(alpha = 0.65f))
                         .border(
                             1.dp,
-                            if (!uiState.gameplayMusicEnabled) RivetBronze else OxidizedIronBorder.copy(alpha = 0.55f),
+                            if (!uiState.gameplayMusicEnabled) LoaderHorrorRed.copy(alpha = 0.65f) else com.example.ui.theme.HorrorTealBorder,
                             musicRowShape
                         )
                         .tactileSpringClickable(pressedScale = 0.98f) {
                             onGameplayMusicEnabledChange(!uiState.gameplayMusicEnabled)
                         }
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -745,8 +838,8 @@ fun AnimatedVisibilityScope.SettingsDialog(
                     ) {
                         Icon(
                             imageVector = if (uiState.gameplayMusicEnabled) Icons.Default.MusicNote else Icons.Default.MusicOff,
-                            contentDescription = if (uiState.gameplayMusicEnabled) "In-game music enabled" else "In-game music muted",
-                            tint = if (uiState.gameplayMusicEnabled) AmberGlow else AgedParchment,
+                            contentDescription = if (uiState.gameplayMusicEnabled) "Game music on" else "Game music off",
+                            tint = if (uiState.gameplayMusicEnabled) LoaderHorrorRed else LoaderHorrorMuted,
                             modifier = Modifier.size(18.dp)
                         )
                         Column {
@@ -755,30 +848,44 @@ fun AnimatedVisibilityScope.SettingsDialog(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Text(
-                                    text = "In-Game Music",
-                                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 13.5.sp),
-                                    color = BoneParchment
+                                    text = "GAME MUSIC",
+                                    style = TextStyle(
+                                        fontFamily = BarlowCondensedFontFamily,
+                                        fontStyle = FontStyle.Normal,
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 15.sp,
+                                        letterSpacing = 1.4.sp,
+                                        color = LoaderHorrorWhite
+                                    )
                                 )
                                 Surface(
-                                    shape = RoundedCornerShape(5.dp),
-                                    color = AmberGlow.copy(alpha = 0.16f),
-                                    border = BorderStroke(0.75.dp, AmberGlow.copy(alpha = 0.65f))
+                                    shape = RoundedCornerShape(2.dp),
+                                    color = LoaderHorrorRedDark.copy(alpha = 0.45f),
+                                    border = BorderStroke(0.75.dp, LoaderHorrorRed.copy(alpha = 0.65f))
                                 ) {
                                     Text(
                                         text = "OFF RECOMMENDED",
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontSize = 8.5.sp,
-                                            fontWeight = FontWeight.Bold
+                                        style = TextStyle(
+                                            fontFamily = BarlowCondensedFontFamily,
+                                            fontStyle = FontStyle.Normal,
+                                            fontSize = 9.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            letterSpacing = 1.sp
                                         ),
-                                        color = AmberGlow,
+                                        color = LoaderHorrorWhite,
                                         modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.5.dp)
                                     )
                                 }
                             }
                             Text(
-                                text = if (uiState.gameplayMusicEnabled) "Background music plays in-game" else "Gameplay muted (lobby music stays on)",
-                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 11.sp),
-                                color = AshGray
+                                text = if (uiState.gameplayMusicEnabled) "Music plays during the game" else "Muted during game (menu music stays on)",
+                                style = TextStyle(
+                                    fontFamily = BarlowCondensedFontFamily,
+                                    fontStyle = FontStyle.Normal,
+                                    fontSize = 12.sp,
+                                    letterSpacing = 0.6.sp
+                                ),
+                                color = LoaderHorrorMuted
                             )
                         }
                     }
@@ -786,10 +893,10 @@ fun AnimatedVisibilityScope.SettingsDialog(
                         checked = uiState.gameplayMusicEnabled,
                         onCheckedChange = onGameplayMusicEnabledChange,
                         colors = SwitchDefaults.colors(
-                            checkedThumbColor = InkCharcoal,
-                            checkedTrackColor = AmberGlow,
-                            uncheckedThumbColor = AshGray,
-                            uncheckedTrackColor = ManorCharcoal
+                            checkedThumbColor = LoaderHorrorWhite,
+                            checkedTrackColor = LoaderHorrorRed,
+                            uncheckedThumbColor = LoaderHorrorMuted,
+                            uncheckedTrackColor = LoaderTealDeep
                         ),
                         modifier = Modifier.testTag("settings_gameplay_music_switch")
                     )
@@ -805,14 +912,14 @@ fun AnimatedVisibilityScope.SettingsDialog(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .size(48.dp)
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(3.dp))
                                 .tactileSpringClickable { onSecretModClick() }
                                 .testTag("secret_mod_menu_button")
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Key,
-                                contentDescription = "Archive key",
-                                tint = AgedParchment.copy(alpha = 0.45f),
+                                contentDescription = "Secret key",
+                                tint = LoaderHorrorMuted.copy(alpha = 0.45f),
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -820,13 +927,24 @@ fun AnimatedVisibilityScope.SettingsDialog(
 
                     ForgedActionButton(
                         onClick = onDismiss,
-                        containerColor = WaxSealCrimson,
-                        borderColor = RivetBronze,
+                        containerColor = LoaderHorrorRedDark.copy(alpha = 0.85f),
+                        borderColor = LoaderHorrorRed,
+                        contentColor = LoaderHorrorWhite,
+                        cornerRadius = 3.dp,
                         minHeight = 48.dp,
                         contentPadding = PaddingValues(horizontal = 24.dp, vertical = 8.dp),
-                        modifier = Modifier.widthIn(min = 130.dp)
+                        modifier = Modifier.widthIn(min = 136.dp)
                     ) {
-                        Text("SAVE & CLOSE", style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            "SAVE & CLOSE",
+                            style = TextStyle(
+                                fontFamily = BarlowCondensedFontFamily,
+                                fontStyle = FontStyle.Normal,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp,
+                                letterSpacing = 1.8.sp
+                            )
+                        )
                     }
                 }
             }
@@ -842,7 +960,7 @@ fun AnimatedVisibilityScope.HowToEscapeDialog(onDismiss: () -> Unit) {
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .fillMaxSize()
-            .background(ManorVoid.copy(alpha = 0.80f))
+            .background(LoaderTealVoid.copy(alpha = 0.84f))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -851,8 +969,10 @@ fun AnimatedVisibilityScope.HowToEscapeDialog(onDismiss: () -> Unit) {
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(20.dp)
     ) {
-        WornParchmentPanel(
-            showCornerTacks = true,
+        RustedIronPanel(
+            borderColor = com.example.ui.theme.HorrorTealBorderBright,
+            showRivets = false,
+            cornerRadius = 5.dp,
             modifier = Modifier
                 .animateEnterExit(
                     enter = ManorMotion.dialogCardEnter,
@@ -878,12 +998,18 @@ fun AnimatedVisibilityScope.HowToEscapeDialog(onDismiss: () -> Unit) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "SURVIVOR'S LEDGER",
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = InkCharcoal
+                        text = "HOW TO ESCAPE",
+                        style = TextStyle(
+                            fontFamily = BarlowCondensedFontFamily,
+                            fontStyle = FontStyle.Normal,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 26.sp,
+                            letterSpacing = 2.6.sp,
+                            color = LoaderHorrorRed
+                        )
                     )
                     TactileIconButton(onClick = onDismiss) {
-                        Icon(Icons.Default.Close, contentDescription = "Close guide", tint = WaxSealCrimson)
+                        Icon(Icons.Default.Close, contentDescription = "Close guide", tint = LoaderHorrorWhite)
                     }
                 }
 
@@ -891,37 +1017,47 @@ fun AnimatedVisibilityScope.HowToEscapeDialog(onDismiss: () -> Unit) {
 
                 GuideRow(
                     Icons.Default.Key,
-                    "Two Escape Routes",
-                    "Front Door: Front Door Padlock Key, Crowbar, Basement Fuse & Cutting Pliers. Backyard Gate: Heavy Wrench & Backyard Gate Key."
+                    "TWO WAYS OUT",
+                    "Front Door: Padlock Key, Crowbar, Basement Fuse & Pliers. Backyard Gate: Heavy Wrench & Gate Key."
                 )
                 GuideRow(
                     Icons.Default.DoorFront,
-                    "Throw & Defend",
-                    "Throw held items (Throw / F) to draw Haseeb elsewhere. Use Pepper Spray or Shock Taser (Use / Space) to stun him."
+                    "THROW & STUN",
+                    "Throw held items (Throw / F) to distract Haseeb. Use Pepper Spray or Taser (Use / Space) to stun him."
                 )
                 GuideRow(
                     Icons.Default.NightShelter,
-                    "Traps & Hiding",
-                    "Bear traps snap shut on contact. Do not slip under beds or inside wardrobes while Haseeb has line of sight."
+                    "TRAPS & HIDING",
+                    "Watch out for bear traps. Do not hide under beds or inside closets while Haseeb can see you."
                 )
                 GuideRow(
                     Icons.Default.FlashlightOn,
-                    "Controls",
-                    "Touch: Left Move / Right Look. Keyboard: WASD, E Interact, F Throw, Space Use Tool, C Crouch, T Torch."
+                    "CONTROLS",
+                    "Touch: Left Move / Right Look. Keyboard: WASD, E Use, F Throw, Space Tool, C Crouch, T Light."
                 )
 
                 Spacer(modifier = Modifier.height(2.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     ForgedActionButton(
                         onClick = onDismiss,
-                        containerColor = WaxSealCrimson,
-                        borderColor = ParchmentBurnEdge,
-                        contentColor = BoneParchment,
+                        containerColor = LoaderHorrorRedDark.copy(alpha = 0.85f),
+                        borderColor = LoaderHorrorRed,
+                        contentColor = LoaderHorrorWhite,
+                        cornerRadius = 3.dp,
                         minHeight = 48.dp,
                         contentPadding = PaddingValues(horizontal = 24.dp, vertical = 8.dp),
                         modifier = Modifier.widthIn(min = 128.dp)
                     ) {
-                        Text("UNDERSTOOD", style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            "GOT IT",
+                            style = TextStyle(
+                                fontFamily = BarlowCondensedFontFamily,
+                                fontStyle = FontStyle.Normal,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp,
+                                letterSpacing = 1.8.sp
+                            )
+                        )
                     }
                 }
             }
@@ -932,10 +1068,30 @@ fun AnimatedVisibilityScope.HowToEscapeDialog(onDismiss: () -> Unit) {
 @Composable
 private fun GuideRow(icon: ImageVector, title: String, desc: String) {
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
-        Icon(icon, contentDescription = null, tint = WaxSealCrimson, modifier = Modifier.padding(top = 2.dp).size(20.dp))
+        Icon(icon, contentDescription = null, tint = LoaderHorrorRed, modifier = Modifier.padding(top = 2.dp).size(20.dp))
         Column {
-            Text(title, style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.5.sp), color = InkCharcoal)
-            Text(desc, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 17.sp), color = InkSepia)
+            Text(
+                title,
+                style = TextStyle(
+                    fontFamily = BarlowCondensedFontFamily,
+                    fontStyle = FontStyle.Normal,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.5.sp,
+                    letterSpacing = 1.4.sp,
+                    color = LoaderHorrorWhite
+                )
+            )
+            Text(
+                desc,
+                style = TextStyle(
+                    fontFamily = BarlowCondensedFontFamily,
+                    fontStyle = FontStyle.Normal,
+                    fontSize = 13.5.sp,
+                    lineHeight = 18.sp,
+                    letterSpacing = 0.4.sp,
+                    color = LoaderHorrorMuted
+                )
+            )
         }
     }
 }

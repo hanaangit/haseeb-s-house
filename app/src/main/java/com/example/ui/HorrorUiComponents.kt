@@ -194,9 +194,9 @@ fun Modifier.tactileSpringClickable(
 @Composable
 fun RustedIronPanel(
     modifier: Modifier = Modifier,
-    borderColor: Color = OxidizedIronBorder,
-    showRivets: Boolean = true,
-    cornerRadius: Dp = 14.dp,
+    borderColor: Color = com.example.ui.theme.HorrorTealBorderBright,
+    showRivets: Boolean = false,
+    cornerRadius: Dp = 5.dp,
     content: @Composable BoxScope.() -> Unit
 ) {
     val shape = RoundedCornerShape(cornerRadius)
@@ -207,58 +207,36 @@ fun RustedIronPanel(
                 drawRect(
                     brush = Brush.verticalGradient(
                         colors = listOf(
-                            ManorSurface.copy(alpha = 0.96f),
-                            ManorCharcoal.copy(alpha = 0.96f),
-                            Color(0xFF120D0C).copy(alpha = 0.97f)
+                            com.example.ui.theme.HorrorPanelSurface.copy(alpha = 0.96f),
+                            com.example.ui.theme.HorrorPanelDark.copy(alpha = 0.97f),
+                            com.example.ui.theme.HorrorVoid.copy(alpha = 0.98f)
                         )
                     )
                 )
-                val stripeCount = 10
-                for (i in 0 until stripeCount) {
-                    val y = (size.height / stripeCount) * i + 3f
-                    drawLine(
-                        color = if (i % 2 == 0) OxidizedIronHighlight.copy(alpha = 0.08f) else ManorVoid.copy(alpha = 0.28f),
-                        start = Offset(0f, y),
-                        end = Offset(size.width, y),
-                        strokeWidth = 1.2f
-                    )
-                }
                 drawRect(
                     brush = Brush.radialGradient(
-                        colors = listOf(BloodRust.copy(alpha = 0.14f), Color.Transparent),
-                        center = Offset(0f, 0f),
-                        radius = size.maxDimension * 0.55f
+                        colors = listOf(
+                            com.example.ui.theme.HorrorTealMist.copy(alpha = 0.24f),
+                            Color.Transparent
+                        ),
+                        center = Offset(size.width * 0.5f, 0f),
+                        radius = size.maxDimension * 0.65f
                     )
                 )
-                val inset = 4.dp.toPx()
-                val innerRadius = (cornerRadius - 3.dp).coerceAtLeast(4.dp).toPx()
-                drawRoundRect(
-                    color = borderColor.copy(alpha = 0.42f),
-                    topLeft = Offset(inset, inset),
-                    size = Size(
-                        (size.width - inset * 2f).coerceAtLeast(0f),
-                        (size.height - inset * 2f).coerceAtLeast(0f)
+                // Thin crimson top accent hairline
+                drawRect(
+                    brush = Brush.horizontalGradient(
+                        0.00f to Color.Transparent,
+                        0.20f to com.example.ui.theme.HorrorBloodDim.copy(alpha = 0.65f),
+                        0.50f to com.example.ui.theme.HorrorBlood.copy(alpha = 0.85f),
+                        0.80f to com.example.ui.theme.HorrorBloodDim.copy(alpha = 0.65f),
+                        1.00f to Color.Transparent
                     ),
-                    cornerRadius = CornerRadius(innerRadius, innerRadius),
-                    style = Stroke(width = 1.dp.toPx())
+                    topLeft = Offset.Zero,
+                    size = Size(size.width, 1.8.dp.toPx())
                 )
-                if (showRivets && size.width > 56f && size.height > 56f) {
-                    val rOffset = 11.dp.toPx()
-                    val rivetRadius = 2.4.dp.toPx()
-                    val corners = listOf(
-                        Offset(rOffset, rOffset),
-                        Offset(size.width - rOffset, rOffset),
-                        Offset(rOffset, size.height - rOffset),
-                        Offset(size.width - rOffset, size.height - rOffset)
-                    )
-                    for (c in corners) {
-                        drawCircle(ManorVoid.copy(alpha = 0.85f), radius = rivetRadius + 1f, center = c + Offset(0.8f, 0.8f))
-                        drawCircle(RivetBronze.copy(alpha = 0.88f), radius = rivetRadius, center = c)
-                        drawCircle(AmberGlow.copy(alpha = 0.45f), radius = rivetRadius * 0.45f, center = c - Offset(0.7f, 0.7f))
-                    }
-                }
             }
-            .border(1.5.dp, borderColor, shape),
+            .border(1.dp, borderColor.copy(alpha = 0.68f), shape),
         content = content
     )
 }
@@ -266,74 +244,15 @@ fun RustedIronPanel(
 @Composable
 fun WornParchmentPanel(
     modifier: Modifier = Modifier,
-    showCornerTacks: Boolean = true,
-    cornerRadius: Dp = 14.dp,
+    showCornerTacks: Boolean = false,
+    cornerRadius: Dp = 5.dp,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val shape = RoundedCornerShape(cornerRadius)
-    Box(
-        modifier = modifier
-            .clip(shape)
-            .drawBehind {
-                drawRect(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            AgedParchmentLight,
-                            AgedParchment,
-                            ScorchedVellum
-                        ),
-                        center = Offset(size.width * 0.46f, size.height * 0.42f),
-                        radius = size.maxDimension * 0.78f
-                    )
-                )
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            ParchmentBurnEdge.copy(alpha = 0.28f),
-                            Color.Transparent,
-                            Color.Transparent,
-                            ParchmentBurnEdge.copy(alpha = 0.34f)
-                        )
-                    )
-                )
-                val lineSpacing = 22.dp.toPx()
-                var y = 26.dp.toPx()
-                while (y < size.height - 16.dp.toPx()) {
-                    drawLine(
-                        color = InkCharcoal.copy(alpha = 0.065f),
-                        start = Offset(12.dp.toPx(), y),
-                        end = Offset(size.width - 12.dp.toPx(), y),
-                        strokeWidth = 1f
-                    )
-                    y += lineSpacing
-                }
-                val inset = 5.dp.toPx()
-                val innerRadius = (cornerRadius - 3.dp).coerceAtLeast(4.dp).toPx()
-                drawRoundRect(
-                    color = ParchmentBurnEdge.copy(alpha = 0.55f),
-                    topLeft = Offset(inset, inset),
-                    size = Size(
-                        (size.width - inset * 2f).coerceAtLeast(0f),
-                        (size.height - inset * 2f).coerceAtLeast(0f)
-                    ),
-                    cornerRadius = CornerRadius(innerRadius, innerRadius),
-                    style = Stroke(width = 1.dp.toPx())
-                )
-                if (showCornerTacks && size.width > 56f && size.height > 56f) {
-                    val tOff = 12.dp.toPx()
-                    val r = 2.6.dp.toPx()
-                    listOf(
-                        Offset(tOff, tOff),
-                        Offset(size.width - tOff, tOff),
-                        Offset(tOff, size.height - tOff),
-                        Offset(size.width - tOff, size.height - tOff)
-                    ).forEach { pt ->
-                        drawCircle(InkCharcoal.copy(alpha = 0.55f), radius = r + 1f, center = pt + Offset(0.8f, 0.8f))
-                        drawCircle(OxidizedIronBorder, radius = r, center = pt)
-                    }
-                }
-            }
-            .border(1.8.dp, ParchmentBurnEdge, shape),
+    RustedIronPanel(
+        modifier = modifier,
+        borderColor = com.example.ui.theme.HorrorTealBorderBright,
+        showRivets = false,
+        cornerRadius = cornerRadius,
         content = content
     )
 }
@@ -342,26 +261,25 @@ fun WornParchmentPanel(
 fun ForgedActionButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    containerColor: Color = WaxSealCrimson,
-    borderColor: Color = RivetBronze,
-    contentColor: Color = BoneParchment,
+    containerColor: Color = com.example.ui.theme.HorrorBloodDark.copy(alpha = 0.82f),
+    borderColor: Color = com.example.ui.theme.HorrorBlood,
+    contentColor: Color = com.example.ui.theme.HorrorTextWhite,
     minHeight: Dp = 48.dp,
-    cornerRadius: Dp = 12.dp,
+    cornerRadius: Dp = 3.dp,
     contentPadding: PaddingValues = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
     content: @Composable RowScope.() -> Unit
 ) {
     val shape: Shape = RoundedCornerShape(cornerRadius)
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val pressScale = rememberTactileScale(interactionSource, pressedScale = 0.935f)
-    val animContainer by animateColorAsState(containerColor, ManorMotion.colorTween, label = "btn_bg")
+    val pressScale = rememberTactileScale(interactionSource, pressedScale = 0.95f)
+    val animContainer by animateColorAsState(
+        targetValue = if (isPressed) com.example.ui.theme.HorrorBlood.copy(alpha = 0.88f) else containerColor,
+        animationSpec = ManorMotion.colorTween,
+        label = "btn_bg"
+    )
     val animBorder by animateColorAsState(borderColor, ManorMotion.colorTween, label = "btn_border")
     val animContent by animateColorAsState(contentColor, ManorMotion.colorTween, label = "btn_fg")
-    val pressHighlight by animateFloatAsState(
-        targetValue = if (isPressed) 0.20f else 0.11f,
-        animationSpec = tween(120),
-        label = "btn_sheen"
-    )
     val haptics = LocalHapticFeedback.current
 
     Surface(
@@ -373,7 +291,7 @@ fun ForgedActionButton(
         shape = shape,
         color = animContainer,
         contentColor = animContent,
-        border = BorderStroke(1.3.dp, animBorder),
+        border = BorderStroke(1.dp, animBorder.copy(alpha = 0.85f)),
         modifier = modifier
             .heightIn(min = minHeight)
             .graphicsLayer {
@@ -386,29 +304,6 @@ fun ForgedActionButton(
             horizontalArrangement = Arrangement.Center,
             modifier = Modifier
                 .fillMaxWidth()
-                .drawBehind {
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = pressHighlight),
-                                Color.Transparent,
-                                ManorVoid.copy(alpha = 0.28f)
-                            )
-                        )
-                    )
-                    val inset = 3.dp.toPx()
-                    val innerR = (cornerRadius - 2.dp).coerceAtLeast(4.dp).toPx()
-                    drawRoundRect(
-                        color = animBorder.copy(alpha = 0.35f),
-                        topLeft = Offset(inset, inset),
-                        size = Size(
-                            (size.width - inset * 2f).coerceAtLeast(0f),
-                            (size.height - inset * 2f).coerceAtLeast(0f)
-                        ),
-                        cornerRadius = CornerRadius(innerR, innerR),
-                        style = Stroke(width = 0.8.dp.toPx())
-                    )
-                }
                 .padding(contentPadding),
             content = content
         )
@@ -419,22 +314,26 @@ fun ForgedActionButton(
 fun WaxSealStamp(
     text: String,
     modifier: Modifier = Modifier,
-    sealColor: Color = WaxSealCrimson,
-    borderColor: Color = RivetBronze,
-    textColor: Color = BoneParchment
+    sealColor: Color = com.example.ui.theme.HorrorBloodDark.copy(alpha = 0.72f),
+    borderColor: Color = com.example.ui.theme.HorrorBlood.copy(alpha = 0.85f),
+    textColor: Color = com.example.ui.theme.HorrorTextWhite
 ) {
     Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = sealColor.copy(alpha = 0.92f),
+        shape = RoundedCornerShape(3.dp),
+        color = sealColor,
         border = BorderStroke(1.dp, borderColor),
         modifier = modifier
     ) {
         Text(
             text = text,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontFamily = com.example.ui.theme.BarlowCondensedFontFamily,
+                fontStyle = androidx.compose.ui.text.font.FontStyle.Normal,
+                fontSize = 11.5.sp
+            ),
             color = textColor,
-            letterSpacing = 1.3.sp,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+            letterSpacing = 2.4.sp,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
         )
     }
 }
@@ -444,6 +343,6 @@ fun ParchmentDivider(modifier: Modifier = Modifier) {
     HorizontalDivider(
         modifier = modifier,
         thickness = 1.dp,
-        color = ParchmentBurnEdge.copy(alpha = 0.42f)
+        color = com.example.ui.theme.HorrorTealBorder.copy(alpha = 0.65f)
     )
 }

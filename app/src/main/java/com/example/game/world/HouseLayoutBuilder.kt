@@ -203,7 +203,7 @@ object HouseLayoutBuilder {
             rugTops.add(FloorSupport(minX, maxX, minZ, maxZ, floorY + 0.002f + height))
         }
 
-        val roomCutsX = floatArrayOf(-11.38f, -6.12f, -5.88f, -4.72f, -4.48f, -3.32f, -3.08f, -2.84f, -1.16f, 1.20f, 2.88f, 3.08f, 3.32f, 4.48f, 4.72f, 5.88f, 6.12f, 11.38f)
+        val roomCutsX = floatArrayOf(-11.38f, -6.12f, -5.88f, -4.72f, -4.48f, -3.32f, -3.08f, -2.98f, -2.84f, -1.16f, -1.02f, 1.06f, 1.20f, 2.88f, 3.02f, 3.08f, 3.32f, 4.48f, 4.72f, 5.88f, 6.12f, 11.38f)
         val roomCutsZ = floatArrayOf(-8.88f, -6.05f, -1.60f, -1.12f, -0.88f, 1.08f, 1.32f, 1.88f, 2.12f, 3.00f, 9.38f)
 
         fun addFloorSlab(
@@ -869,7 +869,7 @@ object HouseLayoutBuilder {
         addCeilingPendantLamp(0.0f, 2.78f, -4.80f)
         addWallSconce(-1.158f, 2.40f, 0.70f, "WEST")
         addHollowCabinetUnit(1.8f, 0.0f, 7.6f, 2.9f, 0.82f, 9.1f, openFace = "WEST", midShelfY = 0.40f)
-        cabinets.add(DoorEntity("cab_foyer_console", "Foyer Console Cabinet", Vec3(1.80f, 0.05f, 7.68f), 1.34f, 0.70f, 0.05f, -90f, -198f, woodColor = TINT_WARM_WOOD))
+        cabinets.add(DoorEntity("cab_foyer_console", "Hall Cabinet", Vec3(1.80f, 0.05f, 7.68f), 1.34f, 0.70f, 0.05f, -90f, -198f, woodColor = TINT_WARM_WOOD))
         addPottedPlant(2.55f, 0.0f, 6.85f, scale = 0.95f)
         // Victorian turned mahogany coat & umbrella stand near Front Door West side
         DetailedFurnitureBuilder.addHallTreeStand(mesh, colliders, -2.65f, 0.0f, 8.65f)
@@ -2514,7 +2514,7 @@ object HouseLayoutBuilder {
             pos.x < -3.2f && pos.z < 1.2f -> "Bathroom"
             pos.x > 3.2f && pos.z >= 1.2f -> "Kitchen & Dining"
             pos.x > 3.2f && pos.z < 1.2f -> "Study"
-            pos.z >= 1.2f -> "Main Foyer"
+            pos.z >= 1.2f -> "Main Hall"
             else -> "North Hallway"
         }
         return room to "Ground Floor"

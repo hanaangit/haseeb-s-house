@@ -74,6 +74,7 @@ import com.example.game.model.DifficultyLevel
 import com.example.game.model.HudUiState
 import com.example.game.model.TargetFps
 import com.example.game.render.MenuHaseebGLSurfaceView
+import androidx.compose.ui.draw.clip
 import com.example.ui.theme.BarlowCondensedFontFamily
 import com.example.ui.theme.RoadRageFontFamily
 import kotlin.math.sin
@@ -258,7 +259,7 @@ fun TitleScreen(
             val leftWidth = if (isCompactWidth) maxWidth * 0.44f else (maxWidth * 0.35f).coerceIn(255.dp, 360.dp)
             val rightWidth = if (isCompactWidth) maxWidth * 0.40f else (maxWidth * 0.28f).coerceIn(210.dp, 285.dp)
 
-            // Left Column: Jagged Blood-Red Brush Title + Stark Upright White Menu Stack
+            // Left Column: Blood-Red Condensed Horror Title + Stark Upright White Menu Stack
             AnimatedVisibility(
                 visible = !isStartupLoading,
                 enter = fadeIn(tween(300, easing = FastOutSlowInEasing)) +
@@ -305,22 +306,23 @@ fun TitleScreen(
                             letterSpacing = 2.sp,
                             color = HorrorRed.copy(alpha = 0.98f * glowAlpha),
                             shadow = Shadow(
-                                color = HorrorRedDark.copy(alpha = 0.92f),
-                                offset = Offset(3f, 4f),
-                                blurRadius = 18f
+                                color = HorrorRedDark.copy(alpha = 0.95f),
+                                offset = Offset(2f, 4f),
+                                blurRadius = 20f
                             )
                         ),
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Clip
                     )
 
-                    Spacer(modifier = Modifier.height(if (isCompactWidth) 16.dp else 22.dp))
+                    Spacer(modifier = Modifier.height(if (isCompactWidth) 18.dp else 24.dp))
 
-                    // Stark upright white horror menu stack (matching reference image: PLAY / OPTIONS / EXIT feel)
+                    // Stark upright white horror menu stack with very slight corner rounding
                     Column(
-                        verticalArrangement = Arrangement.spacedBy(0.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 6.dp)
+                            .padding(start = 2.dp)
                     ) {
                         AnimatedVisibility(
                             visible = uiState.hasSavedRun,
@@ -371,24 +373,6 @@ fun TitleScreen(
                                 .testTag("settings_button"),
                             onClick = onOpenSettings
                         )
-
-                        AnimatedVisibility(
-                            visible = uiState.hasWatchedIntro,
-                            enter = fadeIn(tween(180)) + expandVertically(),
-                            exit = fadeOut(tween(130)) + shrinkVertically()
-                        ) {
-                            RawHorrorMenuItem(
-                                label = "REPLAY INTRO",
-                                subtitle = null,
-                                baseColor = HorrorMuted,
-                                isPrimary = false,
-                                isSmall = true,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("watch_intro_button"),
-                                onClick = onWatchIntroAgain
-                            )
-                        }
                     }
                 }
             }
@@ -507,6 +491,43 @@ fun TitleScreen(
                         switchTag = "gameplay_music_switch",
                         onClick = { onGameplayMusicEnabledChange(!uiState.gameplayMusicEnabled) }
                     )
+
+                    AnimatedVisibility(
+                        visible = uiState.hasWatchedIntro,
+                        enter = fadeIn(tween(180)) + expandVertically(),
+                        exit = fadeOut(tween(130)) + shrinkVertically()
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.End,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth(0.75f)
+                                    .height(1.dp)
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            0.00f to Color.Transparent,
+                                            1.00f to HorrorWhite.copy(alpha = 0.22f)
+                                        )
+                                    )
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            RawHorrorMenuItem(
+                                label = "REPLAY INTRO",
+                                subtitle = null,
+                                baseColor = HorrorWhite.copy(alpha = 0.80f),
+                                isPrimary = false,
+                                isSmall = true,
+                                alignEnd = true,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("watch_intro_button"),
+                                onClick = onWatchIntroAgain
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -557,13 +578,15 @@ private fun RawHorrorMenuItem(
     baseColor: Color,
     isPrimary: Boolean,
     isSmall: Boolean = false,
+    alignEnd: Boolean = false,
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    val itemShape = RoundedCornerShape(3.dp)
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val shiftX by animateFloatAsState(
-        targetValue = if (pressed) 10f else 0f,
+        targetValue = if (pressed) (if (alignEnd) -8f else 8f) else 0f,
         animationSpec = spring(dampingRatio = 0.72f, stiffness = 620f),
         label = "raw_menu_shift"
     )
@@ -572,20 +595,28 @@ private fun RawHorrorMenuItem(
         animationSpec = tween(90),
         label = "raw_menu_color"
     )
+    val bgColor by animateColorAsState(
+        targetValue = if (pressed) HorrorRedDark.copy(alpha = 0.30f) else Color.Transparent,
+        animationSpec = tween(90),
+        label = "raw_menu_bg"
+    )
 
     Box(
         modifier = modifier
             .heightIn(min = 48.dp)
+            .clip(itemShape)
+            .background(bgColor, shape = itemShape)
             .clickable(
                 interactionSource = interactionSource,
                 indication = ripple(color = HorrorRed.copy(alpha = 0.35f)),
                 role = Role.Button,
                 onClick = onClick
             )
-            .padding(vertical = 4.dp),
-        contentAlignment = Alignment.CenterStart
+            .padding(horizontal = 6.dp, vertical = 4.dp),
+        contentAlignment = if (alignEnd) Alignment.CenterEnd else Alignment.CenterStart
     ) {
         Column(
+            horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start,
             modifier = Modifier.graphicsLayer { translationX = shiftX }
         ) {
             Text(
@@ -596,12 +627,12 @@ private fun RawHorrorMenuItem(
                     fontWeight = if (isPrimary) FontWeight.Bold else FontWeight.SemiBold,
                     fontSize = when {
                         isPrimary -> 27.sp
-                        isSmall -> 17.sp
+                        isSmall -> 16.sp
                         else -> 22.sp
                     },
                     lineHeight = when {
                         isPrimary -> 29.sp
-                        isSmall -> 19.sp
+                        isSmall -> 18.sp
                         else -> 24.sp
                     },
                     letterSpacing = 1.8.sp,
@@ -613,7 +644,8 @@ private fun RawHorrorMenuItem(
                     )
                 ),
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
+                textAlign = if (alignEnd) TextAlign.End else TextAlign.Start
             )
             if (!subtitle.isNullOrBlank()) {
                 Text(
@@ -628,7 +660,8 @@ private fun RawHorrorMenuItem(
                         shadow = Shadow(Color.Black, Offset(0f, 1f), 6f)
                     ),
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = if (alignEnd) TextAlign.End else TextAlign.Start
                 )
             }
         }
@@ -658,10 +691,12 @@ private fun RawDifficultyCell(
         label = "raw_diff_bg"
     )
 
+    val cellShape = RoundedCornerShape(3.dp)
     Box(
         modifier = modifier
             .height(48.dp)
-            .background(bgColor, shape = RoundedCornerShape(1.dp))
+            .clip(cellShape)
+            .background(bgColor, shape = cellShape)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = ripple(color = HorrorRed.copy(alpha = 0.38f)),
@@ -711,12 +746,14 @@ private fun RawToggleRow(
         label = "raw_toggle_state"
     )
 
+    val rowShape = RoundedCornerShape(3.dp)
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
+            .clip(rowShape)
             .testTag(switchTag)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
@@ -724,7 +761,7 @@ private fun RawToggleRow(
                 role = Role.Switch,
                 onClick = onClick
             )
-            .padding(vertical = 4.dp)
+            .padding(horizontal = 4.dp, vertical = 4.dp)
     ) {
         Text(
             text = stateLabel,

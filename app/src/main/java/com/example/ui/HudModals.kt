@@ -68,31 +68,31 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.game.model.HudUiState
-import com.example.ui.theme.CinzelFontFamily
-import com.example.ui.theme.AgedParchment
-import com.example.ui.theme.AmberGlow
-import com.example.ui.theme.AshGray
-import com.example.ui.theme.BoneParchment
-import com.example.ui.theme.EscapeEmerald
-import com.example.ui.theme.InkCharcoal
-import com.example.ui.theme.InkSepia
-import com.example.ui.theme.ManorCharcoal
-import com.example.ui.theme.ManorSurface
-import com.example.ui.theme.ManorVoid
-import com.example.ui.theme.OxidizedIronBorder
-import com.example.ui.theme.ParchmentBurnEdge
-import com.example.ui.theme.PatinaGreenDark
-import com.example.ui.theme.RivetBronze
-import com.example.ui.theme.WarningCrimson
-import com.example.ui.theme.WaxSealCrimson
+import androidx.compose.ui.text.font.FontStyle
+import com.example.ui.theme.BarlowCondensedFontFamily
+import com.example.ui.theme.HorrorBlood
+import com.example.ui.theme.HorrorBloodDark
+import com.example.ui.theme.HorrorPanelDark
+import com.example.ui.theme.HorrorPanelSurface
+import com.example.ui.theme.HorrorSafeGreen
+import com.example.ui.theme.HorrorSafeGreenDark
+import com.example.ui.theme.HorrorTealBorder
+import com.example.ui.theme.HorrorTealBorderBright
+import com.example.ui.theme.HorrorTextMuted
+import com.example.ui.theme.HorrorTextWhite
+import com.example.ui.theme.HorrorVoid
+import com.example.ui.theme.NosiferFontFamily
+import com.example.ui.theme.RoadRageFontFamily
 
 @Composable
 fun EscapeChecklistCard(
     uiState: HudUiState,
     onClose: () -> Unit
 ) {
-    WornParchmentPanel(
-        showCornerTacks = true,
+    RustedIronPanel(
+        borderColor = HorrorTealBorderBright,
+        showRivets = false,
+        cornerRadius = 5.dp,
         modifier = Modifier.width(296.dp)
     ) {
         Column(
@@ -107,29 +107,41 @@ fun EscapeChecklistCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "FRONT DOOR SEALS (${uiState.frontLocks.unlockedCount}/4)",
-                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 13.5.sp),
-                    color = InkCharcoal
+                    text = "FRONT DOOR LOCKS (${uiState.frontLocks.unlockedCount}/4)",
+                    style = TextStyle(
+                        fontFamily = BarlowCondensedFontFamily,
+                        fontStyle = FontStyle.Normal,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.5.sp,
+                        letterSpacing = 1.6.sp,
+                        color = HorrorBlood
+                    )
                 )
                 TactileIconButton(onClick = onClose) {
-                    Icon(Icons.Default.Close, contentDescription = "Close", tint = WaxSealCrimson, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Default.Close, contentDescription = "Close", tint = HorrorTextWhite, modifier = Modifier.size(18.dp))
                 }
             }
             ParchmentDivider()
-            ChecklistRow("Brass Padlock (Front Door Padlock Key)", uiState.frontLocks.padlockUnlocked)
-            ChecklistRow("Wooden Plank (Crowbar)", uiState.frontLocks.plankRemoved)
-            ChecklistRow("Security Wire (Cutting Pliers)", uiState.frontLocks.alarmWireCut)
+            ChecklistRow("Padlock (Front Door Key)", uiState.frontLocks.padlockUnlocked)
+            ChecklistRow("Wooden Board (Crowbar)", uiState.frontLocks.plankRemoved)
+            ChecklistRow("Red Wire (Cutting Pliers)", uiState.frontLocks.alarmWireCut)
             ChecklistRow("Power Lock (Basement Fuse)", uiState.frontLocks.powerRestored)
 
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = "BACKYARD GATE (${uiState.backyardLocks.unlockedCount}/2)",
-                style = MaterialTheme.typography.titleMedium.copy(fontSize = 13.5.sp),
-                color = Color(0xFF1F5432)
+                style = TextStyle(
+                    fontFamily = BarlowCondensedFontFamily,
+                    fontStyle = FontStyle.Normal,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.5.sp,
+                    letterSpacing = 1.6.sp,
+                    color = HorrorSafeGreen
+                )
             )
             ParchmentDivider()
-            ChecklistRow("Steel Bolt Latch (Heavy Wrench)", uiState.backyardLocks.wrenchUnbolted)
-            ChecklistRow("Gate Padlock (Backyard Gate Key)", uiState.backyardLocks.gateKeyUnlocked)
+            ChecklistRow("Steel Bolt (Heavy Wrench)", uiState.backyardLocks.wrenchUnbolted)
+            ChecklistRow("Gate Padlock (Gate Key)", uiState.backyardLocks.gateKeyUnlocked)
         }
     }
 }
@@ -137,12 +149,12 @@ fun EscapeChecklistCard(
 @Composable
 private fun ChecklistRow(label: String, done: Boolean) {
     val iconTint by animateColorAsState(
-        targetValue = if (done) Color(0xFF216A39) else InkSepia.copy(alpha = 0.72f),
+        targetValue = if (done) HorrorSafeGreen else HorrorTextMuted.copy(alpha = 0.72f),
         animationSpec = ManorMotion.colorTween,
         label = "check_icon_tint"
     )
     val labelTint by animateColorAsState(
-        targetValue = if (done) Color(0xFF1A572E) else InkCharcoal,
+        targetValue = if (done) HorrorSafeGreen else HorrorTextWhite.copy(alpha = 0.88f),
         animationSpec = ManorMotion.colorTween,
         label = "check_label_tint"
     )
@@ -164,8 +176,13 @@ private fun ChecklistRow(label: String, done: Boolean) {
         }
         Text(
             text = label,
-            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
-            color = labelTint
+            style = TextStyle(
+                fontFamily = BarlowCondensedFontFamily,
+                fontStyle = FontStyle.Normal,
+                fontSize = 14.sp,
+                letterSpacing = 0.6.sp,
+                color = labelTint
+            )
         )
     }
 }
@@ -193,13 +210,14 @@ fun AnimatedVisibilityScope.PauseOverlay(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .fillMaxSize()
-            .background(ManorVoid.copy(alpha = 0.84f))
+            .background(HorrorVoid.copy(alpha = 0.86f))
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(20.dp)
     ) {
         RustedIronPanel(
-            borderColor = RivetBronze,
-            showRivets = true,
+            borderColor = HorrorTealBorderBright,
+            showRivets = false,
+            cornerRadius = 5.dp,
             modifier = Modifier
                 .animateEnterExit(
                     enter = ManorMotion.dialogCardEnter,
@@ -221,69 +239,127 @@ fun AnimatedVisibilityScope.PauseOverlay(
                 WaxSealStamp(text = "PAUSED")
                 Text(
                     text = "HOUSE OF HASEEB",
-                    style = MaterialTheme.typography.displaySmall,
-                    color = BoneParchment
+                    style = TextStyle(
+                        fontFamily = RoadRageFontFamily,
+                        fontStyle = FontStyle.Normal,
+                        fontWeight = FontWeight.Normal,
+                        fontSize = 32.sp,
+                        letterSpacing = 1.6.sp,
+                        color = HorrorBlood,
+                        shadow = Shadow(HorrorBloodDark, Offset(2f, 3f), 14f)
+                    ),
+                    textAlign = TextAlign.Center,
+                    maxLines = 1
                 )
                 Text(
-                    text = "Day ${uiState.currentDay}/${uiState.maxDays} • ${uiState.currentRoomName} • ${uiState.frontLocks.unlockedCount}/4 Seals",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = AgedParchment
+                    text = "DAY ${uiState.currentDay}/${uiState.maxDays}  •  ${uiState.currentRoomName.uppercase()}  •  ${uiState.frontLocks.unlockedCount}/4 LOCKS",
+                    style = TextStyle(
+                        fontFamily = BarlowCondensedFontFamily,
+                        fontStyle = FontStyle.Normal,
+                        fontSize = 13.sp,
+                        letterSpacing = 1.4.sp,
+                        color = HorrorTextMuted
+                    ),
+                    textAlign = TextAlign.Center
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     ForgedActionButton(
                         onClick = onResume,
-                        containerColor = WaxSealCrimson,
-                        borderColor = RivetBronze,
+                        containerColor = HorrorBloodDark.copy(alpha = 0.85f),
+                        borderColor = HorrorBlood,
+                        contentColor = HorrorTextWhite,
+                        cornerRadius = 3.dp,
                         minHeight = 48.dp,
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                         modifier = Modifier.weight(1f).testTag("resume_button")
                     ) {
-                        Icon(Icons.Default.PlayArrow, contentDescription = null, tint = AmberGlow, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Default.PlayArrow, contentDescription = null, tint = HorrorTextWhite, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("RESUME", style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            "RESUME",
+                            style = TextStyle(
+                                fontFamily = BarlowCondensedFontFamily,
+                                fontStyle = FontStyle.Normal,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp,
+                                letterSpacing = 1.6.sp
+                            )
+                        )
                     }
                     ForgedActionButton(
                         onClick = onOpenSettings,
-                        containerColor = ManorSurface,
-                        borderColor = OxidizedIronBorder,
+                        containerColor = HorrorPanelSurface,
+                        borderColor = HorrorTealBorderBright,
+                        contentColor = HorrorTextWhite,
+                        cornerRadius = 3.dp,
                         minHeight = 48.dp,
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Icon(Icons.Default.Settings, contentDescription = null, tint = AmberGlow, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Default.Settings, contentDescription = null, tint = HorrorTextMuted, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("SETTINGS", style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            "SETTINGS",
+                            style = TextStyle(
+                                fontFamily = BarlowCondensedFontFamily,
+                                fontStyle = FontStyle.Normal,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp,
+                                letterSpacing = 1.6.sp
+                            )
+                        )
                     }
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     ForgedActionButton(
                         onClick = onRestart,
-                        containerColor = ManorSurface,
-                        borderColor = OxidizedIronBorder,
+                        containerColor = HorrorPanelSurface,
+                        borderColor = HorrorTealBorderBright,
+                        contentColor = HorrorTextWhite,
+                        cornerRadius = 3.dp,
                         minHeight = 48.dp,
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Icon(Icons.Default.Refresh, contentDescription = null, tint = AmberGlow, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Default.Refresh, contentDescription = null, tint = HorrorTextMuted, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("RESTART", style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            "RESTART",
+                            style = TextStyle(
+                                fontFamily = BarlowCondensedFontFamily,
+                                fontStyle = FontStyle.Normal,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp,
+                                letterSpacing = 1.6.sp
+                            )
+                        )
                     }
                     ForgedActionButton(
                         onClick = onExitToTitle,
-                        containerColor = ManorCharcoal,
-                        borderColor = OxidizedIronBorder.copy(alpha = 0.7f),
-                        contentColor = AshGray,
+                        containerColor = HorrorPanelDark,
+                        borderColor = HorrorTealBorder,
+                        contentColor = HorrorTextMuted,
+                        cornerRadius = 3.dp,
                         minHeight = 48.dp,
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("MAIN MENU", style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            "MAIN MENU",
+                            style = TextStyle(
+                                fontFamily = BarlowCondensedFontFamily,
+                                fontStyle = FontStyle.Normal,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp,
+                                letterSpacing = 1.6.sp
+                            )
+                        )
                     }
                 }
             }
@@ -372,15 +448,16 @@ fun AnimatedVisibilityScope.GameOverOverlay(
             Text(
                 text = "YOU DIED",
                 style = TextStyle(
-                    fontFamily = CinzelFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 54.sp,
-                    letterSpacing = 9.sp,
-                    color = Color(0xFFB31218),
+                    fontFamily = NosiferFontFamily,
+                    fontStyle = FontStyle.Normal,
+                    fontWeight = FontWeight.Normal,
+                    fontSize = 44.sp,
+                    letterSpacing = 2.sp,
+                    color = HorrorBlood,
                     shadow = Shadow(
-                        color = Color(0xFF5A0408),
-                        offset = Offset(0f, 0f),
-                        blurRadius = 32f
+                        color = HorrorBloodDark,
+                        offset = Offset(0f, 3f),
+                        blurRadius = 28f
                     )
                 ),
                 textAlign = TextAlign.Center,
@@ -399,7 +476,7 @@ fun AnimatedVisibilityScope.GameOverOverlay(
                         Brush.horizontalGradient(
                             0.0f to Color.Transparent,
                             0.25f to Color(0xFF6B0B10).copy(alpha = 0.65f),
-                            0.5f to Color(0xFFA8141A).copy(alpha = 0.95f),
+                            0.5f to HorrorBlood.copy(alpha = 0.95f),
                             0.75f to Color(0xFF6B0B10).copy(alpha = 0.65f),
                             1.0f to Color.Transparent
                         )
@@ -411,11 +488,12 @@ fun AnimatedVisibilityScope.GameOverOverlay(
             Text(
                 text = "THROWN FROM THE BALCONY  ·  DAY ${uiState.maxDays}",
                 style = TextStyle(
-                    fontFamily = CinzelFontFamily,
-                    fontWeight = FontWeight.Normal,
-                    fontSize = 12.sp,
-                    letterSpacing = 3.2.sp,
-                    color = BoneParchment.copy(alpha = 0.62f),
+                    fontFamily = BarlowCondensedFontFamily,
+                    fontStyle = FontStyle.Normal,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.sp,
+                    letterSpacing = 2.8.sp,
+                    color = HorrorTextWhite.copy(alpha = 0.72f),
                     shadow = Shadow(color = Color.Black, blurRadius = 10f)
                 ),
                 textAlign = TextAlign.Center
@@ -429,14 +507,14 @@ fun AnimatedVisibilityScope.GameOverOverlay(
                 modifier = Modifier.padding(bottom = 12.dp)
             ) {
                 Surface(
-                    shape = RoundedCornerShape(2.dp),
-                    color = Color(0xFF1A0406).copy(alpha = 0.78f),
-                    border = BorderStroke(1.dp, Color(0xFF8C141A).copy(alpha = 0.85f)),
+                    shape = RoundedCornerShape(3.dp),
+                    color = HorrorBloodDark.copy(alpha = 0.80f),
+                    border = BorderStroke(1.dp, HorrorBlood.copy(alpha = 0.88f)),
                     modifier = Modifier
                         .testTag("game_over_try_again_button")
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
-                            indication = ripple(color = Color(0xFFB31218)),
+                            indication = ripple(color = HorrorBlood),
                             role = Role.Button,
                             onClick = onTryAgain
                         )
@@ -450,11 +528,12 @@ fun AnimatedVisibilityScope.GameOverOverlay(
                         Text(
                             text = "TRY AGAIN",
                             style = TextStyle(
-                                fontFamily = CinzelFontFamily,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 13.5.sp,
-                                letterSpacing = 3.5.sp,
-                                color = Color(0xFFEBD6CE)
+                                fontFamily = BarlowCondensedFontFamily,
+                                fontStyle = FontStyle.Normal,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 17.sp,
+                                letterSpacing = 2.6.sp,
+                                color = HorrorTextWhite
                             )
                         )
                     }
@@ -467,7 +546,7 @@ fun AnimatedVisibilityScope.GameOverOverlay(
                         .height(50.dp)
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
-                            indication = ripple(color = BoneParchment.copy(alpha = 0.35f)),
+                            indication = ripple(color = HorrorTextWhite.copy(alpha = 0.35f)),
                             role = Role.Button,
                             onClick = onExitToTitle
                         )
@@ -480,11 +559,12 @@ fun AnimatedVisibilityScope.GameOverOverlay(
                         Text(
                             text = "MAIN MENU",
                             style = TextStyle(
-                                fontFamily = CinzelFontFamily,
-                                fontWeight = FontWeight.Normal,
-                                fontSize = 13.sp,
-                                letterSpacing = 3.2.sp,
-                                color = BoneParchment.copy(alpha = 0.78f)
+                                fontFamily = BarlowCondensedFontFamily,
+                                fontStyle = FontStyle.Normal,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 16.sp,
+                                letterSpacing = 2.6.sp,
+                                color = HorrorTextWhite.copy(alpha = 0.80f)
                             )
                         )
                         Box(
@@ -494,7 +574,7 @@ fun AnimatedVisibilityScope.GameOverOverlay(
                                 .background(
                                     Brush.horizontalGradient(
                                         0f to Color.Transparent,
-                                        0.5f to BoneParchment.copy(alpha = 0.38f),
+                                        0.5f to HorrorTextWhite.copy(alpha = 0.38f),
                                         1f to Color.Transparent
                                     )
                                 )
@@ -518,12 +598,14 @@ fun AnimatedVisibilityScope.EscapedVictoryOverlay(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .fillMaxSize()
-            .background(ManorVoid.copy(alpha = 0.88f))
+            .background(HorrorVoid.copy(alpha = 0.90f))
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(20.dp)
     ) {
-        WornParchmentPanel(
-            showCornerTacks = true,
+        RustedIronPanel(
+            borderColor = HorrorSafeGreen.copy(alpha = 0.72f),
+            showRivets = false,
+            cornerRadius = 5.dp,
             modifier = Modifier
                 .animateEnterExit(
                     enter = ManorMotion.dialogCardEnter,
@@ -534,23 +616,38 @@ fun AnimatedVisibilityScope.EscapedVictoryOverlay(
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Default.DoorFront, contentDescription = null, tint = Color(0xFF1E5D33), modifier = Modifier.size(30.dp))
-                    Text("YOU ESCAPED!", style = MaterialTheme.typography.displaySmall, color = InkCharcoal)
+                    Icon(Icons.Default.DoorFront, contentDescription = null, tint = HorrorSafeGreen, modifier = Modifier.size(28.dp))
+                    Text(
+                        "YOU ESCAPED!",
+                        style = TextStyle(
+                            fontFamily = BarlowCondensedFontFamily,
+                            fontStyle = FontStyle.Normal,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 30.sp,
+                            letterSpacing = 2.6.sp,
+                            color = HorrorSafeGreen
+                        )
+                    )
                 }
                 Text(
-                    text = "You outsmarted Haseeb, unbarred the ${uiState.escapeRouteLabel}, and fled into the night.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = InkSepia,
+                    text = "You got past Haseeb, opened the ${uiState.escapeRouteLabel}, and ran into the night.",
+                    style = TextStyle(
+                        fontFamily = BarlowCondensedFontFamily,
+                        fontStyle = FontStyle.Normal,
+                        fontSize = 15.sp,
+                        letterSpacing = 0.6.sp,
+                        color = HorrorTextMuted
+                    ),
                     textAlign = TextAlign.Center
                 )
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = ManorCharcoal.copy(alpha = 0.90f),
-                    border = BorderStroke(1.dp, ParchmentBurnEdge),
+                    shape = RoundedCornerShape(3.dp),
+                    color = HorrorVoid.copy(alpha = 0.74f),
+                    border = BorderStroke(1.dp, HorrorTealBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -558,32 +655,54 @@ fun AnimatedVisibilityScope.EscapedVictoryOverlay(
                         horizontalArrangement = Arrangement.SpaceEvenly
                     ) {
                         StatBadge("TIME", "%02d:%02d".format(mins, secs))
-                        StatBadge("DAY", "Day ${uiState.currentDay}")
+                        StatBadge("DAY", "DAY ${uiState.currentDay}")
                         StatBadge("DOORS", "${uiState.doorsOpenedCount}")
                         StatBadge("DRAWERS", "${uiState.drawersSearchedCount}")
                     }
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     ForgedActionButton(
                         onClick = onPlayAgain,
-                        containerColor = PatinaGreenDark,
-                        borderColor = EscapeEmerald,
+                        containerColor = HorrorSafeGreenDark,
+                        borderColor = HorrorSafeGreen,
+                        contentColor = HorrorTextWhite,
+                        cornerRadius = 3.dp,
                         minHeight = 48.dp,
                         modifier = Modifier.weight(1f).testTag("play_again_button")
                     ) {
-                        Text("PLAY AGAIN", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                        Text(
+                            "PLAY AGAIN",
+                            style = TextStyle(
+                                fontFamily = BarlowCondensedFontFamily,
+                                fontStyle = FontStyle.Normal,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp,
+                                letterSpacing = 1.6.sp
+                            )
+                        )
                     }
                     ForgedActionButton(
                         onClick = onExitToTitle,
-                        containerColor = ManorSurface,
-                        borderColor = ParchmentBurnEdge,
+                        containerColor = HorrorPanelSurface,
+                        borderColor = HorrorTealBorderBright,
+                        contentColor = HorrorTextWhite,
+                        cornerRadius = 3.dp,
                         minHeight = 48.dp,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("MAIN MENU", style = MaterialTheme.typography.labelLarge)
+                        Text(
+                            "MAIN MENU",
+                            style = TextStyle(
+                                fontFamily = BarlowCondensedFontFamily,
+                                fontStyle = FontStyle.Normal,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp,
+                                letterSpacing = 1.6.sp
+                            )
+                        )
                     }
                 }
             }
@@ -594,7 +713,26 @@ fun AnimatedVisibilityScope.EscapedVictoryOverlay(
 @Composable
 private fun StatBadge(label: String, value: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label, style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = AgedParchment)
-        Text(value, style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp), color = AmberGlow)
+        Text(
+            label,
+            style = TextStyle(
+                fontFamily = BarlowCondensedFontFamily,
+                fontStyle = FontStyle.Normal,
+                fontSize = 11.sp,
+                letterSpacing = 1.4.sp,
+                color = HorrorTextMuted
+            )
+        )
+        Text(
+            value,
+            style = TextStyle(
+                fontFamily = BarlowCondensedFontFamily,
+                fontStyle = FontStyle.Normal,
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp,
+                letterSpacing = 1.sp,
+                color = HorrorTextWhite
+            )
+        )
     }
 }

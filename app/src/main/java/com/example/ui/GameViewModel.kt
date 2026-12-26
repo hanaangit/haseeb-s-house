@@ -65,17 +65,17 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private val isAutosaving = AtomicBoolean(false)
 
     private val loadingPhases = listOf(
-        "Unbolting rusted manor shutters...",
-        "Inspecting corridors and stairwells...",
-        "Sealing the front doors and gate...",
-        "Waking inside Haseeb's House..."
+        "Opening the house...",
+        "Checking the rooms and stairs...",
+        "Locking the doors and gate...",
+        "Starting the game..."
     )
 
     private val startupPhases = listOf(
-        "Kindling manor lanterns...",
-        "Preparing candlelit hallways...",
-        "Awakening the manor...",
-        "The front door is unlatched"
+        "Loading the house...",
+        "Setting up the rooms...",
+        "Almost ready...",
+        "Ready"
     )
 
     init {
@@ -314,7 +314,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update {
                 it.copy(
                     loadingProgress = 1.0f,
-                    loadingPhaseLabel = "Manor gates unbarred"
+                    loadingPhaseLabel = "Ready to play"
                 )
             }
             delay(110)
