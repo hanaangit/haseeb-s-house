@@ -75,6 +75,7 @@ import com.example.game.model.HudUiState
 import com.example.game.model.TargetFps
 import com.example.game.render.MenuHaseebGLSurfaceView
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import com.example.ui.theme.BarlowCondensedFontFamily
 import com.example.ui.theme.RoadRageFontFamily
 import kotlin.math.sin
@@ -118,13 +119,13 @@ fun TitleScreen(
     var glBackdropReady by remember { mutableStateOf(false) }
 
     val ambient = rememberInfiniteTransition(label = "horror_menu_ambient")
-    val glowAlpha by ambient.animateFloat(
+    val glowAlphaState = ambient.animateFloat(
         initialValue = 0.80f,
         targetValue = 1.0f,
         animationSpec = infiniteRepeatable(tween(2400, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "glow_alpha"
     )
-    val dustDrift by ambient.animateFloat(
+    val dustDriftState = ambient.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(14000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
@@ -192,45 +193,52 @@ fun TitleScreen(
             )
         }
 
-        // Overhead cold-teal haze + drifting atmospheric dust motes (lightweight single Canvas)
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            drawRect(
-                brush = Brush.radialGradient(
-                    colorStops = arrayOf(
-                        0.00f to HorrorTealMist.copy(alpha = 0.26f * glowAlpha),
-                        0.55f to Color.Transparent,
-                        1.00f to HorrorTealVoid.copy(alpha = 0.65f)
-                    ),
-                    center = Offset(w * 0.50f, h * 0.12f),
-                    radius = size.maxDimension * 0.68f
-                )
-            )
-            // Side-edge framing keeping Haseeb razor sharp in the center
-            drawRect(
-                brush = Brush.horizontalGradient(
-                    colorStops = arrayOf(
-                        0.00f to HorrorTealVoid.copy(alpha = 0.90f),
-                        0.30f to HorrorTealVoid.copy(alpha = 0.48f),
-                        0.50f to Color.Transparent,
-                        0.70f to HorrorTealVoid.copy(alpha = 0.46f),
-                        1.00f to HorrorTealVoid.copy(alpha = 0.90f)
+        // Cached overhead cold-teal haze + drifting atmospheric dust motes (zero recompositions)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawWithCache {
+                    val w = size.width
+                    val h = size.height
+                    val hazeBrush = Brush.radialGradient(
+                        colorStops = arrayOf(
+                            0.00f to HorrorTealMist.copy(alpha = 0.28f),
+                            0.55f to Color.Transparent,
+                            1.00f to HorrorTealVoid.copy(alpha = 0.65f)
+                        ),
+                        center = Offset(w * 0.50f, h * 0.12f),
+                        radius = size.maxDimension * 0.68f
                     )
-                )
-            )
-            for (i in 0..17) {
-                val seed = i * 1.73f
-                val px = ((i * 0.061f + 0.04f + sin(dustDrift * 6.283f + seed) * 0.02f) % 1f) * w
-                val py = ((i * 0.137f + dustDrift * (0.06f + (i % 4) * 0.015f)) % 1f) * h
-                val alpha = (0.08f + (i % 3) * 0.045f) * glowAlpha
-                drawCircle(
-                    color = Color(0xFFA8D4D0).copy(alpha = alpha),
-                    radius = (1.2f + (i % 3) * 0.9f),
-                    center = Offset(px, py)
-                )
-            }
-        }
+                    val sideBrush = Brush.horizontalGradient(
+                        colorStops = arrayOf(
+                            0.00f to HorrorTealVoid.copy(alpha = 0.90f),
+                            0.30f to HorrorTealVoid.copy(alpha = 0.48f),
+                            0.50f to Color.Transparent,
+                            0.70f to HorrorTealVoid.copy(alpha = 0.46f),
+                            1.00f to HorrorTealVoid.copy(alpha = 0.90f)
+                        )
+                    )
+                    val moteColor = Color(0xFFA8D4D0)
+                    onDrawBehind {
+                        val glow = glowAlphaState.value
+                        val dust = dustDriftState.value
+                        drawRect(brush = hazeBrush, alpha = glow)
+                        drawRect(brush = sideBrush)
+                        for (i in 0..15) {
+                            val seed = i * 1.73f
+                            val px = ((i * 0.068f + 0.04f + sin(dust * 6.283f + seed) * 0.02f) % 1f) * w
+                            val py = ((i * 0.137f + dust * (0.06f + (i % 4) * 0.015f)) % 1f) * h
+                            val alpha = (0.08f + (i % 3) * 0.045f) * glow
+                            drawCircle(
+                                color = moteColor,
+                                alpha = alpha,
+                                radius = (1.2f + (i % 3) * 0.9f),
+                                center = Offset(px, py)
+                            )
+                        }
+                    }
+                }
+        )
 
         // Interactive center tap zone over Haseeb NPC for scare lunge & neck-snap reaction
         Box(
@@ -286,14 +294,15 @@ fun TitleScreen(
                             fontSize = if (isCompactWidth) 26.sp else 32.sp,
                             lineHeight = if (isCompactWidth) 26.sp else 32.sp,
                             letterSpacing = 1.5.sp,
-                            color = HorrorRed.copy(alpha = 0.94f * glowAlpha),
+                            color = HorrorRed,
                             shadow = Shadow(
                                 color = Color.Black,
                                 offset = Offset(2f, 3f),
                                 blurRadius = 10f
                             )
                         ),
-                        maxLines = 1
+                        maxLines = 1,
+                        modifier = Modifier.graphicsLayer { alpha = 0.94f * glowAlphaState.value }
                     )
                     Text(
                         text = "HASEEB",
@@ -304,15 +313,16 @@ fun TitleScreen(
                             fontSize = if (isCompactWidth) 58.sp else 74.sp,
                             lineHeight = if (isCompactWidth) 52.sp else 66.sp,
                             letterSpacing = 2.sp,
-                            color = HorrorRed.copy(alpha = 0.98f * glowAlpha),
+                            color = HorrorRed,
                             shadow = Shadow(
-                                color = HorrorRedDark.copy(alpha = 0.95f),
+                                color = HorrorRedDark,
                                 offset = Offset(2f, 4f),
-                                blurRadius = 20f
+                                blurRadius = 14f
                             )
                         ),
                         maxLines = 1,
-                        overflow = TextOverflow.Clip
+                        overflow = TextOverflow.Clip,
+                        modifier = Modifier.graphicsLayer { alpha = 0.98f * glowAlphaState.value }
                     )
 
                     Spacer(modifier = Modifier.height(if (isCompactWidth) 18.dp else 24.dp))

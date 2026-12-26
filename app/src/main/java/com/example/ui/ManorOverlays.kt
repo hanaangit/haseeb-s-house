@@ -79,6 +79,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
@@ -134,37 +135,37 @@ fun LoadingManorScreen(
     startupShowEnjoy: Boolean = true
 ) {
     val infinite = rememberInfiniteTransition(label = "manor_loader")
-    val keySwing by infinite.animateFloat(
+    val keySwingState = infinite.animateFloat(
         initialValue = -11f,
         targetValue = 11f,
         animationSpec = infiniteRepeatable(tween(1700, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "key_swing"
     )
-    val glowPulse by infinite.animateFloat(
+    val glowPulseState = infinite.animateFloat(
         initialValue = 0.78f,
         targetValue = 1.0f,
         animationSpec = infiniteRepeatable(tween(2200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "glow_pulse"
     )
-    val cornerSpinnerRotation by infinite.animateFloat(
+    val cornerSpinnerRotationState = infinite.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(tween(950, easing = LinearEasing), RepeatMode.Restart),
         label = "corner_spinner_rotation"
     )
-    val dustPhase by infinite.animateFloat(
+    val dustPhaseState = infinite.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(14000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "loader_dust_drift"
     )
-    val ahtmgWavePhase by infinite.animateFloat(
+    val ahtmgWaveState = infinite.animateFloat(
         initialValue = 0f,
         targetValue = (2.0 * PI).toFloat(),
         animationSpec = infiniteRepeatable(tween(2600, easing = LinearEasing), RepeatMode.Restart),
         label = "ahtmg_wave_phase"
     )
-    val ahtmgFlickerPhase by infinite.animateFloat(
+    val ahtmgFlickerState = infinite.animateFloat(
         initialValue = 0f,
         targetValue = (2.0 * PI).toFloat(),
         animationSpec = infiniteRepeatable(tween(4300, easing = LinearEasing), RepeatMode.Restart),
@@ -181,63 +182,62 @@ fun LoadingManorScreen(
                 indication = null
             ) {}
     ) {
-        // Cold-teal haunted backdrop matching TitleScreen: overhead mist, dark side framing, and dust motes
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            drawRect(
-                brush = Brush.radialGradient(
-                    colorStops = arrayOf(
-                        0.00f to LoaderTealMist.copy(alpha = 0.36f * glowPulse),
-                        0.38f to LoaderTealDeep.copy(alpha = 0.62f),
-                        0.78f to LoaderTealVoid.copy(alpha = 0.94f),
-                        1.00f to LoaderTealVoid
-                    ),
-                    center = Offset(w * 0.50f, h * 0.24f),
-                    radius = size.maxDimension * 0.72f
-                )
-            )
-            // Subtle side-edge vignette to match the main menu framing
-            drawRect(
-                brush = Brush.horizontalGradient(
-                    colorStops = arrayOf(
-                        0.00f to LoaderTealVoid.copy(alpha = 0.88f),
-                        0.28f to LoaderTealVoid.copy(alpha = 0.32f),
-                        0.50f to Color.Transparent,
-                        0.72f to LoaderTealVoid.copy(alpha = 0.32f),
-                        1.00f to LoaderTealVoid.copy(alpha = 0.88f)
+        // Cached cold-teal haunted backdrop: zero per-frame brush allocations, zero recompositions
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawWithCache {
+                    val w = size.width
+                    val h = size.height
+                    val radialMistBrush = Brush.radialGradient(
+                        colorStops = arrayOf(
+                            0.00f to LoaderTealMist,
+                            0.42f to LoaderTealDeep.copy(alpha = 0.65f),
+                            0.85f to Color.Transparent
+                        ),
+                        center = Offset(w * 0.50f, h * 0.24f),
+                        radius = size.maxDimension * 0.72f
                     )
-                )
-            )
-            // Subtle bottom vignette grounding the scene
-            drawRect(
-                brush = Brush.verticalGradient(
-                    colorStops = arrayOf(
-                        0.00f to LoaderTealVoid.copy(alpha = 0.42f),
-                        0.25f to Color.Transparent,
-                        0.72f to Color.Transparent,
-                        1.00f to LoaderTealVoid.copy(alpha = 0.78f)
+                    val sideVignetteBrush = Brush.horizontalGradient(
+                        colorStops = arrayOf(
+                            0.00f to LoaderTealVoid.copy(alpha = 0.88f),
+                            0.28f to LoaderTealVoid.copy(alpha = 0.30f),
+                            0.50f to Color.Transparent,
+                            0.72f to LoaderTealVoid.copy(alpha = 0.30f),
+                            1.00f to LoaderTealVoid.copy(alpha = 0.88f)
+                        )
                     )
-                )
-            )
-            // Faint drifting dust motes (teal-slate with occasional blood-red fleck)
-            for (i in 0..21) {
-                val seed = i * 1.73f
-                val px = ((i * 0.053f + 0.03f + sin(dustPhase * 6.283f + seed) * 0.025f) % 1f) * w
-                val py = ((i * 0.129f + dustPhase * (0.055f + (i % 4) * 0.015f)) % 1f) * h
-                val alpha = (0.08f + (i % 3) * 0.045f) * glowPulse
-                val isCrimsonSpeck = i % 7 == 0
-                drawCircle(
-                    color = if (isCrimsonSpeck) {
-                        LoaderHorrorRed.copy(alpha = alpha * 0.72f)
-                    } else {
-                        Color(0xFFA8D4D0).copy(alpha = alpha)
-                    },
-                    radius = 1.2f + (i % 3) * 0.9f,
-                    center = Offset(px, py)
-                )
-            }
-        }
+                    val verticalVignetteBrush = Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0.00f to LoaderTealVoid.copy(alpha = 0.42f),
+                            0.25f to Color.Transparent,
+                            0.72f to Color.Transparent,
+                            1.00f to LoaderTealVoid.copy(alpha = 0.78f)
+                        )
+                    )
+                    val moteTeal = Color(0xFFA8D4D0)
+                    onDrawBehind {
+                        val pulse = glowPulseState.value
+                        val dust = dustPhaseState.value
+                        drawRect(brush = radialMistBrush, alpha = 0.42f * pulse)
+                        drawRect(brush = sideVignetteBrush)
+                        drawRect(brush = verticalVignetteBrush)
+                        for (i in 0..13) {
+                            val seed = i * 1.73f
+                            val px = ((i * 0.079f + 0.03f + sin(dust * 6.283f + seed) * 0.025f) % 1f) * w
+                            val py = ((i * 0.141f + dust * (0.055f + (i % 4) * 0.015f)) % 1f) * h
+                            val alpha = (0.09f + (i % 3) * 0.045f) * pulse
+                            val isCrimsonSpeck = i % 5 == 0
+                            drawCircle(
+                                color = if (isCrimsonSpeck) LoaderHorrorRed else moteTeal,
+                                alpha = if (isCrimsonSpeck) alpha * 0.72f else alpha,
+                                radius = 1.4f + (i % 3) * 0.9f,
+                                center = Offset(px, py)
+                            )
+                        }
+                    }
+                }
+        )
 
         if (isStartup) {
             Column(
@@ -292,38 +292,50 @@ fun LoadingManorScreen(
                         else -> 22.dp
                     }
                     val haloRadius = (letterSizeSp.value * 2.1f).dp
+                    val visibleFactor = (startupLettersCount / 5f).coerceIn(0f, 1f)
 
-                    // Pulsing blood-red aura + impact shockwave ring behind AHTMG
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        val center = Offset(size.width * 0.5f, size.height * 0.5f)
-                        val pulseR = haloRadius.toPx() * (0.90f + 0.14f * sin(ahtmgWavePhase))
-                        val visibleFactor = (startupLettersCount / 5f).coerceIn(0f, 1f)
-                        if (visibleFactor > 0f) {
-                            drawCircle(
-                                brush = Brush.radialGradient(
+                    // Cached pulsing blood-red aura + impact shockwave ring behind AHTMG (GPU draw only)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .drawWithCache {
+                                val center = Offset(size.width * 0.5f, size.height * 0.5f)
+                                val baseHaloPx = haloRadius.toPx()
+                                val auraBrush = Brush.radialGradient(
                                     colorStops = arrayOf(
-                                        0.00f to LoaderHorrorRed.copy(alpha = 0.24f * visibleFactor * glowPulse),
-                                        0.52f to LoaderHorrorRedDark.copy(alpha = 0.16f * visibleFactor),
+                                        0.00f to LoaderHorrorRed.copy(alpha = 0.28f),
+                                        0.52f to LoaderHorrorRedDark.copy(alpha = 0.18f),
                                         1.00f to Color.Transparent
                                     ),
                                     center = center,
-                                    radius = pulseR
-                                ),
-                                radius = pulseR,
-                                center = center
-                            )
-                        }
-                        val sw = shockwaveProgress.value
-                        if (sw > 0.001f && sw < 0.999f) {
-                            val ringR = size.maxDimension * (0.12f + sw * 0.42f)
-                            drawCircle(
-                                color = LoaderHorrorRed.copy(alpha = (1f - sw) * 0.48f),
-                                radius = ringR,
-                                center = center,
-                                style = Stroke(width = (1f - sw) * 5.dp.toPx())
-                            )
-                        }
-                    }
+                                    radius = baseHaloPx
+                                )
+                                val maxRingPx = size.maxDimension * 0.44f
+                                val baseRingPx = size.maxDimension * 0.12f
+                                val strokeMaxPx = 4.5.dp.toPx()
+                                onDrawBehind {
+                                    if (visibleFactor > 0f) {
+                                        val pulse = 0.90f + 0.12f * sin(ahtmgWaveState.value)
+                                        drawCircle(
+                                            brush = auraBrush,
+                                            radius = baseHaloPx * pulse,
+                                            center = center,
+                                            alpha = visibleFactor * glowPulseState.value
+                                        )
+                                    }
+                                    val sw = shockwaveProgress.value
+                                    if (sw > 0.001f && sw < 0.999f) {
+                                        drawCircle(
+                                            color = LoaderHorrorRed,
+                                            radius = baseRingPx + sw * (maxRingPx - baseRingPx),
+                                            center = center,
+                                            alpha = (1f - sw) * 0.46f,
+                                            style = Stroke(width = (1f - sw) * strokeMaxPx)
+                                        )
+                                    }
+                                }
+                            }
+                    )
 
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(letterSpacingDp, Alignment.CenterHorizontally),
@@ -332,15 +344,15 @@ fun LoadingManorScreen(
                     ) {
                         letters.forEachIndexed { index, ch ->
                             val isRevealed = index < startupLettersCount
-                            val slamScale = remember { Animatable(2.15f) }
-                            val slamOffsetY = remember { Animatable(-34f) }
+                            val slamScale = remember { Animatable(2.05f) }
+                            val slamOffsetY = remember { Animatable(-30f) }
                             val slamTilt = remember { Animatable(if (index % 2 == 0) -14f else 14f) }
                             val impactFlash = remember { Animatable(0f) }
 
                             LaunchedEffect(isRevealed) {
                                 if (isRevealed) {
-                                    slamScale.snapTo(2.15f)
-                                    slamOffsetY.snapTo(-34f)
+                                    slamScale.snapTo(2.05f)
+                                    slamOffsetY.snapTo(-30f)
                                     slamTilt.snapTo(if (index % 2 == 0) -14f else 14f)
                                     impactFlash.snapTo(1f)
                                     launch {
@@ -361,10 +373,10 @@ fun LoadingManorScreen(
                                             animationSpec = spring(dampingRatio = 0.54f, stiffness = 360f)
                                         )
                                     }
-                                    impactFlash.animateTo(0f, tween(340, easing = FastOutSlowInEasing))
+                                    impactFlash.animateTo(0f, tween(320, easing = FastOutSlowInEasing))
                                 } else {
-                                    slamScale.snapTo(2.15f)
-                                    slamOffsetY.snapTo(-34f)
+                                    slamScale.snapTo(2.05f)
+                                    slamOffsetY.snapTo(-30f)
                                     slamTilt.snapTo(if (index % 2 == 0) -14f else 14f)
                                     impactFlash.snapTo(0f)
                                 }
@@ -376,49 +388,79 @@ fun LoadingManorScreen(
                                 exit = fadeOut(tween(120))
                             ) {
                                 val phaseOffset = index * 1.18f
-                                val floatY = sin(ahtmgWavePhase + phaseOffset) * 9.5f
-                                val breatheScale = 1.0f + sin(ahtmgWavePhase * 1.5f + phaseOffset) * 0.055f
-                                val idleTilt = sin(ahtmgWavePhase * 0.85f + phaseOffset * 1.3f) * 3.6f
-                                // Occasional sharp horror flicker / micro-jitter per letter
-                                val twitchRaw = sin(ahtmgFlickerPhase * 5f + index * 2.1f) *
-                                    sin(ahtmgFlickerPhase * 13f + index * 3.7f)
-                                val twitchX = if (twitchRaw > 0.72f) (twitchRaw - 0.72f) * 14f * (if (index % 2 == 0) 1f else -1f) else 0f
-                                val flickerDim = if (twitchRaw > 0.82f) 0.55f else 1.0f
-                                val flashAmt = impactFlash.value
-                                val letterColor = Color(
-                                    red = (LoaderHorrorRed.red + (1f - LoaderHorrorRed.red) * flashAmt * 0.65f).coerceIn(0f, 1f),
-                                    green = (LoaderHorrorRed.green + (0.85f - LoaderHorrorRed.green) * flashAmt * 0.55f).coerceIn(0f, 1f),
-                                    blue = (LoaderHorrorRed.blue + (0.82f - LoaderHorrorRed.blue) * flashAmt * 0.55f).coerceIn(0f, 1f),
-                                    alpha = (0.98f * glowPulse * flickerDim).coerceIn(0.45f, 1f)
-                                )
-
-                                Text(
-                                    text = ch,
-                                    style = TextStyle(
+                                val letterStyle = remember(letterSizeSp) {
+                                    TextStyle(
                                         fontFamily = RoadRageFontFamily,
                                         fontStyle = FontStyle.Normal,
                                         fontWeight = FontWeight.Normal,
                                         fontSize = letterSizeSp,
                                         lineHeight = letterSizeSp * 0.96f,
                                         letterSpacing = 1.5.sp,
-                                        color = letterColor,
+                                        color = LoaderHorrorRed,
                                         shadow = Shadow(
-                                            color = if (flashAmt > 0.1f) LoaderHorrorRed else LoaderHorrorRedDark.copy(alpha = 0.96f),
-                                            offset = Offset(3f, 5f),
-                                            blurRadius = 22f + flashAmt * 30f
+                                            color = LoaderHorrorRedDark,
+                                            offset = Offset(3f, 4f),
+                                            blurRadius = 10f
                                         )
-                                    ),
-                                    textAlign = TextAlign.Center,
-                                    modifier = Modifier
-                                        .graphicsLayer {
-                                            scaleX = slamScale.value * breatheScale
-                                            scaleY = slamScale.value * breatheScale
-                                            translationX = twitchX
-                                            translationY = slamOffsetY.value + floatY
-                                            rotationZ = slamTilt.value + idleTilt
-                                        }
-                                        .testTag("startup_letter_${ch.lowercase()}")
-                                )
+                                    )
+                                }
+
+                                Box(contentAlignment = Alignment.Center) {
+                                    // Lightweight cached impact glow burst (GPU alpha only, zero text shadow rebuilds)
+                                    Box(
+                                        modifier = Modifier
+                                            .size((letterSizeSp.value * 0.92f).dp)
+                                            .graphicsLayer {
+                                                val flash = impactFlash.value
+                                                alpha = flash * 0.72f
+                                                val s = 0.75f + (1f - flash) * 0.85f
+                                                scaleX = s
+                                                scaleY = s
+                                            }
+                                            .drawWithCache {
+                                                val burst = Brush.radialGradient(
+                                                    colors = listOf(
+                                                        Color(0xFFFFB4B0),
+                                                        LoaderHorrorRed.copy(alpha = 0.55f),
+                                                        Color.Transparent
+                                                    )
+                                                )
+                                                onDrawBehind {
+                                                    drawCircle(burst)
+                                                }
+                                            }
+                                    )
+
+                                    // Static glyph texture cached once in HWUI; all motion stays strictly on GPU layer
+                                    Text(
+                                        text = ch,
+                                        style = letterStyle,
+                                        textAlign = TextAlign.Center,
+                                        modifier = Modifier
+                                            .graphicsLayer {
+                                                val wave = ahtmgWaveState.value
+                                                val flicker = ahtmgFlickerState.value
+                                                val pulse = glowPulseState.value
+                                                val floatY = sin(wave + phaseOffset) * 9.5f
+                                                val breatheScale = 1.0f + sin(wave * 1.5f + phaseOffset) * 0.055f
+                                                val idleTilt = sin(wave * 0.85f + phaseOffset * 1.3f) * 3.6f
+                                                val twitchRaw = sin(flicker * 5f + index * 2.1f) *
+                                                    sin(flicker * 13f + index * 3.7f)
+                                                val twitchX = if (twitchRaw > 0.72f) {
+                                                    (twitchRaw - 0.72f) * 14f * (if (index % 2 == 0) 1f else -1f)
+                                                } else 0f
+                                                val flickerDim = if (twitchRaw > 0.82f) 0.58f else 1.0f
+
+                                                scaleX = slamScale.value * breatheScale
+                                                scaleY = slamScale.value * breatheScale
+                                                translationX = twitchX
+                                                translationY = slamOffsetY.value + floatY
+                                                rotationZ = slamTilt.value + idleTilt
+                                                alpha = (0.98f * pulse * flickerDim).coerceIn(0.45f, 1f)
+                                            }
+                                            .testTag("startup_letter_${ch.lowercase()}")
+                                    )
+                                }
                             }
                         }
                     }
@@ -506,20 +548,25 @@ fun LoadingManorScreen(
                             .align(Alignment.BottomCenter)
                             .size(52.dp)
                             .graphicsLayer {
-                                rotationZ = keySwing
+                                rotationZ = keySwingState.value
                                 transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.08f)
                             }
                     ) {
-                        Canvas(modifier = Modifier.fillMaxSize()) {
-                            drawCircle(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(
-                                        LoaderHorrorRed.copy(alpha = 0.24f * glowPulse),
-                                        Color.Transparent
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .drawWithCache {
+                                    val keyGlow = Brush.radialGradient(
+                                        colors = listOf(
+                                            LoaderHorrorRed.copy(alpha = 0.28f),
+                                            Color.Transparent
+                                        )
                                     )
-                                )
-                            )
-                        }
+                                    onDrawBehind {
+                                        drawCircle(brush = keyGlow, alpha = glowPulseState.value)
+                                    }
+                                }
+                        )
                         Icon(
                             imageVector = Icons.Default.Key,
                             contentDescription = "Unlocking manor",
@@ -533,41 +580,47 @@ fun LoadingManorScreen(
 
                 Text(
                     text = "HOUSE OF",
-                    style = TextStyle(
-                        fontFamily = RoadRageFontFamily,
-                        fontStyle = FontStyle.Normal,
-                        fontWeight = FontWeight.Normal,
-                        fontSize = 26.sp,
-                        lineHeight = 26.sp,
-                        letterSpacing = 1.6.sp,
-                        color = LoaderHorrorRed.copy(alpha = 0.94f * glowPulse),
-                        shadow = Shadow(
-                            color = Color.Black,
-                            offset = Offset(2f, 3f),
-                            blurRadius = 10f
+                    style = remember {
+                        TextStyle(
+                            fontFamily = RoadRageFontFamily,
+                            fontStyle = FontStyle.Normal,
+                            fontWeight = FontWeight.Normal,
+                            fontSize = 26.sp,
+                            lineHeight = 26.sp,
+                            letterSpacing = 1.6.sp,
+                            color = LoaderHorrorRed,
+                            shadow = Shadow(
+                                color = Color.Black,
+                                offset = Offset(2f, 3f),
+                                blurRadius = 10f
+                            )
                         )
-                    ),
+                    },
                     textAlign = TextAlign.Center,
-                    maxLines = 1
+                    maxLines = 1,
+                    modifier = Modifier.graphicsLayer { alpha = 0.94f * glowPulseState.value }
                 )
                 Text(
                     text = "HASEEB",
-                    style = TextStyle(
-                        fontFamily = RoadRageFontFamily,
-                        fontStyle = FontStyle.Normal,
-                        fontWeight = FontWeight.Normal,
-                        fontSize = 64.sp,
-                        lineHeight = 58.sp,
-                        letterSpacing = 2.sp,
-                        color = LoaderHorrorRed.copy(alpha = 0.98f * glowPulse),
-                        shadow = Shadow(
-                            color = LoaderHorrorRedDark.copy(alpha = 0.95f),
-                            offset = Offset(2f, 4f),
-                            blurRadius = 20f
+                    style = remember {
+                        TextStyle(
+                            fontFamily = RoadRageFontFamily,
+                            fontStyle = FontStyle.Normal,
+                            fontWeight = FontWeight.Normal,
+                            fontSize = 64.sp,
+                            lineHeight = 58.sp,
+                            letterSpacing = 2.sp,
+                            color = LoaderHorrorRed,
+                            shadow = Shadow(
+                                color = LoaderHorrorRedDark,
+                                offset = Offset(2f, 4f),
+                                blurRadius = 12f
+                            )
                         )
-                    ),
+                    },
                     textAlign = TextAlign.Center,
-                    maxLines = 1
+                    maxLines = 1,
+                    modifier = Modifier.graphicsLayer { alpha = 0.98f * glowPulseState.value }
                 )
 
                 Spacer(modifier = Modifier.height(14.dp))
@@ -621,7 +674,7 @@ fun LoadingManorScreen(
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(end = 24.dp, bottom = 22.dp)
                 .size(26.dp)
-                .rotate(cornerSpinnerRotation)
+                .graphicsLayer { rotationZ = cornerSpinnerRotationState.value }
                 .testTag("loading_corner_spinner")
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
