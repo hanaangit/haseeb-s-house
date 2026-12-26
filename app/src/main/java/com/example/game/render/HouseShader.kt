@@ -115,6 +115,7 @@ class HouseShader {
             varying vec3 vLight;
 
             const vec3 V_MOON_DIR = vec3(0.1404, 0.3611, 0.9220);
+            const vec3 V_KEY_DIR = vec3(0.2700, 0.8700, 0.4100);
 
             vec3 calcVertexPointLight(
                 vec4 posRadSq,
@@ -161,7 +162,9 @@ class HouseShader {
 
                 if (uDarkMode < 0.5) {
                     float upMix = n.y * 0.5 + 0.5;
-                    vec3 lgt = mix(vec3(0.24, 0.25, 0.29), vec3(0.42, 0.41, 0.46), upMix);
+                    vec3 lgt = mix(vec3(0.19, 0.20, 0.26), vec3(0.44, 0.43, 0.47), upMix);
+                    float keyWrap = clamp(dot(n, V_KEY_DIR) * 0.5 + 0.5, 0.0, 1.0);
+                    lgt += vec3(0.055, 0.050, 0.042) * keyWrap;
 
                     float outSideX = clamp((abs(pos.x) - 11.42) * 5.0, 0.0, 1.0);
                     float outFrontZ = clamp((pos.z - 9.44) * 5.0, 0.0, 1.0);
@@ -170,7 +173,7 @@ class HouseShader {
                     float isOutdoor = max(max(outSideX, outFrontZ), max(outBackZ, outRoofY));
                     if (isOutdoor > 0.001) {
                         float moonDiff = max(dot(n, V_MOON_DIR), 0.0);
-                        lgt += (vec3(0.11, 0.15, 0.24) + vec3(0.30, 0.39, 0.58) * moonDiff) * isOutdoor;
+                        lgt += (vec3(0.09, 0.13, 0.23) + vec3(0.34, 0.43, 0.62) * moonDiff) * isOutdoor;
                     }
 
                     for (int i = 0; i < 8; i++) {

@@ -2418,8 +2418,15 @@ object HouseLayoutBuilder {
             WaypointNode(95, Vec3(3.5f, 0.0f, -16.0f), listOf(26, 27, 94))
         )
 
+        val bakedStaticBatches = mesh.toBatchMap()
+        com.example.game.render.AmbientOcclusionAndShadows.bakeStaticAoAndDirectionalShadows(
+            bakedStaticBatches,
+            colliders,
+            floors
+        )
+
         return BuiltHouseWorld(
-            staticBatches = mesh.toBatchMap(),
+            staticBatches = bakedStaticBatches,
             blendBatches = mesh.toBlendBatchMap(),
             staticPropAnchors = staticPropAnchors,
             wallAndPropColliders = colliders,

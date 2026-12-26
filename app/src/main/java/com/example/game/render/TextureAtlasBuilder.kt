@@ -955,6 +955,34 @@ object TextureAtlasBuilder {
         return texId
     }
 
+    /**
+     * Tiny 64x64 silky-soft radial Gaussian-like shadow texture (white RGB, smooth alpha falloff).
+     * Reused by both the single-batch static shadow VBO and dynamic Haseeb/item contact shadows.
+     */
+    fun uploadSoftShadowTexture(): Int {
+        val size = 64
+        val px = IntArray(size * size)
+        val inv = 1f / (size - 1)
+        for (y in 0 until size) {
+            val dy = (y * inv - 0.5f) * 2.0f
+            for (x in 0 until size) {
+                val dx = (x * inv - 0.5f) * 2.0f
+                val d = kotlin.math.sqrt(dx * dx + dy * dy).coerceIn(0f, 1f)
+                // Velvety double-smooth falloff: rich soft core, zero hard edge ring
+                val t = 1f - d
+                val soft = t * t * (3f - 2f * t)
+                val core = (1f - d * d).coerceIn(0f, 1f)
+                val a = (soft * 0.68f + core * core * 0.32f).coerceIn(0f, 1f)
+                val ai = (a * 255f).toInt().coerceIn(0, 255)
+                px[y * size + x] = (ai shl 24) or 0x00FFFFFF
+            }
+        }
+        val bmp = Bitmap.createBitmap(px, size, size, Bitmap.Config.ARGB_8888)
+        val texId = uploadBitmapToGl(bmp, repeat = false)
+        bmp.recycle()
+        return texId
+    }
+
     private fun renderRealisticBloodPool(px: IntArray, s: Int) {
         val inv = 1f / s
         // Precompute deterministic satellite splatter droplets outside the main puddle

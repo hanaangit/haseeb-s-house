@@ -166,6 +166,7 @@ class HouseRenderer(
     private var haseebTextureId = 0
     private var haseebClosedEyesTextureId = 0
     private var bloodPoolTextureId = 0
+    private var softShadowTextureId = 0
     private var bloodPoolQuadVbo = 0 to 0
     private var hammerTextureId = 0
     private var hammerUsesFlatGlb = false
@@ -175,6 +176,7 @@ class HouseRenderer(
 
     private val staticBatchVbos = ArrayList<StaticBatchVbo>(24)
     private val blendBatchVbos = ArrayList<StaticBatchVbo>(8)
+    private var staticShadowVbo: StaticBatchVbo? = null
     private val drawerBatchVbos = ArrayList<DrawerBatchVbo>(32)
 
     // 0..1 cornered box meshes (for plank / bolt bar / sculpted doors)
@@ -345,6 +347,9 @@ class HouseRenderer(
         bloodPoolTextureId = TextureAtlasBuilder.uploadBloodPoolTexture().also {
             if (it != 0) allocatedTextureIds.add(it)
         }
+        softShadowTextureId = TextureAtlasBuilder.uploadSoftShadowTexture().also {
+            if (it != 0) allocatedTextureIds.add(it)
+        }
         uploadBloodPoolQuad()
 
         uploadStaticHouseMesh()
@@ -371,6 +376,7 @@ class HouseRenderer(
         }
         staticBatchVbos.clear()
         blendBatchVbos.clear()
+        staticShadowVbo = null
         drawerBatchVbos.clear()
         drawerById.clear()
         doorById.clear()
@@ -396,6 +402,7 @@ class HouseRenderer(
         haseebTextureId = 0
         haseebClosedEyesTextureId = 0
         bloodPoolTextureId = 0
+        softShadowTextureId = 0
         bloodPoolQuadVbo = 0 to 0
         hammerTextureId = 0
         hammerUsesFlatGlb = false
@@ -1435,6 +1442,77 @@ class HouseRenderer(
             setMaterialFlags(0f, 0f, 0f)
         }
 
+        // 6B2. Zero-overhead Soft Contact & Directional Shadows (static batch + dynamic Haseeb & items)
+        if (softShadowTextureId != 0 && bloodPoolQuadVbo.first != 0) {
+            GLES20.glEnable(GLES20.GL_BLEND)
+            GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+            GLES20.glDepthMask(false)
+            GLES20.glEnable(GLES20.GL_POLYGON_OFFSET_FILL)
+            GLES20.glPolygonOffset(-1.5f, -1.5f)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, softShadowTextureId)
+            boundTexId = softShadowTextureId
+            setMaterialFlags(0f, 0f, 0f)
+            setTint(1f, 1f, 1f)
+
+            val shadowBatch = staticShadowVbo
+            if (shadowBatch != null && shadowBatch.vertexCount > 0) {
+                Matrix.setIdentityM(modelMatrix, 0)
+                GLES20.glEnableVertexAttribArray(shader.aAlphaLoc)
+                drawBlendVbo(shadowBatch.vboId, shadowBatch.vertexCount, modelMatrix)
+                GLES20.glDisableVertexAttribArray(shader.aAlphaLoc)
+            }
+
+            // Dynamic soft directional shadow under Haseeb
+            val haseebShadowScale = haseebSnap.bodyAlpha.coerceIn(0f, 1f)
+            if (haseebSnap.isActive && haseebShadowScale > 0.05f &&
+                isSphereInFrustum(haseebSnap.position.x, haseebSnap.position.y + 0.1f, haseebSnap.position.z, 1.4f)
+            ) {
+                val hx = haseebSnap.position.x
+                val hz = haseebSnap.position.z
+                val hOutdoors = hz < -9.05f && haseebSnap.position.y >= -0.35f && abs(hx) < 11.45f
+                val hy = if (hOutdoors) {
+                    com.example.game.world.BackyardTerrain.heightAt(hx, hz) + 0.018f
+                } else {
+                    haseebSnap.position.y + 0.014f
+                }
+                val hAlpha = haseebShadowScale * (if (isDarkMode && !flashOn) 0.30f else if (hOutdoors) 0.62f else 0.56f)
+                val sxOff = if (hOutdoors) -0.14f else -0.07f
+                val szOff = if (hOutdoors) -0.46f else -0.11f
+                GLES20.glVertexAttrib1f(shader.aAlphaLoc, hAlpha)
+                setTint(0.02f, 0.025f, if (hOutdoors) 0.05f else 0.03f)
+                Matrix.setIdentityM(modelMatrix, 0)
+                Matrix.translateM(modelMatrix, 0, hx + sxOff, hy, hz + szOff)
+                Matrix.scaleM(modelMatrix, 0, 0.62f, 1f, if (hOutdoors) 1.05f else 0.66f)
+                drawVbo(bloodPoolQuadVbo.first, bloodPoolQuadVbo.second, modelMatrix)
+            }
+
+            // Dynamic soft contact shadows under visible pickup items
+            if (!isDarkMode || flashOn) {
+                GLES20.glVertexAttrib1f(shader.aAlphaLoc, if (isDarkMode) 0.34f else 0.44f)
+                setTint(0.025f, 0.025f, 0.035f)
+                for (i in 0 until itemSnaps.size) {
+                    val item = itemSnaps[i]
+                    if (!item.visible) continue
+                    if (!isSphereInFrustum(item.x, item.y + 0.05f, item.z, 0.45f)) continue
+                    val iy = if (item.z < -9.05f && item.y >= -0.2f && item.y < 0.8f && abs(item.x) < 11.45f) {
+                        maxOf(item.y - 0.01f, com.example.game.world.BackyardTerrain.heightAt(item.x, item.z) + 0.014f)
+                    } else {
+                        item.y + 0.008f
+                    }
+                    Matrix.setIdentityM(modelMatrix, 0)
+                    Matrix.translateM(modelMatrix, 0, item.x, iy, item.z)
+                    Matrix.scaleM(modelMatrix, 0, 0.24f, 1f, 0.24f)
+                    drawVbo(bloodPoolQuadVbo.first, bloodPoolQuadVbo.second, modelMatrix)
+                }
+            }
+
+            GLES20.glVertexAttrib1f(shader.aAlphaLoc, 1.0f)
+            setTint(1f, 1f, 1f)
+            GLES20.glDisable(GLES20.GL_POLYGON_OFFSET_FILL)
+            GLES20.glDepthMask(true)
+            GLES20.glDisable(GLES20.GL_BLEND)
+        }
+
         // 6C. Render Alpha-Feathered Woven Rug Fringes
         if (blendBatchVbos.isNotEmpty()) {
             Matrix.setIdentityM(modelMatrix, 0)
@@ -2078,6 +2156,23 @@ class HouseRenderer(
             val verts = currentWorld.blendBatches[matId] ?: continue
             if (verts.isEmpty()) continue
             blendBatchVbos.add(buildBatchVbo(matId, verts, 12))
+        }
+
+        // Single-batch static AO & directional shadow decal VBO (12-float stride, 1 draw call total)
+        staticShadowVbo?.let { oldShadow ->
+            if (oldShadow.vboId != 0) {
+                GLES20.glDeleteBuffers(1, intArrayOf(oldShadow.vboId), 0)
+                allocatedVboIds.remove(oldShadow.vboId)
+            }
+            staticShadowVbo = null
+        }
+        val shadowVerts = AmbientOcclusionAndShadows.buildStaticShadowDecalMesh(
+            currentWorld.wallAndPropColliders,
+            currentWorld.floorSupports,
+            currentWorld.rugTops
+        )
+        if (shadowVerts.isNotEmpty()) {
+            staticShadowVbo = buildBatchVbo(-1, shadowVerts, 12)
         }
 
         // Rebuild pooled snap lists matching currentWorld sizes
