@@ -281,42 +281,42 @@ class HouseRenderer(
     private val allocatedTextureIds = ArrayList<Int>(40)
 
     private val manorLights = arrayOf(
-        // Ground Floor — strict inner room bounds (±0.12m inside wall centerlines, ceiling underside 2.78m) prevent any wall/ceiling bleed
-        ManorLightDef(0.0f, 2.34f, 5.70f, 8.2f, 1.06f, 0.84f, 0.54f, 0.22f, false, 3.1f, 0.025f, -3.08f, -0.02f, -8.88f, 3.08f, 2.79f, 9.38f),          // 1. Foyer chandelier
-        ManorLightDef(0.0f, 2.34f, -4.80f, 8.0f, 1.00f, 0.80f, 0.50f, 0.20f, false, 4.1f, 0.03f, -3.08f, -0.02f, -8.88f, 3.08f, 2.79f, 9.38f),          // 2. North hallway pendant
-        ManorLightDef(-1.30f, 2.43f, 0.70f, 7.8f, 1.06f, 0.84f, 0.52f, 0.18f, false, 0.0f, 0.0f, -3.08f, -0.02f, -1.72f, -1.04f, 5.40f, 3.12f, permanent = true),       // 3. Foyer stairwell wall sconce (permanent)
-        ManorLightDef(-7.20f, 2.34f, 5.10f, 7.8f, 1.06f, 0.84f, 0.52f, 0.22f, false, 2.2f, 0.025f, -11.38f, -0.02f, 1.32f, -3.32f, 2.79f, 9.38f),       // 4. Living room pendant
-        ManorLightDef(-9.95f, 0.46f, 5.10f, 5.6f, 1.14f, 0.58f, 0.22f, 0.16f, false, 7.2f, 0.08f, -11.38f, -0.02f, 1.32f, -3.32f, 2.79f, 9.38f),        // 5. Fireplace hearth embers
-        ManorLightDef(6.60f, 2.34f, 5.20f, 7.8f, 1.06f, 0.86f, 0.56f, 0.22f, false, 3.4f, 0.025f, 3.32f, -0.02f, 1.32f, 11.38f, 2.79f, 9.38f),          // 6. Kitchen chandelier
-        ManorLightDef(10.82f, 2.00f, 5.37f, 5.0f, 1.08f, 0.90f, 0.62f, 0.18f, false, 2.1f, 0.02f, 3.32f, -0.02f, 1.32f, 11.38f, 2.79f, 9.38f),          // 7. Kitchen range hood light
-        ManorLightDef(-7.20f, 2.34f, -4.40f, 7.6f, 1.00f, 0.92f, 0.78f, 0.20f, false, 2.6f, 0.02f, -11.38f, -0.02f, -8.88f, -3.32f, 2.79f, 1.08f),      // 8. Bathroom ceiling pendant
-        ManorLightDef(-11.15f, 2.06f, -0.55f, 6.2f, 0.98f, 0.92f, 0.78f, 0.18f, false, 1.9f, 0.02f, -11.38f, -0.02f, -8.88f, -3.32f, 2.79f, 1.08f),     // 9. Bathroom vanity sconces
-        ManorLightDef(7.30f, 2.34f, -4.50f, 7.8f, 1.04f, 0.82f, 0.52f, 0.20f, false, 2.8f, 0.025f, 3.32f, -0.02f, -8.88f, 11.38f, 2.79f, 1.08f),         // 10. Study ceiling pendant
-        ManorLightDef(11.24f, 2.23f, -2.35f, 6.0f, 1.04f, 0.82f, 0.50f, 0.17f, false, 3.0f, 0.025f, 3.32f, -0.02f, -8.88f, 11.38f, 2.79f, 1.08f),        // 11. Study East sconce
+        // Ground Floor — exact inner room faces (±0.12m inside wall centerlines, floor 0.00m, ceiling underside 2.78m)
+        ManorLightDef(0.0f, 2.34f, 5.70f, 8.2f, 1.06f, 0.84f, 0.54f, 0.22f, false, 3.1f, 0.025f, -3.08f, 0.00f, -8.88f, 3.08f, 2.78f, 9.38f),          // 1. Foyer chandelier
+        ManorLightDef(0.0f, 2.34f, -4.80f, 8.0f, 1.00f, 0.80f, 0.50f, 0.20f, false, 4.1f, 0.03f, -3.08f, 0.00f, -8.88f, 3.08f, 2.78f, 9.38f),          // 2. North hallway pendant
+        ManorLightDef(-1.30f, 2.43f, 0.70f, 7.8f, 1.06f, 0.84f, 0.52f, 0.18f, false, 0.0f, 0.0f, -3.06f, 0.00f, -1.72f, -1.06f, 5.40f, 3.04f, permanent = true),       // 3. Foyer stairwell wall sconce (permanent)
+        ManorLightDef(-7.20f, 2.34f, 5.10f, 7.8f, 1.06f, 0.84f, 0.52f, 0.22f, false, 2.2f, 0.025f, -11.38f, 0.00f, 1.32f, -3.32f, 2.78f, 9.38f),       // 4. Living room pendant
+        ManorLightDef(-9.95f, 0.46f, 5.10f, 5.6f, 1.14f, 0.58f, 0.22f, 0.16f, false, 7.2f, 0.08f, -11.38f, 0.00f, 1.32f, -3.32f, 2.78f, 9.38f),        // 5. Fireplace hearth embers
+        ManorLightDef(6.60f, 2.34f, 5.20f, 7.8f, 1.06f, 0.86f, 0.56f, 0.22f, false, 3.4f, 0.025f, 3.32f, 0.00f, 1.32f, 11.38f, 2.78f, 9.38f),          // 6. Kitchen chandelier
+        ManorLightDef(10.82f, 2.00f, 5.37f, 5.0f, 1.08f, 0.90f, 0.62f, 0.18f, false, 2.1f, 0.02f, 3.32f, 0.00f, 1.32f, 11.38f, 2.78f, 9.38f),          // 7. Kitchen range hood light
+        ManorLightDef(-7.20f, 2.34f, -4.40f, 7.6f, 1.00f, 0.92f, 0.78f, 0.20f, false, 2.6f, 0.02f, -11.38f, 0.00f, -8.88f, -3.32f, 2.78f, 1.08f),      // 8. Bathroom ceiling pendant
+        ManorLightDef(-11.15f, 2.06f, -0.55f, 6.2f, 0.98f, 0.92f, 0.78f, 0.18f, false, 1.9f, 0.02f, -11.38f, 0.00f, -8.88f, -3.32f, 2.78f, 1.08f),     // 9. Bathroom vanity sconces
+        ManorLightDef(7.30f, 2.34f, -4.50f, 7.8f, 1.04f, 0.82f, 0.52f, 0.20f, false, 2.8f, 0.025f, 3.32f, 0.00f, -8.88f, 11.38f, 2.78f, 1.08f),         // 10. Study ceiling pendant
+        ManorLightDef(11.24f, 2.23f, -2.35f, 6.0f, 1.04f, 0.82f, 0.50f, 0.17f, false, 3.0f, 0.025f, 3.32f, 0.00f, -8.88f, 11.38f, 2.78f, 1.08f),        // 11. Study East sconce
         // Second Floor — floor 3.00m, ceiling underside 6.03m
-        ManorLightDef(0.0f, 5.58f, 6.00f, 8.6f, 1.04f, 0.84f, 0.54f, 0.20f, false, 3.6f, 0.025f, -4.48f, 2.98f, -8.88f, 4.48f, 6.04f, 9.38f),           // 12. Upper hall chandelier
-        ManorLightDef(0.0f, 5.58f, -4.50f, 8.6f, 1.02f, 0.82f, 0.52f, 0.20f, false, 3.2f, 0.025f, -4.48f, 2.98f, -8.88f, 4.48f, 6.04f, 9.38f),          // 13. Upper north hallway pendant
-        ManorLightDef(-8.00f, 5.58f, 4.80f, 7.8f, 1.04f, 0.82f, 0.52f, 0.20f, false, 2.7f, 0.025f, -11.38f, 2.98f, -0.88f, -4.72f, 6.04f, 9.38f),       // 14. Master bedroom pendant
-        ManorLightDef(8.00f, 5.58f, 4.80f, 7.8f, 1.02f, 0.82f, 0.52f, 0.20f, false, 2.4f, 0.025f, 4.72f, 2.98f, -0.88f, 11.38f, 6.04f, 9.38f),          // 15. Guest bedroom pendant
-        ManorLightDef(-8.00f, 5.58f, -5.00f, 7.8f, 1.00f, 0.80f, 0.50f, 0.20f, false, 4.5f, 0.03f, -11.38f, 2.98f, -8.88f, -4.72f, 6.04f, -1.12f),      // 16. Nursery pendant
-        ManorLightDef(8.00f, 5.58f, -5.00f, 7.8f, 1.04f, 0.84f, 0.54f, 0.20f, false, 3.9f, 0.03f, 4.72f, 2.98f, -8.88f, 11.38f, 6.04f, -1.12f),         // 17. Attic workshop pendant
+        ManorLightDef(0.0f, 5.58f, 6.00f, 8.6f, 1.04f, 0.84f, 0.54f, 0.20f, false, 3.6f, 0.025f, -4.48f, 3.00f, -8.88f, 4.48f, 6.03f, 9.38f),           // 12. Upper hall chandelier
+        ManorLightDef(0.0f, 5.58f, -4.50f, 8.6f, 1.02f, 0.82f, 0.52f, 0.20f, false, 3.2f, 0.025f, -4.48f, 3.00f, -8.88f, 4.48f, 6.03f, 9.38f),          // 13. Upper north hallway pendant
+        ManorLightDef(-8.00f, 5.58f, 4.80f, 7.8f, 1.04f, 0.82f, 0.52f, 0.20f, false, 2.7f, 0.025f, -11.38f, 3.00f, -0.88f, -4.72f, 6.03f, 9.38f),       // 14. Master bedroom pendant
+        ManorLightDef(8.00f, 5.58f, 4.80f, 7.8f, 1.02f, 0.82f, 0.52f, 0.20f, false, 2.4f, 0.025f, 4.72f, 3.00f, -0.88f, 11.38f, 6.03f, 9.38f),          // 15. Guest bedroom pendant
+        ManorLightDef(-8.00f, 5.58f, -5.00f, 7.8f, 1.00f, 0.80f, 0.50f, 0.20f, false, 4.5f, 0.03f, -11.38f, 3.00f, -8.88f, -4.72f, 6.03f, -1.12f),      // 16. Nursery pendant
+        ManorLightDef(8.00f, 5.58f, -5.00f, 7.8f, 1.04f, 0.84f, 0.54f, 0.20f, false, 3.9f, 0.03f, 4.72f, 3.00f, -8.88f, 11.38f, 6.03f, -1.12f),         // 17. Attic workshop pendant
         // Basement Cellar — floor -3.00m, ceiling underside -0.22m
-        ManorLightDef(-1.50f, -0.68f, -2.50f, 8.0f, 0.96f, 0.80f, 0.56f, 0.20f, false, 5.8f, 0.045f, -5.88f, -3.02f, -8.88f, 5.88f, -0.21f, 1.88f),     // 18. Cellar west pendant
-        ManorLightDef(3.80f, -0.68f, -4.80f, 8.0f, 0.96f, 0.78f, 0.54f, 0.20f, false, 4.9f, 0.045f, -5.88f, -3.02f, -8.88f, 5.88f, -0.21f, 1.88f),      // 19. Cellar east pendant
-        ManorLightDef(-2.50f, -0.79f, 1.74f, 5.8f, 1.02f, 0.82f, 0.52f, 0.18f, false, 3.5f, 0.03f, -5.88f, -3.02f, -8.88f, 5.88f, -0.21f, 1.88f),       // 20. Cellar breaker sconce
-        ManorLightDef(2.74f, -0.55f, -4.10f, 7.8f, 1.06f, 0.84f, 0.52f, 0.18f, false, 0.0f, 0.0f, 1.22f, -3.02f, -6.10f, 2.86f, 1.95f, -0.95f, permanent = true), // 21. Basement stairwell sconce (permanent)
+        ManorLightDef(-1.50f, -0.68f, -2.50f, 8.0f, 0.96f, 0.80f, 0.56f, 0.20f, false, 5.8f, 0.045f, -5.88f, -3.00f, -8.88f, 5.88f, -0.22f, 1.88f),     // 18. Cellar west pendant
+        ManorLightDef(3.80f, -0.68f, -4.80f, 8.0f, 0.96f, 0.78f, 0.54f, 0.20f, false, 4.9f, 0.045f, -5.88f, -3.00f, -8.88f, 5.88f, -0.22f, 1.88f),      // 19. Cellar east pendant
+        ManorLightDef(-2.50f, -0.79f, 1.74f, 5.8f, 1.02f, 0.82f, 0.52f, 0.18f, false, 3.5f, 0.03f, -5.88f, -3.00f, -8.88f, 5.88f, -0.22f, 1.88f),       // 20. Cellar breaker sconce
+        ManorLightDef(2.74f, -0.55f, -4.10f, 7.8f, 1.06f, 0.84f, 0.52f, 0.18f, false, 0.0f, 0.0f, 1.20f, -3.00f, -6.05f, 2.88f, 1.95f, -0.95f, permanent = true), // 21. Basement stairwell sconce (permanent)
         // Outdoor Porches, Balcony & Backyard Fixtures
-        ManorLightDef(0.0f, 2.38f, 9.95f, 9.6f, 1.22f, 0.84f, 0.42f, 0.36f, true, 4.4f, 0.04f, -9.00f, -0.50f, 9.62f, 9.00f, 2.79f, 18.00f),            // 21. Front porch lantern
-        ManorLightDef(0.0f, 5.65f, 9.95f, 8.6f, 1.18f, 0.84f, 0.44f, 0.32f, true, 3.8f, 0.035f, -6.00f, 2.98f, 9.62f, 6.00f, 6.40f, 16.00f),            // 22. Upper balcony hanging lantern
-        ManorLightDef(0.0f, 2.38f, -9.35f, 9.6f, 1.20f, 0.82f, 0.40f, 0.36f, true, 4.8f, 0.04f, -11.80f, -0.50f, -19.00f, 11.80f, 3.80f, -9.12f),       // 23. Back porch lantern
+        ManorLightDef(0.0f, 2.38f, 9.95f, 9.6f, 1.22f, 0.84f, 0.42f, 0.36f, true, 4.4f, 0.04f, -9.00f, -0.50f, 9.62f, 9.00f, 2.78f, 18.00f),            // 22. Front porch lantern
+        ManorLightDef(0.0f, 5.65f, 9.95f, 8.6f, 1.18f, 0.84f, 0.44f, 0.32f, true, 3.8f, 0.035f, -6.00f, 3.00f, 9.62f, 6.00f, 6.40f, 16.00f),            // 23. Upper balcony hanging lantern
+        ManorLightDef(0.0f, 2.38f, -9.35f, 9.6f, 1.20f, 0.82f, 0.40f, 0.36f, true, 4.8f, 0.04f, -11.80f, -0.50f, -19.00f, 11.80f, 3.80f, -9.12f),       // 24. Back porch lantern
         ManorLightDef(
             -2.05f,
             com.example.game.world.BackyardTerrain.heightAt(-2.05f, -11.8f) + 2.28f,
             -11.80f,
             10.6f, 1.16f, 0.80f, 0.42f, 0.34f, true, 5.2f, 0.05f, -11.80f, -0.50f, -20.00f, 11.80f, 5.80f, -9.12f
-        ),                                                                                                                                              // 24. Backyard lamppost
-        ManorLightDef(0.0f, 2.18f, -18.28f, 9.0f, 1.14f, 0.78f, 0.40f, 0.32f, true, 3.3f, 0.035f, -11.80f, -0.50f, -25.00f, 11.80f, 5.40f, -9.12f),     // 25. Gate arch lantern
-        ManorLightDef(-8.30f, 2.04f, -15.40f, 5.8f, 1.06f, 0.84f, 0.52f, 0.20f, false, 4.0f, 0.035f, -10.32f, -0.02f, -17.32f, -6.28f, 2.58f, -13.48f)  // 26. Tool shed ceiling pendant
+        ),                                                                                                                                              // 25. Backyard lamppost
+        ManorLightDef(0.0f, 2.18f, -18.28f, 9.0f, 1.14f, 0.78f, 0.40f, 0.32f, true, 3.3f, 0.035f, -11.80f, -0.50f, -25.00f, 11.80f, 5.40f, -9.12f),     // 26. Gate arch lantern
+        ManorLightDef(-8.30f, 2.04f, -15.40f, 7.2f, 1.06f, 0.84f, 0.52f, 0.22f, true, 4.0f, 0.035f, -10.28f, 0.00f, -17.28f, -6.32f, 2.55f, -12.12f)    // 27. Tool shed ceiling pendant
     )
 
     override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
@@ -464,10 +464,8 @@ class HouseRenderer(
         }
         val playerInBasement = eye.y < -0.25f
         val playerOn2ndFloor = eye.y > 2.85f
-        val playerOutdoors = eye.z < -8.9f || eye.z > 9.4f || abs(eye.x) > 11.4f || eye.y > 6.0f
-        val focusX = eye.x + lookX * 2.2f
-        val focusY = eye.y + lookY * 1.2f
-        val focusZ = eye.z + lookZ * 2.2f
+        val playerOutdoors = eye.y >= -0.25f && (eye.z < -8.9f || eye.z > 9.4f || abs(eye.x) > 11.4f || eye.y > 6.0f)
+        val nearTunnelShed = eye.x < -5.2f && eye.z < -7.5f
 
         var selectedCount = 0
         // Pass 1: Stairwell lights stay permanently active in Light Mode regardless of floor or camera angle
@@ -480,36 +478,60 @@ class HouseRenderer(
         }
         val permanentCount = selectedCount
 
-        // Pass 2: Fill remaining room/outdoor slots by visibility & distance
+        // Pass 2: Smooth eye-distance selection with zero harsh coordinate snap-cutoffs or camera-turn popping
         for (k in manorLights.indices) {
             val l = manorLights[k]
             if (l.permanent) continue
             val isBasementLight = l.maxY < 0.0f
             val is2ndFloorLight = l.minY > 2.5f && !l.isOutdoor
             val isGroundFloorLight = !isBasementLight && !is2ndFloorLight && !l.isOutdoor
+            val isToolShed = l.isOutdoor && l.maxX < -5.0f && l.maxZ < -11.0f
 
-            if (playerInBasement) {
-                if (is2ndFloorLight || l.isOutdoor) continue
-                if (isGroundFloorLight && (eye.x !in 0.0f..4.2f || eye.z !in -6.8f..0.4f)) continue
+            if (playerOutdoors) {
+                if (!l.isOutdoor) continue
+            } else if (playerInBasement) {
+                if (is2ndFloorLight) continue
+                if (l.isOutdoor && !(isToolShed && nearTunnelShed)) continue
+                if (isGroundFloorLight && eye.z < -8.2f) continue
             } else if (playerOn2ndFloor) {
                 if (isBasementLight) continue
-                if (isGroundFloorLight && !playerOutdoors && (eye.x !in -4.6f..1.0f || eye.z !in -3.8f..5.0f)) continue
-                if (l.isOutdoor && !playerOutdoors && eye.z in -4.0f..4.0f) continue
-            } else {
-                if (isBasementLight && (eye.x !in -0.5f..4.6f || eye.z !in -7.6f..1.2f)) continue
-                if (is2ndFloorLight && !playerOutdoors && (eye.x !in -4.6f..1.0f || eye.z !in -3.8f..5.0f)) continue
-                if (l.isOutdoor && !playerOutdoors && eye.z in -3.5f..3.5f) continue
             }
 
-            if (!isSphereInFrustum(l.x, l.y, l.z, l.radius)) continue
-            if (!isBoxInFrustum(l.minX - 0.12f, l.minY - 0.12f, l.minZ - 0.12f, l.maxX + 0.12f, l.maxY + 0.12f, l.maxZ + 0.12f)) continue
+            // Distance from eye to nearest point inside the light's room bounds
+            val bx = eye.x.coerceIn(l.minX, l.maxX)
+            val by = eye.y.coerceIn(l.minY, l.maxY)
+            val bz = eye.z.coerceIn(l.minZ, l.maxZ)
+            val bdx = eye.x - bx
+            val bdy = eye.y - by
+            val bdz = eye.z - bz
+            val boxDistSq = bdx * bdx + bdy * bdy + bdz * bdz
+            val inRoom = boxDistSq < 0.0001f
 
-            val dx = l.x - focusX
-            val dy = l.y - focusY
-            val dz = l.z - focusZ
-            val distSq = dx * dx + dy * dy + dz * dz
-            val inRoom = eye.x in l.minX..l.maxX && eye.y in l.minY..l.maxY && eye.z in l.minZ..l.maxZ
-            val score = if (inRoom) distSq * 0.10f else distSq
+            // True 3D distance from eye to bulb position (rotation-invariant so looking around never swaps lights!)
+            val ldx = l.x - eye.x
+            val ldy = l.y - eye.y
+            val ldz = l.z - eye.z
+            val bulbDistSq = ldx * ldx + ldy * ldy + ldz * ldz
+
+            // Never frustum-cull lights the player is inside or close to (stops camera-angle & approach popping)
+            val keepAlways = inRoom || (playerOutdoors && l.isOutdoor && l.z < -8.5f && eye.z < -8.5f) ||
+                bulbDistSq < (l.radius * l.radius * 1.35f)
+            if (!keepAlways) {
+                if (!isSphereInFrustum(l.x, l.y, l.z, l.radius)) continue
+                if (!isBoxInFrustum(l.minX - 0.15f, l.minY - 0.15f, l.minZ - 0.15f, l.maxX + 0.15f, l.maxY + 0.15f, l.maxZ + 0.15f)) continue
+            }
+
+            val crossFloorPenalty = when {
+                isToolShed && nearTunnelShed -> 0f
+                playerOutdoors && l.isOutdoor -> 0f
+                playerInBasement && isGroundFloorLight -> 28f
+                playerOn2ndFloor && isGroundFloorLight -> 18f
+                !playerInBasement && !playerOn2ndFloor && is2ndFloorLight -> 18f
+                !playerInBasement && !playerOn2ndFloor && isBasementLight -> 20f
+                l.isOutdoor && !playerOutdoors -> 26f
+                else -> 0f
+            }
+            val score = if (inRoom) boxDistSq + bulbDistSq * 0.05f else boxDistSq * 1.8f + bulbDistSq * 0.25f + crossFloorPenalty
 
             if (selectedCount < HouseShader.MAX_ACTIVE_LIGHTS) {
                 var pos = selectedCount

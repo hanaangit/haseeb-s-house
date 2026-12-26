@@ -211,6 +211,101 @@ class LowPolyMeshBuilder(
         }
     }
 
+    private fun buildAxisStops(minV: Float, maxV: Float, cuts: FloatArray?, maxStep: Float): FloatArray {
+        val raw = ArrayList<Float>(16)
+        raw.add(minV)
+        if (cuts != null) {
+            for (c in cuts) {
+                if (c > minV + 0.03f && c < maxV - 0.03f) {
+                    raw.add(c)
+                }
+            }
+        }
+        raw.add(maxV)
+        raw.sort()
+        val out = ArrayList<Float>(raw.size * 2)
+        out.add(raw[0])
+        for (i in 1 until raw.size) {
+            val prev = out[out.size - 1]
+            val next = raw[i]
+            val span = next - prev
+            if (span < 0.02f) continue
+            if (span > maxStep + 0.15f) {
+                val segs = kotlin.math.ceil((span / maxStep).toDouble()).toInt().coerceIn(2, 6)
+                for (s in 1 until segs) {
+                    out.add(prev + span * (s.toFloat() / segs))
+                }
+            }
+            out.add(next)
+        }
+        return out.toFloatArray()
+    }
+
+    /**
+     * Subdivides an axis-aligned box along exact room-wall boundary planes [cutsX]/[cutsZ]
+     * (keeping seamless world-space UVs) so per-vertex point lights never straddle a wall.
+     */
+    fun addRoomAlignedBoxWorldUv(
+        minX: Float, minY: Float, minZ: Float,
+        maxX: Float, maxY: Float, maxZ: Float,
+        r: Float, g: Float, b: Float,
+        tileScaleMeters: Float,
+        cutsX: FloatArray? = null,
+        cutsZ: FloatArray? = null,
+        maxStepXZ: Float = 2.4f,
+        maxStepY: Float = 1.6f,
+        faceShade: Float = 0.05f
+    ) {
+        val inv = 1f / maxOf(0.25f, tileScaleMeters)
+        val xs = buildAxisStops(minX, maxX, cutsX, maxStepXZ)
+        val ys = buildAxisStops(minY, maxY, null, maxStepY)
+        val zs = buildAxisStops(minZ, maxZ, cutsZ, maxStepXZ)
+
+        val topR = (r + faceShade).coerceIn(0f, 1f)
+        val topG = (g + faceShade).coerceIn(0f, 1f)
+        val topB = (b + faceShade).coerceIn(0f, 1f)
+        val sideR = (r - faceShade * 0.5f).coerceIn(0f, 1f)
+        val sideG = (g - faceShade * 0.5f).coerceIn(0f, 1f)
+        val sideB = (b - faceShade * 0.5f).coerceIn(0f, 1f)
+        val botR = (r - faceShade * 1.2f).coerceIn(0f, 1f)
+        val botG = (g - faceShade * 1.2f).coerceIn(0f, 1f)
+        val botB = (b - faceShade * 1.2f).coerceIn(0f, 1f)
+
+        // +Y & -Y faces
+        for (ix in 0 until xs.size - 1) {
+            val x0 = xs[ix]; val x1 = xs[ix + 1]
+            val ut0 = x0 * inv; val ut1 = x1 * inv
+            for (iz in 0 until zs.size - 1) {
+                val z0 = zs[iz]; val z1 = zs[iz + 1]
+                val vt0 = z0 * inv; val vt1 = z1 * inv
+                addQuad(x0, maxY, z1, ut0, vt1, x1, maxY, z1, ut1, vt1, x1, maxY, z0, ut1, vt0, x0, maxY, z0, ut0, vt0, 0f, 1f, 0f, topR, topG, topB)
+                addQuad(x0, minY, z0, ut0, vt0, x1, minY, z0, ut1, vt0, x1, minY, z1, ut1, vt1, x0, minY, z1, ut0, vt1, 0f, -1f, 0f, botR, botG, botB)
+            }
+        }
+        // +Z & -Z faces
+        for (ix in 0 until xs.size - 1) {
+            val x0 = xs[ix]; val x1 = xs[ix + 1]
+            val uf0 = (x0 - minX) * inv; val uf1 = (x1 - minX) * inv
+            for (iy in 0 until ys.size - 1) {
+                val y0 = ys[iy]; val y1 = ys[iy + 1]
+                val vfBot = (maxY - y0) * inv; val vfTop = (maxY - y1) * inv
+                addQuad(x0, y0, maxZ, uf0, vfBot, x1, y0, maxZ, uf1, vfBot, x1, y1, maxZ, uf1, vfTop, x0, y1, maxZ, uf0, vfTop, 0f, 0f, 1f, r, g, b)
+                addQuad(x1, y0, minZ, uf0, vfBot, x0, y0, minZ, uf1, vfBot, x0, y1, minZ, uf1, vfTop, x1, y1, minZ, uf0, vfTop, 0f, 0f, -1f, r, g, b)
+            }
+        }
+        // +X & -X faces
+        for (iz in 0 until zs.size - 1) {
+            val z0 = zs[iz]; val z1 = zs[iz + 1]
+            val us0 = (z0 - minZ) * inv; val us1 = (z1 - minZ) * inv
+            for (iy in 0 until ys.size - 1) {
+                val y0 = ys[iy]; val y1 = ys[iy + 1]
+                val vsBot = (maxY - y0) * inv; val vsTop = (maxY - y1) * inv
+                addQuad(maxX, y0, z1, us0, vsBot, maxX, y0, z0, us1, vsBot, maxX, y1, z0, us1, vsTop, maxX, y1, z1, us0, vsTop, 1f, 0f, 0f, sideR, sideG, sideB)
+                addQuad(minX, y0, z0, us0, vsBot, minX, y0, z1, us1, vsBot, minX, y1, z1, us1, vsTop, minX, y1, z0, us0, vsTop, -1f, 0f, 0f, sideR, sideG, sideB)
+            }
+        }
+    }
+
     fun addUvBox(
         minX: Float, minY: Float, minZ: Float,
         maxX: Float, maxY: Float, maxZ: Float,
@@ -1144,6 +1239,28 @@ class MultiMaterialMeshBuilder {
         )
     }
 
+    fun addRoomAlignedBox(
+        minX: Float, minY: Float, minZ: Float,
+        maxX: Float, maxY: Float, maxZ: Float,
+        r: Float, g: Float, b: Float,
+        materialId: Int,
+        cutsX: FloatArray? = null,
+        cutsZ: FloatArray? = null,
+        maxStepXZ: Float = 2.4f,
+        maxStepY: Float = 1.6f,
+        faceShade: Float = 0.05f
+    ) {
+        val builder = bucket(materialId)
+        if (isClampedTexture(materialId)) {
+            builder.addBox(minX, minY, minZ, maxX, maxY, maxZ, r, g, b, materialId, faceShade)
+        } else {
+            builder.addRoomAlignedBoxWorldUv(
+                minX, minY, minZ, maxX, maxY, maxZ,
+                r, g, b, defaultTileScaleMeters(materialId), cutsX, cutsZ, maxStepXZ, maxStepY, faceShade
+            )
+        }
+    }
+
     /**
      * Emits an X-aligned wall box whose -Z (North) and +Z (South) faces can have distinct
      * room materials (preventing Washroom or Study tiles from bleeding onto outside hallways).
@@ -1153,15 +1270,16 @@ class MultiMaterialMeshBuilder {
         maxX: Float, maxY: Float, maxZ: Float,
         northMatId: Int, northR: Float, northG: Float, northB: Float,
         southMatId: Int, southR: Float, southG: Float, southB: Float,
-        trimMatId: Int = northMatId
+        trimMatId: Int = northMatId,
+        cutsX: FloatArray? = null
     ) {
         if (northMatId == southMatId && northR == southR && northG == southG && northB == southB) {
-            addBox(minX, minY, minZ, maxX, maxY, maxZ, northR, northG, northB, northMatId)
+            addRoomAlignedBox(minX, minY, minZ, maxX, maxY, maxZ, northR, northG, northB, northMatId, cutsX = cutsX, maxStepXZ = 2.2f)
             return
         }
         val midZ = (minZ + maxZ) * 0.5f
-        addBox(minX, minY, minZ, maxX, maxY, midZ, northR, northG, northB, northMatId)
-        addBox(minX, minY, midZ, maxX, maxY, maxZ, southR, southG, southB, southMatId)
+        addRoomAlignedBox(minX, minY, minZ, maxX, maxY, midZ, northR, northG, northB, northMatId, cutsX = cutsX, maxStepXZ = 2.2f)
+        addRoomAlignedBox(minX, minY, midZ, maxX, maxY, maxZ, southR, southG, southB, southMatId, cutsX = cutsX, maxStepXZ = 2.2f)
         if (trimMatId != northMatId && trimMatId != southMatId) {
             addBox(minX, minY, minZ, minX + 0.004f, maxY, maxZ, 0.8f, 0.72f, 0.65f, trimMatId)
         }
@@ -1175,15 +1293,16 @@ class MultiMaterialMeshBuilder {
         minX: Float, minY: Float, minZ: Float,
         maxX: Float, maxY: Float, maxZ: Float,
         westMatId: Int, westR: Float, westG: Float, westB: Float,
-        eastMatId: Int, eastR: Float, eastG: Float, eastB: Float
+        eastMatId: Int, eastR: Float, eastG: Float, eastB: Float,
+        cutsZ: FloatArray? = null
     ) {
         if (westMatId == eastMatId && westR == eastR && westG == eastG && westB == eastB) {
-            addBox(minX, minY, minZ, maxX, maxY, maxZ, westR, westG, westB, westMatId)
+            addRoomAlignedBox(minX, minY, minZ, maxX, maxY, maxZ, westR, westG, westB, westMatId, cutsZ = cutsZ, maxStepXZ = 2.2f)
             return
         }
         val midX = (minX + maxX) * 0.5f
-        addBox(minX, minY, minZ, midX, maxY, maxZ, westR, westG, westB, westMatId)
-        addBox(midX, minY, minZ, maxX, maxY, maxZ, eastR, eastG, eastB, eastMatId)
+        addRoomAlignedBox(minX, minY, minZ, midX, maxY, maxZ, westR, westG, westB, westMatId, cutsZ = cutsZ, maxStepXZ = 2.2f)
+        addRoomAlignedBox(midX, minY, minZ, maxX, maxY, maxZ, eastR, eastG, eastB, eastMatId, cutsZ = cutsZ, maxStepXZ = 2.2f)
     }
 
     /**

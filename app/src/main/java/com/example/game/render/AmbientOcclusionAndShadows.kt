@@ -113,8 +113,8 @@ object AmbientOcclusionAndShadows {
 
                 if (ny > 0.55f) {
                     // Upward-facing surfaces (floors, steps, tabletops, shelves, seats):
-                    // Contact darkening near walls/furniture + overhang darkening directly beneath higher props
-                    var minDist = 0.62f
+                    // Gentle natural contact darkening near walls/furniture (zero dark diagonal bands across bright floors)
+                    var minDist = 0.38f
                     var underCover = 0f
                     for (k in 0 until cell.size) {
                         val b = cell[k]
@@ -122,13 +122,13 @@ object AmbientOcclusionAndShadows {
                         if (abs(y - b.maxY) < 0.045f && x >= b.minX - 0.02f && x <= b.maxX + 0.02f && z >= b.minZ - 0.02f && z <= b.maxZ + 0.02f) {
                             continue
                         }
-                        // Overhang / under-furniture AO (something solid directly above this floor/shelf)
-                        if (b.minY > y + 0.06f && b.minY < y + 1.85f &&
-                            x >= b.minX - 0.14f && x <= b.maxX + 0.14f &&
-                            z >= b.minZ - 0.14f && z <= b.maxZ + 0.14f
+                        // Subtle under-furniture overhang AO
+                        if (b.minY > y + 0.06f && b.minY < y + 1.65f &&
+                            x >= b.minX - 0.08f && x <= b.maxX + 0.08f &&
+                            z >= b.minZ - 0.08f && z <= b.maxZ + 0.08f
                         ) {
                             val gap = (b.minY - y).coerceAtLeast(0.08f)
-                            val cov = (1.0f - gap / 1.95f).coerceIn(0f, 1f) * 0.44f
+                            val cov = (1.0f - gap / 1.75f).coerceIn(0f, 1f) * 0.16f
                             if (cov > underCover) underCover = cov
                         }
                         // Wall/prop perimeter contact crease
@@ -139,45 +139,43 @@ object AmbientOcclusionAndShadows {
                             if (d < minDist) minDist = d
                         }
                     }
-                    val contactFactor = smoothstep(0.0f, 0.58f, minDist)
-                    ao *= (0.58f + 0.42f * contactFactor)
+                    val contactFactor = smoothstep(0.0f, 0.34f, minDist)
+                    ao *= (0.86f + 0.14f * contactFactor)
                     ao *= (1.0f - underCover)
 
                     // Soft directional outdoor moonlight shadow ray test
                     if (isOutdoor) {
                         dirShadow = sampleOutdoorMoonShadow(x, y + 0.06f, z, solidOccluders)
                     } else {
-                        // Gentle indoor top-key boost
-                        dirShadow = 1.02f
+                        dirShadow = 1.01f
                     }
                 } else if (ny < -0.55f) {
-                    // Downward-facing undersides (ceilings, under-tables, cabinet bellies, overhangs)
-                    ao *= 0.80f
-                    dirShadow = 0.88f
+                    // Downward-facing undersides (ceilings, overhangs) — clean gentle shading, never dingy
+                    ao *= 0.90f
+                    dirShadow = 0.96f
                 } else {
                     // Vertical / angled walls, door jambs, furniture sides:
-                    // 1) Crisp floor baseboard & ceiling cornice AO gradients
-                    var bestFloorDist = 0.52f
+                    // 1) Gentle floor baseboard & ceiling cornice AO gradients
+                    var bestFloorDist = 0.38f
                     for (fp in FLOOR_PLANES) {
                         val dy = y - fp
                         if (dy in -0.02f..bestFloorDist && dy < bestFloorDist) bestFloorDist = dy.coerceAtLeast(0f)
                     }
-                    val floorAo = 0.64f + 0.36f * smoothstep(0.0f, 0.48f, bestFloorDist)
+                    val floorAo = 0.84f + 0.16f * smoothstep(0.0f, 0.36f, bestFloorDist)
 
-                    var bestCeilDist = 0.44f
+                    var bestCeilDist = 0.36f
                     for (cp in CEILING_PLANES) {
                         val dy = cp - y
                         if (dy in -0.02f..bestCeilDist && dy < bestCeilDist) bestCeilDist = dy.coerceAtLeast(0f)
                     }
-                    val ceilAo = 0.74f + 0.26f * smoothstep(0.0f, 0.42f, bestCeilDist)
+                    val ceilAo = 0.88f + 0.12f * smoothstep(0.0f, 0.34f, bestCeilDist)
                     ao *= min(floorAo, ceilAo)
 
-                    // 2) Corner / furniture-to-wall lateral crease AO
-                    var minCornerDist = 0.48f
+                    // 2) Subtle corner / furniture-to-wall lateral crease AO
+                    var minCornerDist = 0.36f
                     for (k in 0 until cell.size) {
                         val b = cell[k]
                         if (y < b.minY - 0.04f || y > b.maxY + 0.04f) continue
-                        // Skip the box whose face this vertex belongs to
                         val onFace = x >= b.minX - 0.03f && x <= b.maxX + 0.03f && z >= b.minZ - 0.03f && z <= b.maxZ + 0.03f
                         if (onFace) continue
                         val dx = max(max(b.minX - x, 0f), x - b.maxX)
@@ -185,7 +183,7 @@ object AmbientOcclusionAndShadows {
                         val d = sqrt(dx * dx + dz * dz)
                         if (d < minCornerDist) minCornerDist = d
                     }
-                    ao *= (0.72f + 0.28f * smoothstep(0.0f, 0.44f, minCornerDist))
+                    ao *= (0.86f + 0.14f * smoothstep(0.0f, 0.34f, minCornerDist))
 
                     // 3) Soft directional shading from moonlight outdoors / soft key indoors
                     if (isOutdoor) {
@@ -236,18 +234,18 @@ object AmbientOcclusionAndShadows {
                 y1 >= b.minY - 0.10f && y1 <= b.maxY + 0.15f &&
                 z1 >= b.minZ - 0.15f && z1 <= b.maxZ + 0.15f
             ) {
-                occ += 0.24f
-                if (occ >= 0.36f) break
+                occ += 0.14f
+                if (occ >= 0.22f) break
             } else if (
                 x2 >= b.minX - 0.25f && x2 <= b.maxX + 0.25f &&
                 y2 >= b.minY - 0.15f && y2 <= b.maxY + 0.25f &&
                 z2 >= b.minZ - 0.25f && z2 <= b.maxZ + 0.25f
             ) {
-                occ += 0.14f
-                if (occ >= 0.36f) break
+                occ += 0.08f
+                if (occ >= 0.22f) break
             }
         }
-        return (1.0f - occ.coerceAtMost(0.36f))
+        return (1.0f - occ.coerceAtMost(0.22f))
     }
 
     /**
@@ -276,12 +274,13 @@ object AmbientOcclusionAndShadows {
             val cx = (b.minX + b.maxX) * 0.5f
             val cz = (b.minZ + b.maxZ) * 0.5f
 
-            // Skip giant room walls, ceilings, razor wire, ultra-thin door jambs, and tiny bits
-            if (sy < 0.25f || sx < 0.16f || sz < 0.16f) continue
-            if (sx > 6.5f || sz > 6.5f) continue
-            // Skip structural walls (long & thin & tall)
-            if (sy >= 2.2f && min(sx, sz) < 0.45f) continue
-            // Skip elevated wall-mounted items far above floor (> 0.68m gap above floor)
+            // Emit only clean broad grounded furniture/landmark shadows (skip walls, thin bars, railings, steps, trim)
+            val minDim = min(sx, sz)
+            val maxDim = max(sx, sz)
+            if (sy < 0.30f || minDim < 0.34f || maxDim > 5.0f) continue
+            if (maxDim / minDim > 2.5f) continue
+            if (sy >= 2.1f && minDim < 0.55f) continue
+
             val isBackyard = cz < -9.05f && b.minY >= -0.25f && abs(cx) < 11.45f
             val floorY = if (isBackyard) {
                 BackyardTerrain.heightAt(cx, cz)
@@ -289,16 +288,14 @@ object AmbientOcclusionAndShadows {
                 findFloorBelow(cx, b.minY + 0.18f, cz, floors) ?: continue
             }
             val clearance = b.minY - floorY
-            if (clearance > 0.62f || clearance < -0.35f) continue
+            if (clearance > 0.45f || clearance < -0.25f) continue
 
-            // Deduplicate overlapping sub-colliders on the same floor band (beds, chairs/tables, etc.)
+            // Deduplicate overlapping footprints so shadows never stack into dark bands
             var dup = false
             for (u in usedCenters) {
                 if (abs(u.minY - floorY) < 0.35f &&
-                    abs((u.minX + u.maxX) * 0.5f - cx) < 0.32f &&
-                    abs((u.minZ + u.maxZ) * 0.5f - cz) < 0.32f &&
-                    (u.maxX - u.minX) >= sx * 0.72f &&
-                    (u.maxZ - u.minZ) >= sz * 0.72f
+                    b.maxX > u.minX - 0.12f && b.minX < u.maxX + 0.12f &&
+                    b.maxZ > u.minZ - 0.12f && b.minZ < u.maxZ + 0.12f
                 ) {
                     dup = true
                     break
@@ -320,13 +317,9 @@ object AmbientOcclusionAndShadows {
                 }
             }
 
-            // 1) Grounded soft contact shadow right under footprint
-            val pad = if (sx > 1.0f || sz > 1.0f) 0.30f else 0.22f
-            val baseAlpha = when {
-                isBackyard -> 0.44f
-                clearance > 0.28f -> 0.36f // e.g., beds & tables (softer wider shadow)
-                else -> 0.50f
-            }
+            // Single gentle soft radial contact shadow (no double-pass stretched rectangles across bright floors)
+            val pad = if (isBackyard) 0.22f else 0.12f
+            val baseAlpha = if (isBackyard) 0.28f else 0.20f
             emitShadowQuad(
                 out = out,
                 minX = b.minX - pad, maxX = b.maxX + pad,
@@ -338,35 +331,16 @@ object AmbientOcclusionAndShadows {
                 b = if (isBackyard) 0.06f else 0.035f,
                 alpha = baseAlpha
             )
-
-            // 2) Soft directional cast shadow stretched opposite key/moon light
-            val castLen = (sy * (if (isBackyard) 0.85f else 0.22f)).coerceIn(0.18f, 2.2f)
-            val offX = if (isBackyard) -MOON_X * castLen else -KEY_X * castLen
-            val offZ = if (isBackyard) -MOON_Z * castLen else -KEY_Z * castLen
-            val dirPad = pad * 1.25f
-            emitShadowQuad(
-                out = out,
-                minX = min(b.minX, b.minX + offX) - dirPad * 0.6f,
-                maxX = max(b.maxX, b.maxX + offX) + dirPad * 0.6f,
-                minZ = min(b.minZ, b.minZ + offZ) - dirPad * 0.6f,
-                maxZ = max(b.maxZ, b.maxZ + offZ) + dirPad * 0.6f,
-                baseY = liftY - 0.002f,
-                conformTerrain = isBackyard,
-                r = if (isBackyard) 0.02f else 0.025f,
-                g = if (isBackyard) 0.035f else 0.022f,
-                b = if (isBackyard) 0.07f else 0.032f,
-                alpha = if (isBackyard) 0.34f else 0.22f
-            )
         }
 
-        // Extra soft angled moonlight shadow cast from the Tool Shed onto the backyard lawn
+        // Subtle soft moonlight grounding shadow around the backyard Tool Shed
         emitShadowQuad(
             out = out,
-            minX = -10.85f, maxX = -5.75f,
-            minZ = -18.30f, maxZ = -12.00f,
+            minX = -10.70f, maxX = -5.90f,
+            minZ = -17.90f, maxZ = -11.95f,
             baseY = 0.015f,
             conformTerrain = true,
-            r = 0.02f, g = 0.035f, b = 0.07f, alpha = 0.34f
+            r = 0.02f, g = 0.035f, b = 0.07f, alpha = 0.20f
         )
 
         return out.toArray()

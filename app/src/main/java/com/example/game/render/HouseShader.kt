@@ -129,9 +129,9 @@ class HouseShader {
                 float distSq = dot(toLight, toLight);
                 if (distSq >= posRadSq.w) return vec3(0.0);
 
-                // Strict interior room bounds (small 0.015m tolerance for vertices lying flush on inner faces) — zero wall bleed!
-                vec3 eLo = clamp((pos - bMinInvRad.xyz + 0.015) * 40.0, 0.0, 1.0);
-                vec3 eHi = clamp((bMax - pos + 0.015) * 40.0, 0.0, 1.0);
+                // Strict interior room bounds (0.004m tolerance for flush inner faces only) — zero wall/ceiling/corner bleed
+                vec3 eLo = clamp((pos - bMinInvRad.xyz + 0.004) * 90.0, 0.0, 1.0);
+                vec3 eHi = clamp((bMax - pos + 0.004) * 90.0, 0.0, 1.0);
                 float roomMask = eLo.x * eLo.y * eLo.z * eHi.x * eHi.y * eHi.z;
                 if (roomMask <= 0.001) return vec3(0.0);
 

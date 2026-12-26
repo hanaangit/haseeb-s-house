@@ -203,14 +203,21 @@ object HouseLayoutBuilder {
             rugTops.add(FloorSupport(minX, maxX, minZ, maxZ, floorY + 0.002f + height))
         }
 
+        val roomCutsX = floatArrayOf(-11.38f, -6.12f, -5.88f, -4.72f, -4.48f, -3.32f, -3.08f, 1.20f, 2.88f, 3.08f, 3.32f, 4.48f, 4.72f, 5.88f, 6.12f, 11.38f)
+        val roomCutsZ = floatArrayOf(-8.88f, -6.05f, -1.12f, -0.88f, 1.08f, 1.32f, 1.88f, 2.12f, 9.38f)
+
         fun addFloorSlab(
             minX: Float, maxX: Float, minZ: Float, maxZ: Float,
             topY: Float, thickness: Float,
             tile: Int,
             tint: Triple<Float, Float, Float> = TINT_WHITE
         ) {
-            // Single continuous slab (no internal 1.6m sub-box seams or vertical skirts between tile rows)
-            mesh.addBox(minX, topY - thickness, minZ, maxX, topY, maxZ, tint.first, tint.second, tint.third, tile)
+            // Room-boundary-aligned continuous slab (seamless world UVs, zero light bleed across partition walls)
+            mesh.addRoomAlignedBox(
+                minX, topY - thickness, minZ, maxX, topY, maxZ,
+                tint.first, tint.second, tint.third, tile,
+                cutsX = roomCutsX, cutsZ = roomCutsZ, maxStepXZ = 2.6f
+            )
             floors.add(FloorSupport(minX, maxX, minZ, maxZ, topY))
             if (topY > -2.5f && topY < 5.5f) {
                 losBlockers.add(Aabb(minX, topY - thickness, minZ, maxX, topY, maxZ))
@@ -248,7 +255,8 @@ object HouseLayoutBuilder {
                 mesh.addSplitWallBoxX(
                     sx0, sy0, z1, sx1, sy1, z2,
                     northTile, northTint.first, northTint.second, northTint.third,
-                    southTile, southTint.first, southTint.second, southTint.third
+                    southTile, southTint.first, southTint.second, southTint.third,
+                    cutsX = roomCutsX
                 )
                 val box = Aabb(sx0, sy0, z1, sx1, sy1, z2)
                 colliders.add(box)
@@ -293,7 +301,8 @@ object HouseLayoutBuilder {
                 mesh.addSplitWallBoxZ(
                     x1, sy0, sz0, x2, sy1, sz1,
                     westTile, westTint.first, westTint.second, westTint.third,
-                    eastTile, eastTint.first, eastTint.second, eastTint.third
+                    eastTile, eastTint.first, eastTint.second, eastTint.third,
+                    cutsZ = roomCutsZ
                 )
                 val box = Aabb(x1, sy0, sz0, x2, sy1, sz1)
                 colliders.add(box)
@@ -1606,26 +1615,41 @@ object HouseLayoutBuilder {
             }
         }
 
-        // Seamless arched earthen portal collar framing the Basement West wall opening (faces +X into Basement)
+        // Seamless arched earthen portal collar framing the Basement West wall opening (strictly outside arch!)
         val bOff = 0
-        val bOuterZ0 = -6.54f
-        val bOuterZ1 = -5.26f
-        val bOuterTopY = -1.62f
         val bX = -6.11f
+        val bBackX = bX - 0.12f
+        val bCollarHW = archHalfW + 0.14f
+        val bCollarH = archWallH + 0.16f
         for (j in 0 until archSegs) {
             val i0 = bOff + j
             val i1 = bOff + j + 1
             val a0 = j.toFloat() / archSegs
             val a1 = (j + 1).toFloat() / archSegs
-            val ox0 = bOuterZ1 + (bOuterZ0 - bOuterZ1) * a0
-            val ox1 = bOuterZ1 + (bOuterZ0 - bOuterZ1) * a1
-            val oy0 = if (a0 in 0.16f..0.84f) bOuterTopY else tunFloorY + (bOuterTopY - tunFloorY) * (if (a0 < 0.16f) a0 / 0.16f else (1f - a0) / 0.16f)
-            val oy1 = if (a1 in 0.16f..0.84f) bOuterTopY else tunFloorY + (bOuterTopY - tunFloorY) * (if (a1 < 0.16f) a1 / 0.16f else (1f - a1) / 0.16f)
+            val t0 = (a0 * Math.PI).toFloat()
+            val t1 = (a1 * Math.PI).toFloat()
+            val ct0 = kotlin.math.cos(t0)
+            val sn0 = kotlin.math.sin(t0)
+            val ct1 = kotlin.math.cos(t1)
+            val sn1 = kotlin.math.sin(t1)
+            // Compute outer rim strictly radially outward along the same arch angle (zero crossing or dirt over doorway!)
+            val ox0 = -5.90f - ct0 * bCollarHW
+            val ox1 = -5.90f - ct1 * bCollarHW
+            val oy0 = tunFloorY + (if (sn0 > 0f) kotlin.math.sqrt(sn0) * 0.35f + sn0 * 0.65f else 0f) * bCollarH - (if (j == 0) 0.03f else 0f)
+            val oy1 = tunFloorY + (if (sn1 > 0f) kotlin.math.sqrt(sn1) * 0.35f + sn1 * 0.65f else 0f) * bCollarH - (if (j + 1 == archSegs) 0.03f else 0f)
+            // Front collar facing +X into the Basement
             earthBucket.addQuadWithNormals(
                 bX, vyArch[i0], vzArch[i0], 1f, 0f, 0f, a0, 0f, 0.56f, 0.46f, 0.38f,
-                bX, vyArch[i1], vzArch[i1], 1f, 0f, 0f, a1, 0f, 0.56f, 0.46f, 0.38f,
+                bX, oy0, ox0, 1f, 0f, 0f, a0, 0.35f, 0.48f, 0.39f, 0.32f,
                 bX, oy1, ox1, 1f, 0f, 0f, a1, 0.35f, 0.48f, 0.39f, 0.32f,
-                bX, oy0, ox0, 1f, 0f, 0f, a0, 0.35f, 0.48f, 0.39f, 0.32f
+                bX, vyArch[i1], vzArch[i1], 1f, 0f, 0f, a1, 0f, 0.56f, 0.46f, 0.38f
+            )
+            // Back collar facing -X into the tunnel so looking back from inside stays solid
+            earthBucket.addQuadWithNormals(
+                bBackX, vyArch[i0], vzArch[i0], -1f, 0f, 0f, a0, 0f, 0.48f, 0.39f, 0.32f,
+                bBackX, vyArch[i1], vzArch[i1], -1f, 0f, 0f, a1, 0f, 0.48f, 0.39f, 0.32f,
+                bBackX, oy1, ox1, -1f, 0f, 0f, a1, 0.35f, 0.42f, 0.34f, 0.28f,
+                bBackX, oy0, ox0, -1f, 0f, 0f, a0, 0.35f, 0.42f, 0.34f, 0.28f
             )
         }
 
