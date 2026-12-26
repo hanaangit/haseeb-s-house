@@ -216,7 +216,7 @@ object HouseLayoutBuilder {
             mesh.addRoomAlignedBox(
                 minX, topY - thickness, minZ, maxX, topY, maxZ,
                 tint.first, tint.second, tint.third, tile,
-                cutsX = roomCutsX, cutsZ = roomCutsZ, maxStepXZ = 2.6f
+                cutsX = roomCutsX, cutsZ = roomCutsZ, maxStepXZ = 4.0f, maxStepY = 2.95f
             )
             floors.add(FloorSupport(minX, maxX, minZ, maxZ, topY))
             if (topY > -2.5f && topY < 5.5f) {

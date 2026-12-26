@@ -240,7 +240,7 @@ class HouseRenderer(
     private val mvpMatrix = FloatArray(16)
     private val frustumPlanes = FloatArray(24)
 
-    // Pre-allocated permanent-light frame arrays & per-zone upload cache (all 27 lights permanently active, zero culling!)
+    // Pre-allocated permanent-light frame arrays & O(1) zone-indexed uniform cache (all 27 lights permanent, zero culling!)
     private val frameLightPosRad = FloatArray(32 * 4)
     private val frameLightColor = FloatArray(32 * 4)
     private val frameLightBoundsMin = FloatArray(32 * 4)
@@ -249,9 +249,23 @@ class HouseRenderer(
     private val lightColorBuf = FloatArray(HouseShader.MAX_ACTIVE_LIGHTS * 4)
     private val lightBoundsMinBuf = FloatArray(HouseShader.MAX_ACTIVE_LIGHTS * 4)
     private val lightBoundsMaxBuf = FloatArray(HouseShader.MAX_ACTIVE_LIGHTS * 4)
-    private var lastUploadedLightMask = -1
-    private val selectedLightIndices = IntArray(HouseShader.MAX_ACTIVE_LIGHTS)
-    private val selectedLightScores = FloatArray(HouseShader.MAX_ACTIVE_LIGHTS)
+    private var lastUploadedZoneId = -1
+    private val zoneLightIndices: Array<IntArray> = arrayOf(
+        // 0: Basement (4 lights)
+        intArrayOf(17, 18, 19, 20),
+        // 1: Backyard & Tool Shed (4 lights)
+        intArrayOf(23, 24, 25, 26),
+        // 2: Ground Floor West + Foyer + Stairwell + Front Porch (8 lights)
+        intArrayOf(0, 1, 2, 3, 4, 7, 8, 21),
+        // 3: Ground Floor East + Foyer + Basement Stairwell + Front Porch (8 lights)
+        intArrayOf(0, 1, 5, 6, 9, 10, 20, 21),
+        // 4: Upper Floor West + Hall + Stairwell + Balcony (6 lights)
+        intArrayOf(2, 11, 12, 13, 15, 22),
+        // 5: Upper Floor East + Hall + Balcony (5 lights)
+        intArrayOf(11, 12, 14, 16, 22),
+        // 6: Unsplit small global fallback (main hallway, stairwells & porches)
+        intArrayOf(0, 1, 2, 11, 12, 20, 21, 24)
+    )
 
     // Pre-indexed world container maps & zero-alloc snapshot pools
     private val drawerById = HashMap<String, com.example.game.model.DrawerEntity>(32)
@@ -457,10 +471,10 @@ class HouseRenderer(
     }
 
     private fun preparePermanentFrameLights(isDarkMode: Boolean) {
-        lastUploadedLightMask = -1
+        lastUploadedZoneId = -1
         if (isDarkMode) {
             GLES20.glUniform1i(shader.uActiveLightCountLoc, 0)
-            lastUploadedLightMask = 0
+            lastUploadedZoneId = -2
             return
         }
         val t = animTimeSec
@@ -490,60 +504,24 @@ class HouseRenderer(
         }
     }
 
+    private fun zoneForPoint(x: Float, y: Float, z: Float): Int = when {
+        y < -0.15f -> 0
+        z < -9.05f -> 1
+        y < 2.95f -> if (x < 0f) 2 else 3
+        else -> if (x < 0f) 4 else 5
+    }
+
     /**
-     * Binds EVERY permanent manor light whose room bounds overlap the given AABB.
-     * Zero frustum, floor, or distance culling — all 27 lights stay permanently active simultaneously!
-     * Uses a 32-bit mask cache so consecutive draws in the same zone perform 0 uniform uploads.
+     * O(1) permanent zone light binder — zero sorting, zero frustum/floor/distance culling!
+     * All 27 lights remain permanently on across the 6 spatial zones (4–8 lights per vertex).
      */
-    private fun bindPermanentLightsForBox(
-        isDarkMode: Boolean,
-        minX: Float, minY: Float, minZ: Float,
-        maxX: Float, maxY: Float, maxZ: Float
-    ) {
-        if (isDarkMode) return
-        val cx = (minX + maxX) * 0.5f
-        val cy = (minY + maxY) * 0.5f
-        val cz = (minZ + maxZ) * 0.5f
-        var count = 0
-        var mask = 0
-        for (k in manorLights.indices) {
-            val l = manorLights[k]
-            if (maxX < l.minX - 0.04f || minX > l.maxX + 0.04f ||
-                maxY < l.minY - 0.04f || minY > l.maxY + 0.04f ||
-                maxZ < l.minZ - 0.04f || minZ > l.maxZ + 0.04f
-            ) continue
-            val dx = l.x - cx
-            val dy = l.y - cy
-            val dz = l.z - cz
-            val distSq = dx * dx + dy * dy + dz * dz
-            if (count < HouseShader.MAX_ACTIVE_LIGHTS) {
-                var pos = count
-                while (pos > 0 && selectedLightScores[pos - 1] > distSq) {
-                    selectedLightScores[pos] = selectedLightScores[pos - 1]
-                    selectedLightIndices[pos] = selectedLightIndices[pos - 1]
-                    pos--
-                }
-                selectedLightScores[pos] = distSq
-                selectedLightIndices[pos] = k
-                count++
-            } else if (distSq < selectedLightScores[HouseShader.MAX_ACTIVE_LIGHTS - 1]) {
-                var pos = HouseShader.MAX_ACTIVE_LIGHTS - 1
-                while (pos > 0 && selectedLightScores[pos - 1] > distSq) {
-                    selectedLightScores[pos] = selectedLightScores[pos - 1]
-                    selectedLightIndices[pos] = selectedLightIndices[pos - 1]
-                    pos--
-                }
-                selectedLightScores[pos] = distSq
-                selectedLightIndices[pos] = k
-            }
-        }
+    private fun bindZoneLights(isDarkMode: Boolean, zoneId: Int) {
+        if (isDarkMode || zoneId == lastUploadedZoneId) return
+        lastUploadedZoneId = zoneId
+        val list = zoneLightIndices[zoneId.coerceIn(0, zoneLightIndices.lastIndex)]
+        val count = list.size
         for (i in 0 until count) {
-            mask = mask or (1 shl selectedLightIndices[i])
-        }
-        if (mask == lastUploadedLightMask) return
-        lastUploadedLightMask = mask
-        for (i in 0 until count) {
-            val src = selectedLightIndices[i] * 4
+            val src = list[i] * 4
             val dst = i * 4
             lightPosRadBuf[dst] = frameLightPosRad[src]
             lightPosRadBuf[dst + 1] = frameLightPosRad[src + 1]
@@ -563,16 +541,15 @@ class HouseRenderer(
             lightBoundsMaxBuf[dst + 3] = frameLightBoundsMax[src + 3]
         }
         GLES20.glUniform1i(shader.uActiveLightCountLoc, count)
-        if (count > 0) {
-            GLES20.glUniform4fv(shader.uLightPosRadLoc, count, lightPosRadBuf, 0)
-            GLES20.glUniform4fv(shader.uLightColorLoc, count, lightColorBuf, 0)
-            GLES20.glUniform4fv(shader.uLightBoundsMinLoc, count, lightBoundsMinBuf, 0)
-            GLES20.glUniform4fv(shader.uLightBoundsMaxLoc, count, lightBoundsMaxBuf, 0)
-        }
+        GLES20.glUniform4fv(shader.uLightPosRadLoc, count, lightPosRadBuf, 0)
+        GLES20.glUniform4fv(shader.uLightColorLoc, count, lightColorBuf, 0)
+        GLES20.glUniform4fv(shader.uLightBoundsMinLoc, count, lightBoundsMinBuf, 0)
+        GLES20.glUniform4fv(shader.uLightBoundsMaxLoc, count, lightBoundsMaxBuf, 0)
     }
 
     private fun bindPermanentLightsForPoint(isDarkMode: Boolean, px: Float, py: Float, pz: Float, pad: Float = 0.45f) {
-        bindPermanentLightsForBox(isDarkMode, px - pad, py - pad, pz - pad, px + pad, py + pad, pz + pad)
+        if (isDarkMode) return
+        bindZoneLights(false, zoneForPoint(px, py, pz))
     }
 
     private fun extractFrustumPlanes() {
@@ -975,7 +952,7 @@ class HouseRenderer(
             }
             setMaterialFlags(isTerrain, 0f, emissive)
             if (emissive < 0.90f) {
-                bindPermanentLightsForBox(isDarkMode, batch.minX, batch.minY, batch.minZ, batch.maxX, batch.maxY, batch.maxZ)
+                bindZoneLights(isDarkMode, batch.zoneId)
             }
             drawVbo(batch.vboId, batch.vertexCount, modelMatrix)
         }
@@ -2141,7 +2118,7 @@ class HouseRenderer(
             val verts = currentWorld.staticBatches[matId] ?: continue
             if (verts.isEmpty()) continue
             val vertCount = verts.size / 11
-            if (matId == TextureAtlasBuilder.MAT_NIGHT_SKY || vertCount <= 120) {
+            if (matId == TextureAtlasBuilder.MAT_NIGHT_SKY || vertCount <= 600) {
                 staticBatchVbos.add(buildBatchVbo(matId, verts, 11, zoneId = 6))
                 continue
             }

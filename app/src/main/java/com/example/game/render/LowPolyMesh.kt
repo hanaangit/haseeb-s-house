@@ -252,8 +252,8 @@ class LowPolyMeshBuilder(
         tileScaleMeters: Float,
         cutsX: FloatArray? = null,
         cutsZ: FloatArray? = null,
-        maxStepXZ: Float = 2.4f,
-        maxStepY: Float = 1.6f,
+        maxStepXZ: Float = 4.0f,
+        maxStepY: Float = 2.95f,
         faceShade: Float = 0.05f
     ) {
         val inv = 1f / maxOf(0.25f, tileScaleMeters)
@@ -1246,8 +1246,8 @@ class MultiMaterialMeshBuilder {
         materialId: Int,
         cutsX: FloatArray? = null,
         cutsZ: FloatArray? = null,
-        maxStepXZ: Float = 2.4f,
-        maxStepY: Float = 1.6f,
+        maxStepXZ: Float = 4.0f,
+        maxStepY: Float = 2.95f,
         faceShade: Float = 0.05f
     ) {
         val builder = bucket(materialId)
@@ -1274,12 +1274,12 @@ class MultiMaterialMeshBuilder {
         cutsX: FloatArray? = null
     ) {
         if (northMatId == southMatId && northR == southR && northG == southG && northB == southB) {
-            addRoomAlignedBox(minX, minY, minZ, maxX, maxY, maxZ, northR, northG, northB, northMatId, cutsX = cutsX, maxStepXZ = 2.2f)
+            addRoomAlignedBox(minX, minY, minZ, maxX, maxY, maxZ, northR, northG, northB, northMatId, cutsX = cutsX, maxStepXZ = 4.0f, maxStepY = 2.95f)
             return
         }
         val midZ = (minZ + maxZ) * 0.5f
-        addRoomAlignedBox(minX, minY, minZ, maxX, maxY, midZ, northR, northG, northB, northMatId, cutsX = cutsX, maxStepXZ = 2.2f)
-        addRoomAlignedBox(minX, minY, midZ, maxX, maxY, maxZ, southR, southG, southB, southMatId, cutsX = cutsX, maxStepXZ = 2.2f)
+        addRoomAlignedBox(minX, minY, minZ, maxX, maxY, midZ, northR, northG, northB, northMatId, cutsX = cutsX, maxStepXZ = 4.0f, maxStepY = 2.95f)
+        addRoomAlignedBox(minX, minY, midZ, maxX, maxY, maxZ, southR, southG, southB, southMatId, cutsX = cutsX, maxStepXZ = 4.0f, maxStepY = 2.95f)
         if (trimMatId != northMatId && trimMatId != southMatId) {
             addBox(minX, minY, minZ, minX + 0.004f, maxY, maxZ, 0.8f, 0.72f, 0.65f, trimMatId)
         }
@@ -1297,12 +1297,12 @@ class MultiMaterialMeshBuilder {
         cutsZ: FloatArray? = null
     ) {
         if (westMatId == eastMatId && westR == eastR && westG == eastG && westB == eastB) {
-            addRoomAlignedBox(minX, minY, minZ, maxX, maxY, maxZ, westR, westG, westB, westMatId, cutsZ = cutsZ, maxStepXZ = 2.2f)
+            addRoomAlignedBox(minX, minY, minZ, maxX, maxY, maxZ, westR, westG, westB, westMatId, cutsZ = cutsZ, maxStepXZ = 4.0f, maxStepY = 2.95f)
             return
         }
         val midX = (minX + maxX) * 0.5f
-        addRoomAlignedBox(minX, minY, minZ, midX, maxY, maxZ, westR, westG, westB, westMatId, cutsZ = cutsZ, maxStepXZ = 2.2f)
-        addRoomAlignedBox(midX, minY, minZ, maxX, maxY, maxZ, eastR, eastG, eastB, eastMatId, cutsZ = cutsZ, maxStepXZ = 2.2f)
+        addRoomAlignedBox(minX, minY, minZ, midX, maxY, maxZ, westR, westG, westB, westMatId, cutsZ = cutsZ, maxStepXZ = 4.0f, maxStepY = 2.95f)
+        addRoomAlignedBox(midX, minY, minZ, maxX, maxY, maxZ, eastR, eastG, eastB, eastMatId, cutsZ = cutsZ, maxStepXZ = 4.0f, maxStepY = 2.95f)
     }
 
     /**

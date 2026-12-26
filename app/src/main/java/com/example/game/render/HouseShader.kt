@@ -89,17 +89,17 @@ class HouseShader {
     }
 
     companion object {
-        const val MAX_ACTIVE_LIGHTS = 12
+        const val MAX_ACTIVE_LIGHTS = 8
 
         private const val VERTEX_SHADER = """
             uniform mat4 uMvp;
             uniform mat4 uModel;
             uniform mediump float uDarkMode;
             uniform int uActiveLightCount;
-            uniform vec4 uLightPosRad[12];
-            uniform vec4 uLightColor[12];
-            uniform vec4 uLightBoundsMin[12];
-            uniform vec4 uLightBoundsMax[12];
+            uniform vec4 uLightPosRad[8];
+            uniform vec4 uLightColor[8];
+            uniform vec4 uLightBoundsMin[8];
+            uniform vec4 uLightBoundsMax[8];
 
             attribute vec3 aPos;
             attribute vec3 aNormal;
@@ -176,7 +176,7 @@ class HouseShader {
                         lgt += (vec3(0.09, 0.13, 0.23) + vec3(0.34, 0.43, 0.62) * moonDiff) * isOutdoor;
                     }
 
-                    for (int i = 0; i < 12; i++) {
+                    for (int i = 0; i < 8; i++) {
                         if (i >= uActiveLightCount) break;
                         lgt += calcVertexPointLight(
                             uLightPosRad[i],
@@ -303,7 +303,6 @@ class HouseShader {
             }
 
             const vec3 LUMA = vec3(0.299, 0.587, 0.114);
-            const vec3 KEY_DIR = vec3(0.2700, 0.8700, 0.4100);
 
             void main() {
                 POS_HP vec3 toFrag = vWorldPos - uCameraPos;
@@ -332,39 +331,15 @@ class HouseShader {
                     baseColor = texSample4.rgb * vColor * uTint;
                 }
 
-                // Distance-gated procedural micro-noise & derivative normal mapping (zero extension, zero RAM overhead)
-                vec3 pn = n;
-                float detailFade = (uEmissive < 0.08 && vAlpha > 0.985) ? clamp(1.0 - camDist * 0.0714, 0.0, 1.0) : 0.0;
-                if (detailFade > 0.02) {
-                    vec2 worldPlane = (abs(n.y) > 0.6) ? vWorldPos.xz : ((abs(n.x) > 0.6) ? vWorldPos.zy : vWorldPos.xy);
-                    float grain = hash21(worldPlane * 14.0) - 0.5;
-                    float macroVar = vnoise(worldPlane * 1.45) - 0.5;
-                    baseColor *= 1.0 + (macroVar * 0.08 + grain * 0.035) * detailFade;
-
-                    float h0 = dot(texSample4.rgb, LUMA);
-                    float hU = dot(texture2D(uTexture, vUv + vec2(0.0065, 0.0)).rgb, LUMA);
-                    float hV = dot(texture2D(uTexture, vUv + vec2(0.0, 0.0065)).rgb, LUMA);
-                    float bumpScale = (uIsTerrain > 0.5 ? 2.6 : 1.9) * detailFade;
-                    float dU = clamp((h0 - hU) * bumpScale + grain * 0.14 * detailFade, -0.45, 0.45);
-                    float dV = clamp((h0 - hV) * bumpScale + macroVar * 0.10 * detailFade, -0.45, 0.45);
-
-                    vec3 tRef = (abs(n.y) < 0.92) ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0);
-                    vec3 tangent = normalize(cross(tRef, n));
-                    vec3 bitangent = cross(n, tangent);
-                    pn = normalize(n + tangent * dU + bitangent * dV);
-                }
+                // Zero-extra-fetch crisp surface relief derived directly from the sampled texture luminance
+                float luma = dot(baseColor, LUMA);
+                float nearFade = (uEmissive < 0.08 && vAlpha > 0.985) ? clamp(1.0 - camDist * 0.10, 0.0, 1.0) : 0.0;
+                float relief = (luma - 0.35) * nearFade;
 
                 vec3 lighting;
                 float flashSpot = 0.0;
                 if (uDarkMode < 0.5) {
-                    lighting = vLight;
-                    if (detailFade > 0.02) {
-                        vec3 dirLight = (vWorldPos.z < -8.95 || vWorldPos.z > 9.45 || abs(vWorldPos.x) > 11.42 || vWorldPos.y > 6.08) ? MOON_DIR : KEY_DIR;
-                        float baseN = max(dot(n, dirLight), 0.28);
-                        float bumpN = max(dot(pn, dirLight), 0.0);
-                        float relief = clamp(mix(1.0, bumpN / baseN, 0.42 * detailFade), 0.80, 1.24);
-                        lighting *= relief;
-                    }
+                    lighting = vLight * (1.0 + relief * 0.22);
                 } else {
                     // Pitch-dark mode: remove all house/moon lighting — ONLY the flashlight illuminates
                     lighting = vec3(0.008, 0.009, 0.014);
@@ -373,15 +348,13 @@ class HouseShader {
                         float innerBeam = smoothstep(0.88, 0.975, spotCos);
                         float outerBeam = smoothstep(0.68, 0.91, spotCos) * 0.50;
                         float spotFactor = innerBeam + outerBeam;
-                        float diff = max(dot(pn, -fragDir), 0.18);
+                        float diff = max(dot(n, -fragDir), 0.18);
                         float rangeAtt = clamp(1.0 - camDist / 20.0, 0.0, 1.0);
                         rangeAtt = rangeAtt * (0.35 + 0.65 * rangeAtt);
                         flashSpot = clamp(spotFactor * rangeAtt * 1.45, 0.0, 1.0);
-                        lighting += vec3(1.24, 1.12, 0.90) * spotFactor * diff * rangeAtt * 1.18;
-                        if (detailFade > 0.02) {
-                            float spec = pow(max(dot(pn, viewDir), 0.0), 16.0) * 0.14 * flashSpot * detailFade;
-                            lighting += vec3(1.0, 0.95, 0.84) * spec;
-                        }
+                        float sheen = max(dot(n, viewDir), 0.0);
+                        float spec = sheen * sheen * sheen * sheen * max(relief, 0.0) * 0.35 * flashSpot;
+                        lighting += vec3(1.24, 1.12, 0.90) * spotFactor * diff * rangeAtt * (1.18 + relief * 0.28) + vec3(1.0, 0.95, 0.84) * spec;
                     }
                 }
 
