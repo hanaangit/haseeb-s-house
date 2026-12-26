@@ -300,30 +300,30 @@ class HouseRenderer(
     private val allocatedTextureIds = ArrayList<Int>(40)
 
     private val manorLights = arrayOf(
-        // Ground Floor — exact inner room faces (±0.12m inside wall centerlines, floor 0.00m, ceiling underside 2.78m)
-        ManorLightDef(0.0f, 2.34f, 5.70f, 8.2f, 1.06f, 0.84f, 0.54f, 0.22f, false, 3.1f, 0.025f, -3.08f, 0.00f, -8.88f, 3.08f, 2.78f, 9.38f),          // 1. Foyer chandelier
-        ManorLightDef(0.0f, 2.34f, -4.80f, 8.0f, 1.00f, 0.80f, 0.50f, 0.20f, false, 4.1f, 0.03f, -3.08f, 0.00f, -8.88f, 3.08f, 2.78f, 9.38f),          // 2. North hallway pendant
-        ManorLightDef(-1.30f, 2.43f, 0.70f, 7.8f, 1.06f, 0.84f, 0.52f, 0.18f, false, 0.0f, 0.0f, -3.06f, 0.00f, -1.72f, -1.06f, 5.40f, 3.04f, permanent = true),       // 3. Foyer stairwell wall sconce (permanent)
-        ManorLightDef(-7.20f, 2.34f, 5.10f, 7.8f, 1.06f, 0.84f, 0.52f, 0.22f, false, 2.2f, 0.025f, -11.38f, 0.00f, 1.32f, -3.32f, 2.78f, 9.38f),       // 4. Living room pendant
-        ManorLightDef(-9.95f, 0.46f, 5.10f, 5.6f, 1.14f, 0.58f, 0.22f, 0.16f, false, 7.2f, 0.08f, -11.38f, 0.00f, 1.32f, -3.32f, 2.78f, 9.38f),        // 5. Fireplace hearth embers
-        ManorLightDef(6.60f, 2.34f, 5.20f, 7.8f, 1.06f, 0.86f, 0.56f, 0.22f, false, 3.4f, 0.025f, 3.32f, 0.00f, 1.32f, 11.38f, 2.78f, 9.38f),          // 6. Kitchen chandelier
-        ManorLightDef(10.82f, 2.00f, 5.37f, 5.0f, 1.08f, 0.90f, 0.62f, 0.18f, false, 2.1f, 0.02f, 3.32f, 0.00f, 1.32f, 11.38f, 2.78f, 9.38f),          // 7. Kitchen range hood light
-        ManorLightDef(-7.20f, 2.34f, -4.40f, 7.6f, 1.00f, 0.92f, 0.78f, 0.20f, false, 2.6f, 0.02f, -11.38f, 0.00f, -8.88f, -3.32f, 2.78f, 1.08f),      // 8. Bathroom ceiling pendant
-        ManorLightDef(-11.15f, 2.06f, -0.55f, 6.2f, 0.98f, 0.92f, 0.78f, 0.18f, false, 1.9f, 0.02f, -11.38f, 0.00f, -8.88f, -3.32f, 2.78f, 1.08f),     // 9. Bathroom vanity sconces
-        ManorLightDef(7.30f, 2.34f, -4.50f, 7.8f, 1.04f, 0.82f, 0.52f, 0.20f, false, 2.8f, 0.025f, 3.32f, 0.00f, -8.88f, 11.38f, 2.78f, 1.08f),         // 10. Study ceiling pendant
-        ManorLightDef(11.24f, 2.23f, -2.35f, 6.0f, 1.04f, 0.82f, 0.50f, 0.17f, false, 3.0f, 0.025f, 3.32f, 0.00f, -8.88f, 11.38f, 2.78f, 1.08f),        // 11. Study East sconce
-        // Second Floor — floor 3.00m, ceiling underside 6.03m
-        ManorLightDef(0.0f, 5.58f, 6.00f, 8.6f, 1.04f, 0.84f, 0.54f, 0.20f, false, 3.6f, 0.025f, -4.48f, 3.00f, -8.88f, 4.48f, 6.03f, 9.38f),           // 12. Upper hall chandelier
-        ManorLightDef(0.0f, 5.58f, -4.50f, 8.6f, 1.02f, 0.82f, 0.52f, 0.20f, false, 3.2f, 0.025f, -4.48f, 3.00f, -8.88f, 4.48f, 6.03f, 9.38f),          // 13. Upper north hallway pendant
-        ManorLightDef(-8.00f, 5.58f, 4.80f, 7.8f, 1.04f, 0.82f, 0.52f, 0.20f, false, 2.7f, 0.025f, -11.38f, 3.00f, -0.88f, -4.72f, 6.03f, 9.38f),       // 14. Master bedroom pendant
-        ManorLightDef(8.00f, 5.58f, 4.80f, 7.8f, 1.02f, 0.82f, 0.52f, 0.20f, false, 2.4f, 0.025f, 4.72f, 3.00f, -0.88f, 11.38f, 6.03f, 9.38f),          // 15. Guest bedroom pendant
-        ManorLightDef(-8.00f, 5.58f, -5.00f, 7.8f, 1.00f, 0.80f, 0.50f, 0.20f, false, 4.5f, 0.03f, -11.38f, 3.00f, -8.88f, -4.72f, 6.03f, -1.12f),      // 16. Nursery pendant
-        ManorLightDef(8.00f, 5.58f, -5.00f, 7.8f, 1.04f, 0.84f, 0.54f, 0.20f, false, 3.9f, 0.03f, 4.72f, 3.00f, -8.88f, 11.38f, 6.03f, -1.12f),         // 17. Attic workshop pendant
-        // Basement Cellar — floor -3.00m, ceiling underside -0.22m
-        ManorLightDef(-1.50f, -0.68f, -2.50f, 8.0f, 0.96f, 0.80f, 0.56f, 0.20f, false, 5.8f, 0.045f, -5.88f, -3.00f, -8.88f, 5.88f, -0.22f, 1.88f),     // 18. Cellar west pendant
-        ManorLightDef(3.80f, -0.68f, -4.80f, 8.0f, 0.96f, 0.78f, 0.54f, 0.20f, false, 4.9f, 0.045f, -5.88f, -3.00f, -8.88f, 5.88f, -0.22f, 1.88f),      // 19. Cellar east pendant
-        ManorLightDef(-2.50f, -0.79f, 1.74f, 5.8f, 1.02f, 0.82f, 0.52f, 0.18f, false, 3.5f, 0.03f, -5.88f, -3.00f, -8.88f, 5.88f, -0.22f, 1.88f),       // 20. Cellar breaker sconce
-        ManorLightDef(2.74f, -0.55f, -4.10f, 7.8f, 1.06f, 0.84f, 0.52f, 0.18f, false, 0.0f, 0.0f, 1.20f, -3.00f, -6.05f, 2.88f, 1.95f, -0.95f, permanent = true), // 21. Basement stairwell sconce (permanent)
+        // Ground Floor — inner wall faces (±0.12m inside wall centerlines), floor 0.00m, maxY 2.89m (covers buried 2.88m wall tops, 0.11m below 2nd floor 3.00m)
+        ManorLightDef(0.0f, 2.34f, 5.70f, 8.2f, 1.06f, 0.84f, 0.54f, 0.22f, false, 3.1f, 0.025f, -3.08f, 0.00f, -8.88f, 3.08f, 2.89f, 9.38f),          // 1. Foyer chandelier
+        ManorLightDef(0.0f, 2.34f, -4.80f, 8.0f, 1.00f, 0.80f, 0.50f, 0.20f, false, 4.1f, 0.03f, -3.08f, 0.00f, -8.88f, 3.08f, 2.89f, 9.38f),          // 2. North hallway pendant
+        ManorLightDef(-1.30f, 2.43f, 0.70f, 7.8f, 1.06f, 0.84f, 0.52f, 0.18f, false, 0.0f, 0.0f, -2.845f, 0.00f, -1.58f, -1.155f, 2.72f, 2.98f, permanent = true),    // 3. Foyer stairwell wall sconce (isolated inside shaft below 2.78m ceiling)
+        ManorLightDef(-7.20f, 2.34f, 5.10f, 7.8f, 1.06f, 0.84f, 0.52f, 0.22f, false, 2.2f, 0.025f, -11.38f, 0.00f, 1.32f, -3.32f, 2.89f, 9.38f),       // 4. Living room pendant
+        ManorLightDef(-9.95f, 0.46f, 5.10f, 5.6f, 1.14f, 0.58f, 0.22f, 0.16f, false, 7.2f, 0.08f, -11.38f, 0.00f, 1.32f, -3.32f, 2.89f, 9.38f),        // 5. Fireplace hearth embers
+        ManorLightDef(6.60f, 2.34f, 5.20f, 7.8f, 1.06f, 0.86f, 0.56f, 0.22f, false, 3.4f, 0.025f, 3.32f, 0.00f, 1.32f, 11.38f, 2.89f, 9.38f),          // 6. Kitchen chandelier
+        ManorLightDef(10.82f, 2.00f, 5.37f, 5.0f, 1.08f, 0.90f, 0.62f, 0.18f, false, 2.1f, 0.02f, 3.32f, 0.00f, 1.32f, 11.38f, 2.89f, 9.38f),          // 7. Kitchen range hood light
+        ManorLightDef(-7.20f, 2.34f, -4.40f, 7.6f, 1.00f, 0.92f, 0.78f, 0.20f, false, 2.6f, 0.02f, -11.38f, 0.00f, -8.88f, -3.32f, 2.89f, 1.08f),      // 8. Bathroom ceiling pendant
+        ManorLightDef(-11.15f, 2.06f, -0.55f, 6.2f, 0.98f, 0.92f, 0.78f, 0.18f, false, 1.9f, 0.02f, -11.38f, 0.00f, -8.88f, -3.32f, 2.89f, 1.08f),     // 9. Bathroom vanity sconces
+        ManorLightDef(7.30f, 2.34f, -4.50f, 7.8f, 1.04f, 0.82f, 0.52f, 0.20f, false, 2.8f, 0.025f, 3.32f, 0.00f, -8.88f, 11.38f, 2.89f, 1.08f),         // 10. Study ceiling pendant
+        ManorLightDef(11.24f, 2.23f, -2.35f, 6.0f, 1.04f, 0.82f, 0.50f, 0.17f, false, 3.0f, 0.025f, 3.32f, 0.00f, -8.88f, 11.38f, 2.89f, 1.08f),        // 11. Study East sconce
+        // Second Floor — floor 3.00m, maxY 6.12m (covers buried 6.04m wall tops, 0.13m below roof 6.25m)
+        ManorLightDef(0.0f, 5.58f, 6.00f, 8.6f, 1.04f, 0.84f, 0.54f, 0.20f, false, 3.6f, 0.025f, -4.48f, 3.00f, -8.88f, 4.48f, 6.12f, 9.38f),           // 12. Upper hall chandelier
+        ManorLightDef(0.0f, 5.58f, -4.50f, 8.6f, 1.02f, 0.82f, 0.52f, 0.20f, false, 3.2f, 0.025f, -4.48f, 3.00f, -8.88f, 4.48f, 6.12f, 9.38f),          // 13. Upper north hallway pendant
+        ManorLightDef(-8.00f, 5.58f, 4.80f, 7.8f, 1.04f, 0.82f, 0.52f, 0.20f, false, 2.7f, 0.025f, -11.38f, 3.00f, -0.88f, -4.72f, 6.12f, 9.38f),       // 14. Master bedroom pendant
+        ManorLightDef(8.00f, 5.58f, 4.80f, 7.8f, 1.02f, 0.82f, 0.52f, 0.20f, false, 2.4f, 0.025f, 4.72f, 3.00f, -0.88f, 11.38f, 6.12f, 9.38f),          // 15. Guest bedroom pendant
+        ManorLightDef(-8.00f, 5.58f, -5.00f, 7.8f, 1.00f, 0.80f, 0.50f, 0.20f, false, 4.5f, 0.03f, -11.38f, 3.00f, -8.88f, -4.72f, 6.12f, -1.12f),      // 16. Nursery pendant
+        ManorLightDef(8.00f, 5.58f, -5.00f, 7.8f, 1.04f, 0.84f, 0.54f, 0.20f, false, 3.9f, 0.03f, 4.72f, 3.00f, -8.88f, 11.38f, 6.12f, -1.12f),         // 17. Attic workshop pendant
+        // Basement Cellar — floor -3.00m, maxY -0.10m (covers buried -0.20m wall tops, 0.10m below ground floor 0.00m)
+        ManorLightDef(-1.50f, -0.68f, -2.50f, 8.0f, 0.96f, 0.80f, 0.56f, 0.20f, false, 5.8f, 0.045f, -5.88f, -3.00f, -8.88f, 5.88f, -0.10f, 1.88f),     // 18. Cellar west pendant
+        ManorLightDef(3.80f, -0.68f, -4.80f, 8.0f, 0.96f, 0.78f, 0.54f, 0.20f, false, 4.9f, 0.045f, -5.88f, -3.00f, -8.88f, 5.88f, -0.10f, 1.88f),      // 19. Cellar east pendant
+        ManorLightDef(-2.50f, -0.79f, 1.74f, 5.8f, 1.02f, 0.82f, 0.52f, 0.18f, false, 3.5f, 0.03f, -5.88f, -3.00f, -8.88f, 5.88f, -0.10f, 1.88f),       // 20. Cellar breaker sconce
+        ManorLightDef(2.74f, -0.55f, -4.10f, 7.8f, 1.06f, 0.84f, 0.52f, 0.18f, false, 0.0f, 0.0f, 1.195f, -3.00f, -6.02f, 2.885f, -0.26f, -0.98f, permanent = true), // 21. Basement stairwell sconce (isolated inside shaft below -0.22m ceiling)
         // Outdoor Porches, Balcony & Backyard Fixtures
         ManorLightDef(0.0f, 2.38f, 9.95f, 9.6f, 1.22f, 0.84f, 0.42f, 0.36f, true, 4.4f, 0.04f, -9.00f, -0.50f, 9.62f, 9.00f, 2.78f, 18.00f),            // 22. Front porch lantern
         ManorLightDef(0.0f, 5.65f, 9.95f, 8.6f, 1.18f, 0.84f, 0.44f, 0.32f, true, 3.8f, 0.035f, -6.00f, 3.00f, 9.62f, 6.00f, 6.40f, 16.00f),            // 23. Upper balcony hanging lantern

@@ -14,21 +14,17 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -45,22 +41,8 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.HelpOutline
-import androidx.compose.material.icons.filled.DarkMode
-import androidx.compose.material.icons.filled.Movie
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.MusicOff
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.WbSunny
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -69,13 +51,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -86,21 +75,22 @@ import com.example.game.model.DifficultyLevel
 import com.example.game.model.HudUiState
 import com.example.game.model.TargetFps
 import com.example.game.render.MenuHaseebGLSurfaceView
-import com.example.ui.theme.AgedParchment
 import com.example.ui.theme.AmberGlow
 import com.example.ui.theme.AmberLantern
 import com.example.ui.theme.AshGray
+import com.example.ui.theme.BloodRust
+import com.example.ui.theme.BloodRustBright
 import com.example.ui.theme.BoneParchment
+import com.example.ui.theme.CinzelFontFamily
+import com.example.ui.theme.CormorantGaramondFontFamily
 import com.example.ui.theme.EscapeEmerald
-import com.example.ui.theme.InkCharcoal
-import com.example.ui.theme.InkSepia
-import com.example.ui.theme.ManorCharcoal
-import com.example.ui.theme.ManorSurface
 import com.example.ui.theme.ManorVoid
-import com.example.ui.theme.OxidizedIronBorder
-import com.example.ui.theme.PatinaGreenDark
-import com.example.ui.theme.RivetBronze
-import com.example.ui.theme.WaxSealCrimson
+import com.example.ui.theme.MutedSlate
+
+private val TitleCrimson = Color(0xFFB3191F)
+private val TitleCrimsonDeep = Color(0xFF5A060A)
+private val TitleBone = Color(0xFFEDE3D4)
+private val TitleEmber = Color(0xFFC9985A)
 
 @Composable
 fun TitleScreen(
@@ -134,9 +124,9 @@ fun TitleScreen(
 
     val pulse = rememberInfiniteTransition(label = "lantern_pulse")
     val glowAlpha by pulse.animateFloat(
-        initialValue = 0.78f,
+        initialValue = 0.72f,
         targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(tween(2200), RepeatMode.Reverse),
+        animationSpec = infiniteRepeatable(tween(2600, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "glow_alpha"
     )
     val anyModalOpen = !isStartupLoading && (uiState.showSettingsDialog || uiState.showHowToPlayDialog)
@@ -178,7 +168,7 @@ fun TitleScreen(
     Box(
         modifier = Modifier.fillMaxSize()
     ) {
-        // Live 3D Manor Hallway + Haseeb NPC standing in the center (pre-warmed behind startup loader!)
+        // Live 3D Manor Hallway + Haseeb NPC standing in the center (preserved exactly as requested)
         AndroidView(
             factory = { menuGlView },
             modifier = Modifier.fillMaxSize()
@@ -200,7 +190,7 @@ fun TitleScreen(
             )
         }
 
-        // Atmospheric side-edge vignette keeping center Haseeb visible while framing left/right panels
+        // Atmospheric side-edge vignette keeping center Haseeb visible while framing left/right menu
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -238,470 +228,364 @@ fun TitleScreen(
                     alpha = menuRecedeAlpha
                 }
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 20.dp, vertical = 12.dp)
+                .padding(horizontal = 24.dp, vertical = 14.dp)
         ) {
             val isCompactWidth = maxWidth < 560.dp
-            val leftWidth = if (isCompactWidth) maxWidth * 0.47f else (maxWidth * 0.34f).coerceIn(240.dp, 345.dp)
-            val rightWidth = if (isCompactWidth) maxWidth * 0.46f else (maxWidth * 0.31f).coerceIn(220.dp, 310.dp)
+            val leftWidth = if (isCompactWidth) maxWidth * 0.44f else (maxWidth * 0.34f).coerceIn(250.dp, 345.dp)
+            val rightWidth = if (isCompactWidth) maxWidth * 0.42f else (maxWidth * 0.30f).coerceIn(220.dp, 295.dp)
 
-            // Left Column: Worn Title Banner + Forged Action Plates
+            // Left Column: Monumental Horror Title + Borderless Game Menu Stack
             AnimatedVisibility(
                 visible = !isStartupLoading,
-                enter = fadeIn(tween(240, easing = FastOutSlowInEasing)) +
-                    slideInHorizontally(spring(dampingRatio = 0.82f, stiffness = 520f)) { -it / 7 },
+                enter = fadeIn(tween(340, easing = FastOutSlowInEasing)) +
+                    slideInHorizontally(spring(dampingRatio = 0.85f, stiffness = 460f)) { -it / 8 },
                 exit = fadeOut(tween(150)) + slideOutHorizontally(tween(150)) { -it / 10 },
                 modifier = Modifier
                     .align(Alignment.CenterStart)
                     .width(leftWidth)
                     .fillMaxHeight()
             ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.Center
-            ) {
-                WaxSealStamp(
-                    text = "CHAPTER I • FIVE NIGHTS",
-                    sealColor = WaxSealCrimson,
-                    borderColor = RivetBronze.copy(alpha = glowAlpha)
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Text(
-                    text = "HOUSE OF",
-                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp),
-                    color = AmberLantern.copy(alpha = glowAlpha),
-                    letterSpacing = 4.sp
-                )
-                Text(
-                    text = "HASEEB",
-                    style = MaterialTheme.typography.displayLarge.copy(
-                        fontSize = if (isCompactWidth) 34.sp else 44.sp,
-                        lineHeight = if (isCompactWidth) 36.sp else 46.sp
-                    ),
-                    color = BoneParchment
-                )
-
-                HorizontalDivider(
-                    modifier = Modifier
-                        .padding(vertical = 6.dp)
-                        .fillMaxWidth(0.75f),
-                    thickness = 1.dp,
-                    color = OxidizedIronBorder
-                )
-
-                Text(
-                    text = "Break the four front seals or unlock the iron backyard gate.",
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
-                    color = AgedParchment.copy(alpha = 0.85f)
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
-
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.Start
                 ) {
-                    AnimatedVisibility(
-                        visible = uiState.hasSavedRun,
-                        enter = fadeIn(tween(180)) + expandVertically(spring(dampingRatio = 0.80f, stiffness = 520f)),
-                        exit = fadeOut(tween(130)) + shrinkVertically(tween(150))
+                    // Subtle chapter eyebrow (no stamp/pill badge)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        ForgedActionButton(
-                            onClick = onContinueRun,
-                            containerColor = PatinaGreenDark,
-                            borderColor = EscapeEmerald,
-                            contentColor = BoneParchment,
-                            minHeight = 52.dp,
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        Box(
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("continue_run_button")
-                        ) {
-                            Icon(Icons.Default.PlayArrow, contentDescription = null, tint = AmberGlow, modifier = Modifier.size(20.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "CONTINUE RUN",
-                                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.5.sp),
-                                    color = BoneParchment,
-                                    maxLines = 1
-                                )
-                                if (!uiState.savedRunSummary.isNullOrBlank()) {
-                                    Text(
-                                        text = uiState.savedRunSummary,
-                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
-                                        color = AgedParchment.copy(alpha = 0.86f),
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    ForgedActionButton(
-                        onClick = onStartGame,
-                        containerColor = WaxSealCrimson,
-                        borderColor = RivetBronze,
-                        contentColor = BoneParchment,
-                        minHeight = 50.dp,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("enter_house_button")
-                    ) {
-                        Icon(Icons.Default.PlayArrow, contentDescription = null, tint = AmberGlow, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(6.dp))
+                                .width(18.dp)
+                                .height(1.dp)
+                                .background(TitleCrimson.copy(alpha = 0.80f * glowAlpha))
+                        )
                         Text(
-                            text = if (uiState.hasSavedRun) "NEW NIGHT" else "ENTER THE HOUSE",
-                            style = MaterialTheme.typography.labelLarge.copy(
-                                fontSize = if (isCompactWidth) 11.5.sp else 13.sp
+                            text = "CHAPTER I  ·  FIVE NIGHTS",
+                            style = TextStyle(
+                                fontFamily = CinzelFontFamily,
+                                fontWeight = FontWeight.Medium,
+                                fontSize = if (isCompactWidth) 8.5.sp else 9.5.sp,
+                                letterSpacing = 2.8.sp,
+                                color = TitleEmber.copy(alpha = 0.82f),
+                                shadow = Shadow(Color.Black, Offset(0f, 1f), 8f)
                             ),
                             maxLines = 1
                         )
                     }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Text(
+                        text = "HOUSE OF",
+                        style = TextStyle(
+                            fontFamily = CinzelFontFamily,
+                            fontWeight = FontWeight.Medium,
+                            fontSize = if (isCompactWidth) 12.sp else 14.sp,
+                            letterSpacing = 6.sp,
+                            color = AmberLantern.copy(alpha = 0.88f * glowAlpha),
+                            shadow = Shadow(Color.Black, Offset(0f, 2f), 14f)
+                        ),
+                        maxLines = 1
+                    )
+                    Text(
+                        text = "HASEEB",
+                        style = TextStyle(
+                            fontFamily = CinzelFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = if (isCompactWidth) 38.sp else 52.sp,
+                            lineHeight = if (isCompactWidth) 40.sp else 54.sp,
+                            letterSpacing = if (isCompactWidth) 4.sp else 6.sp,
+                            color = TitleBone,
+                            shadow = Shadow(
+                                color = TitleCrimsonDeep.copy(alpha = 0.88f * glowAlpha),
+                                offset = Offset(0f, 3f),
+                                blurRadius = 26f
+                            )
+                        ),
+                        maxLines = 1
+                    )
+
+                    // Tapered crimson blade hairline rule (matches game-over cinematic motif)
+                    Box(
+                        modifier = Modifier
+                            .padding(top = 8.dp, bottom = 8.dp)
+                            .fillMaxWidth(0.86f)
+                            .height(1.5.dp)
+                            .background(
+                                Brush.horizontalGradient(
+                                    0.00f to TitleCrimson.copy(alpha = 0.95f * glowAlpha),
+                                    0.50f to BloodRust.copy(alpha = 0.65f),
+                                    1.00f to Color.Transparent
+                                )
+                            )
+                    )
+
+                    Text(
+                        text = "Break the four front seals or unlock the iron backyard gate.",
+                        style = TextStyle(
+                            fontFamily = CormorantGaramondFontFamily,
+                            fontStyle = FontStyle.Italic,
+                            fontWeight = FontWeight.Normal,
+                            fontSize = if (isCompactWidth) 13.sp else 14.5.sp,
+                            lineHeight = 18.sp,
+                            color = BoneParchment.copy(alpha = 0.62f),
+                            shadow = Shadow(Color.Black, Offset(0f, 1f), 10f)
+                        )
+                    )
+
+                    Spacer(modifier = Modifier.height(16.dp))
+
+                    // Pure survival-horror game menu stack
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        ForgedActionButton(
-                            onClick = onOpenHowToPlay,
-                            containerColor = ManorSurface,
-                            borderColor = OxidizedIronBorder,
-                            contentColor = BoneParchment,
-                            minHeight = 48.dp,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("how_to_escape_button")
+                        AnimatedVisibility(
+                            visible = uiState.hasSavedRun,
+                            enter = fadeIn(tween(180)) + expandVertically(spring(dampingRatio = 0.80f, stiffness = 520f)),
+                            exit = fadeOut(tween(130)) + shrinkVertically(tween(150))
                         ) {
-                            Icon(Icons.AutoMirrored.Filled.HelpOutline, contentDescription = null, tint = AmberGlow, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(5.dp))
-                            Text("GUIDE", style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.sp), maxLines = 1)
+                            HorrorMenuAction(
+                                label = "CONTINUE",
+                                subtitle = uiState.savedRunSummary?.takeIf { it.isNotBlank() },
+                                accentColor = EscapeEmerald,
+                                glowAlpha = glowAlpha,
+                                isPrimary = true,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("continue_run_button"),
+                                onClick = onContinueRun
+                            )
                         }
 
-                        ForgedActionButton(
-                            onClick = onOpenSettings,
-                            containerColor = ManorSurface,
-                            borderColor = OxidizedIronBorder,
-                            contentColor = BoneParchment,
-                            minHeight = 48.dp,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                        HorrorMenuAction(
+                            label = if (uiState.hasSavedRun) "NEW NIGHT" else "PLAY",
+                            subtitle = null,
+                            accentColor = if (uiState.hasSavedRun) TitleCrimson else BloodRustBright,
+                            glowAlpha = glowAlpha,
+                            isPrimary = !uiState.hasSavedRun,
                             modifier = Modifier
-                                .weight(1f)
-                                .testTag("settings_button")
+                                .fillMaxWidth()
+                                .testTag("enter_house_button"),
+                            onClick = onStartGame
+                        )
+
+                        Spacer(modifier = Modifier.height(4.dp))
+
+                        HorrorMenuAction(
+                            label = "HOW TO ESCAPE",
+                            subtitle = null,
+                            accentColor = TitleEmber,
+                            glowAlpha = glowAlpha,
+                            isPrimary = false,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("how_to_escape_button"),
+                            onClick = onOpenHowToPlay
+                        )
+
+                        HorrorMenuAction(
+                            label = "SETTINGS",
+                            subtitle = null,
+                            accentColor = TitleEmber,
+                            glowAlpha = glowAlpha,
+                            isPrimary = false,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("settings_button"),
+                            onClick = onOpenSettings
+                        )
+
+                        AnimatedVisibility(
+                            visible = uiState.hasWatchedIntro,
+                            enter = fadeIn(tween(180)) + expandVertically(),
+                            exit = fadeOut(tween(130)) + shrinkVertically()
                         ) {
-                            Icon(Icons.Default.Settings, contentDescription = null, tint = AmberGlow, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(5.dp))
-                            Text("SETTINGS", style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.sp), maxLines = 1)
+                            HorrorMenuAction(
+                                label = "REPLAY INTRO",
+                                subtitle = null,
+                                accentColor = AshGray,
+                                glowAlpha = glowAlpha,
+                                isPrimary = false,
+                                isSubtle = true,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("watch_intro_button"),
+                                onClick = onWatchIntroAgain
+                            )
                         }
                     }
                 }
             }
-            }
 
-            // Right Column: Rusted Iron Ledger + Torn Parchment Difficulty Note
+            // Right Column: Diegetic Horror Difficulty & Atmosphere Rules (no app cards/switches!)
             AnimatedVisibility(
                 visible = !isStartupLoading,
-                enter = fadeIn(tween(250, delayMillis = 35, easing = FastOutSlowInEasing)) +
-                    slideInHorizontally(spring(dampingRatio = 0.82f, stiffness = 500f)) { it / 7 },
+                enter = fadeIn(tween(360, delayMillis = 45, easing = FastOutSlowInEasing)) +
+                    slideInHorizontally(spring(dampingRatio = 0.85f, stiffness = 460f)) { it / 8 },
                 exit = fadeOut(tween(150)) + slideOutHorizontally(tween(150)) { it / 10 },
                 modifier = Modifier
                     .align(Alignment.CenterEnd)
                     .width(rightWidth)
+                    .fillMaxHeight()
             ) {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                horizontalAlignment = Alignment.End,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-            ) {
-                RustedIronPanel(
-                    borderColor = OxidizedIronBorder,
-                    showRivets = true,
-                    modifier = Modifier.fillMaxWidth()
+                Column(
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.End,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
                 ) {
+                    // DIFFICULTY header
+                    Text(
+                        text = "DIFFICULTY",
+                        style = TextStyle(
+                            fontFamily = CinzelFontFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 10.sp,
+                            letterSpacing = 3.6.sp,
+                            color = TitleEmber.copy(alpha = 0.86f),
+                            shadow = Shadow(Color.Black, Offset(0f, 1f), 8f)
+                        ),
+                        textAlign = TextAlign.End
+                    )
+                    Box(
+                        modifier = Modifier
+                            .padding(top = 5.dp, bottom = 10.dp)
+                            .fillMaxWidth(0.88f)
+                            .height(1.dp)
+                            .background(
+                                Brush.horizontalGradient(
+                                    0.00f to Color.Transparent,
+                                    0.50f to TitleEmber.copy(alpha = 0.45f),
+                                    1.00f to TitleCrimson.copy(alpha = 0.85f)
+                                )
+                            )
+                    )
+
+                    // Sharp 2x2 etched game selector grid (spacious labels, guaranteed 48dp touch targets)
+                    val diffRows = DifficultyLevel.entries.chunked(2)
                     Column(
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.padding(14.dp)
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(
-                            text = "DIFFICULTY",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = AmberGlow,
-                            letterSpacing = 1.6.sp
-                        )
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            DifficultyLevel.entries.forEach { level ->
-                                val selected = uiState.difficulty == level
-                                val diffShape = RoundedCornerShape(10.dp)
-                                val chipBg by animateColorAsState(
-                                    targetValue = if (selected) WaxSealCrimson else ManorVoid.copy(alpha = 0.72f),
-                                    animationSpec = ManorMotion.colorTween,
-                                    label = "diff_bg"
-                                )
-                                val chipBorder by animateColorAsState(
-                                    targetValue = if (selected) RivetBronze else OxidizedIronBorder.copy(alpha = 0.65f),
-                                    animationSpec = ManorMotion.colorTween,
-                                    label = "diff_border"
-                                )
-                                val chipText by animateColorAsState(
-                                    targetValue = if (selected) BoneParchment else AshGray,
-                                    animationSpec = ManorMotion.colorTween,
-                                    label = "diff_text"
-                                )
-                                Surface(
-                                    shape = diffShape,
-                                    color = chipBg,
-                                    border = BorderStroke(1.dp, chipBorder),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(48.dp)
-                                        .clip(diffShape)
-                                        .tactileSpringClickable { onDifficultySelected(level) }
-                                        .testTag("difficulty_${level.name.lowercase()}")
-                                ) {
-                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                        Text(
-                                            text = level.label.uppercase(),
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                fontSize = 9.5.sp,
-                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                                            ),
-                                            color = chipText,
-                                            maxLines = 1
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        // Torn parchment slip explaining selected difficulty
-                        WornParchmentPanel(
-                            showCornerTacks = false,
-                            cornerRadius = 10.dp,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = uiState.difficulty.subtitle,
-                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp, lineHeight = 16.sp),
-                                color = if (!uiState.difficulty.haseebPresent) Color(0xFF1F4D2D) else InkCharcoal,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
-                            )
-                        }
-
-                        // Iron Lantern Mode toggle
-                        val darkRowShape = RoundedCornerShape(12.dp)
-                        val darkRowBorder by animateColorAsState(
-                            targetValue = if (uiState.darkMode) RivetBronze else OxidizedIronBorder.copy(alpha = 0.55f),
-                            animationSpec = ManorMotion.colorTween,
-                            label = "dark_row_border"
-                        )
-                        val darkIconTint by animateColorAsState(
-                            targetValue = if (uiState.darkMode) AmberGlow else AgedParchment,
-                            animationSpec = ManorMotion.colorTween,
-                            label = "dark_icon_tint"
-                        )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .clip(darkRowShape)
-                                .background(ManorVoid.copy(alpha = 0.56f))
-                                .border(1.dp, darkRowBorder, darkRowShape)
-                                .tactileSpringClickable(pressedScale = 0.97f) { onDarkModeChanged(!uiState.darkMode) }
-                                .padding(horizontal = 9.dp, vertical = 4.dp)
-                        ) {
+                        diffRows.forEach { pair ->
                             Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(7.dp),
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Icon(
-                                    imageVector = if (uiState.darkMode) Icons.Default.DarkMode else Icons.Default.WbSunny,
-                                    contentDescription = null,
-                                    tint = darkIconTint,
-                                    modifier = Modifier.size(17.dp)
-                                )
-                                Column {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                    ) {
-                                        Text(
-                                            text = "Dark Mode (Torch)",
-                                            style = MaterialTheme.typography.titleMedium.copy(fontSize = 12.5.sp),
-                                            color = BoneParchment
-                                        )
-                                        Surface(
-                                            shape = RoundedCornerShape(5.dp),
-                                            color = AmberGlow.copy(alpha = 0.16f),
-                                            border = BorderStroke(0.75.dp, AmberGlow.copy(alpha = 0.65f)),
-                                            modifier = Modifier.testTag("dark_mode_recommended_badge")
-                                        ) {
-                                            Text(
-                                                text = "RECOMMENDED",
-                                                style = MaterialTheme.typography.labelSmall.copy(
-                                                    fontSize = 8.5.sp,
-                                                    fontWeight = FontWeight.Bold
-                                                ),
-                                                color = AmberGlow,
-                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.5.dp)
-                                            )
-                                        }
-                                    }
-                                    Text(
-                                        text = if (uiState.darkMode) "Flashlight beam active" else "Dim manor sconces",
-                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 10.5.sp),
-                                        color = AshGray
+                                pair.forEach { level ->
+                                    HorrorDifficultyCell(
+                                        level = level,
+                                        selected = uiState.difficulty == level,
+                                        glowAlpha = glowAlpha,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("difficulty_${level.name.lowercase()}"),
+                                        onClick = { onDifficultySelected(level) }
                                     )
                                 }
                             }
-                            Switch(
-                                checked = uiState.darkMode,
-                                onCheckedChange = onDarkModeChanged,
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = InkCharcoal,
-                                    checkedTrackColor = AmberGlow,
-                                    uncheckedThumbColor = AshGray,
-                                    uncheckedTrackColor = ManorCharcoal
-                                ),
-                                modifier = Modifier.testTag("dark_mode_switch")
-                            )
                         }
+                    }
 
-                        // In-Game Background Music toggle (default OFF recommended; lobby music unaffected)
-                        val musicRowShape = RoundedCornerShape(12.dp)
-                        val musicRowBorder by animateColorAsState(
-                            targetValue = if (!uiState.gameplayMusicEnabled) RivetBronze else OxidizedIronBorder.copy(alpha = 0.55f),
-                            animationSpec = ManorMotion.colorTween,
-                            label = "music_row_border"
-                        )
-                        val musicIconTint by animateColorAsState(
-                            targetValue = if (uiState.gameplayMusicEnabled) AmberGlow else AgedParchment,
-                            animationSpec = ManorMotion.colorTween,
-                            label = "music_icon_tint"
-                        )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .clip(musicRowShape)
-                                .background(ManorVoid.copy(alpha = 0.56f))
-                                .border(1.dp, musicRowBorder, musicRowShape)
-                                .tactileSpringClickable(pressedScale = 0.97f) {
-                                    onGameplayMusicEnabledChange(!uiState.gameplayMusicEnabled)
-                                }
-                                .padding(horizontal = 9.dp, vertical = 4.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(7.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(
-                                    imageVector = if (uiState.gameplayMusicEnabled) Icons.Default.MusicNote else Icons.Default.MusicOff,
-                                    contentDescription = if (uiState.gameplayMusicEnabled) "In-game music enabled" else "In-game music muted",
-                                    tint = musicIconTint,
-                                    modifier = Modifier.size(17.dp)
+                    Spacer(modifier = Modifier.height(7.dp))
+
+                    Text(
+                        text = uiState.difficulty.subtitle,
+                        style = TextStyle(
+                            fontFamily = CormorantGaramondFontFamily,
+                            fontStyle = FontStyle.Italic,
+                            fontWeight = FontWeight.Normal,
+                            fontSize = if (isCompactWidth) 12.sp else 13.sp,
+                            lineHeight = 16.sp,
+                            color = if (!uiState.difficulty.haseebPresent) {
+                                EscapeEmerald.copy(alpha = 0.88f)
+                            } else {
+                                BoneParchment.copy(alpha = 0.68f)
+                            },
+                            shadow = Shadow(Color.Black, Offset(0f, 1f), 8f)
+                        ),
+                        textAlign = TextAlign.End
+                    )
+
+                    Spacer(modifier = Modifier.height(18.dp))
+
+                    // ATMOSPHERE rules header
+                    Text(
+                        text = "ATMOSPHERE",
+                        style = TextStyle(
+                            fontFamily = CinzelFontFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 10.sp,
+                            letterSpacing = 3.6.sp,
+                            color = TitleEmber.copy(alpha = 0.86f),
+                            shadow = Shadow(Color.Black, Offset(0f, 1f), 8f)
+                        ),
+                        textAlign = TextAlign.End
+                    )
+                    Box(
+                        modifier = Modifier
+                            .padding(top = 5.dp, bottom = 6.dp)
+                            .fillMaxWidth(0.88f)
+                            .height(1.dp)
+                            .background(
+                                Brush.horizontalGradient(
+                                    0.00f to Color.Transparent,
+                                    0.50f to TitleEmber.copy(alpha = 0.45f),
+                                    1.00f to TitleCrimson.copy(alpha = 0.85f)
                                 )
-                                Column {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                    ) {
-                                        Text(
-                                            text = "In-Game Music",
-                                            style = MaterialTheme.typography.titleMedium.copy(fontSize = 12.5.sp),
-                                            color = BoneParchment
-                                        )
-                                        Surface(
-                                            shape = RoundedCornerShape(5.dp),
-                                            color = AmberGlow.copy(alpha = 0.16f),
-                                            border = BorderStroke(0.75.dp, AmberGlow.copy(alpha = 0.65f)),
-                                            modifier = Modifier.testTag("music_off_recommended_badge")
-                                        ) {
-                                            Text(
-                                                text = "OFF REC.",
-                                                style = MaterialTheme.typography.labelSmall.copy(
-                                                    fontSize = 8.5.sp,
-                                                    fontWeight = FontWeight.Bold
-                                                ),
-                                                color = AmberGlow,
-                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.5.dp)
-                                            )
-                                        }
-                                    }
-                                    Text(
-                                        text = if (uiState.gameplayMusicEnabled) "Plays during gameplay" else "Muted in-game (lobby stays on)",
-                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 10.5.sp),
-                                        color = AshGray
-                                    )
-                                }
-                            }
-                            Switch(
-                                checked = uiState.gameplayMusicEnabled,
-                                onCheckedChange = onGameplayMusicEnabledChange,
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = InkCharcoal,
-                                    checkedTrackColor = AmberGlow,
-                                    uncheckedThumbColor = AshGray,
-                                    uncheckedTrackColor = ManorCharcoal
-                                ),
-                                modifier = Modifier.testTag("gameplay_music_switch")
                             )
-                        }
-                    }
-                }
+                    )
 
-                AnimatedVisibility(
-                    visible = uiState.hasWatchedIntro,
-                    enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.92f, animationSpec = ManorMotion.modalPanelScaleSpec),
-                    exit = fadeOut(tween(130)) + scaleOut(targetScale = 0.94f, animationSpec = tween(130))
-                ) {
-                    ForgedActionButton(
-                        onClick = onWatchIntroAgain,
-                        containerColor = ManorCharcoal.copy(alpha = 0.90f),
-                        borderColor = OxidizedIronBorder,
-                        contentColor = BoneParchment,
-                        minHeight = 48.dp,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        modifier = Modifier.testTag("watch_intro_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Movie,
-                            contentDescription = "Watch story intro video",
-                            tint = AmberGlow,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = "REPLAY INTRO",
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp, fontWeight = FontWeight.Bold),
-                            letterSpacing = 1.0.sp
-                        )
-                    }
+                    // Diegetic toggle: Dark Mode
+                    HorrorToggleRow(
+                        title = "DARK MODE",
+                        stateLabel = if (uiState.darkMode) "TORCH" else "LIT",
+                        caption = "Best played with flashlight",
+                        isHighlighted = uiState.darkMode,
+                        highlightColor = AmberGlow,
+                        badgeTag = "dark_mode_recommended_badge",
+                        switchTag = "dark_mode_switch",
+                        onClick = { onDarkModeChanged(!uiState.darkMode) }
+                    )
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(0.75.dp)
+                            .background(
+                                Brush.horizontalGradient(
+                                    0.00f to Color.Transparent,
+                                    0.65f to BoneParchment.copy(alpha = 0.14f),
+                                    1.00f to BoneParchment.copy(alpha = 0.24f)
+                                )
+                            )
+                    )
+
+                    // Diegetic toggle: In-Game Music
+                    HorrorToggleRow(
+                        title = "IN-GAME MUSIC",
+                        stateLabel = if (uiState.gameplayMusicEnabled) "ON" else "MUTED",
+                        caption = if (uiState.gameplayMusicEnabled) "Score plays inside" else "Silence recommended",
+                        isHighlighted = uiState.gameplayMusicEnabled,
+                        highlightColor = AmberGlow,
+                        badgeTag = "music_off_recommended_badge",
+                        switchTag = "gameplay_music_switch",
+                        onClick = { onGameplayMusicEnabledChange(!uiState.gameplayMusicEnabled) }
+                    )
                 }
-            }
             }
         }
 
         AnimatedVisibility(
             visible = isStartupLoading,
             enter = fadeIn(tween(130)),
-            exit = fadeOut(tween(260, easing = FastOutSlowInEasing)) +
-                scaleOut(targetScale = 1.05f, animationSpec = tween(260, easing = FastOutSlowInEasing))
+            exit = fadeOut(tween(260, easing = FastOutSlowInEasing))
         ) {
             LoadingManorScreen(
                 phaseLabel = uiState.loadingPhaseLabel,
@@ -734,5 +618,294 @@ fun TitleScreen(
         exit = ManorMotion.scrimExit
     ) {
         HowToEscapeDialog(onDismiss = onCloseHowToPlay)
+    }
+}
+
+@Composable
+private fun HorrorMenuAction(
+    label: String,
+    subtitle: String?,
+    accentColor: Color,
+    glowAlpha: Float,
+    isPrimary: Boolean,
+    isSubtle: Boolean = false,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val shiftX by animateFloatAsState(
+        targetValue = if (pressed) 8f else 0f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 620f),
+        label = "menu_action_shift"
+    )
+    val bgBrush = when {
+        isPrimary -> Brush.horizontalGradient(
+            0.00f to accentColor.copy(alpha = (if (pressed) 0.44f else 0.28f) * glowAlpha),
+            0.55f to accentColor.copy(alpha = if (pressed) 0.16f else 0.08f),
+            1.00f to Color.Transparent
+        )
+        pressed -> Brush.horizontalGradient(
+            0.00f to accentColor.copy(alpha = 0.18f),
+            0.70f to Color.Transparent,
+            1.00f to Color.Transparent
+        )
+        else -> Brush.horizontalGradient(
+            0.00f to Color.Transparent,
+            1.00f to Color.Transparent
+        )
+    }
+
+    Box(
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .background(bgBrush, shape = RoundedCornerShape(1.dp))
+            .clickable(
+                interactionSource = interactionSource,
+                indication = ripple(color = accentColor.copy(alpha = 0.45f)),
+                role = Role.Button,
+                onClick = onClick
+            )
+            .padding(vertical = 8.dp),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer { translationX = shiftX }
+        ) {
+            if (isPrimary) {
+                Box(
+                    modifier = Modifier
+                        .width(3.dp)
+                        .height(if (subtitle != null) 34.dp else 26.dp)
+                        .background(accentColor.copy(alpha = 0.92f * glowAlpha))
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(if (pressed) 6.dp else 4.dp)
+                        .rotate(45f)
+                        .background(
+                            if (pressed) accentColor else BoneParchment.copy(alpha = if (isSubtle) 0.28f else 0.42f)
+                        )
+                )
+                Spacer(modifier = Modifier.width(11.dp))
+            }
+
+            Column {
+                Text(
+                    text = label,
+                    style = TextStyle(
+                        fontFamily = CinzelFontFamily,
+                        fontWeight = if (isPrimary) FontWeight.Bold else FontWeight.Medium,
+                        fontSize = when {
+                            isPrimary -> 17.sp
+                            isSubtle -> 11.5.sp
+                            else -> 13.5.sp
+                        },
+                        letterSpacing = when {
+                            isPrimary -> 4.6.sp
+                            isSubtle -> 2.8.sp
+                            else -> 3.4.sp
+                        },
+                        color = when {
+                            isPrimary -> TitleBone
+                            pressed -> TitleBone
+                            isSubtle -> BoneParchment.copy(alpha = 0.56f)
+                            else -> BoneParchment.copy(alpha = 0.80f)
+                        },
+                        shadow = Shadow(
+                            color = if (isPrimary) accentColor.copy(alpha = 0.55f * glowAlpha) else Color.Black,
+                            offset = Offset(0f, if (isPrimary) 0f else 1f),
+                            blurRadius = if (isPrimary) 16f else 10f
+                        )
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = TextStyle(
+                            fontFamily = CormorantGaramondFontFamily,
+                            fontStyle = FontStyle.Italic,
+                            fontSize = 12.sp,
+                            color = BoneParchment.copy(alpha = 0.68f),
+                            shadow = Shadow(Color.Black, Offset(0f, 1f), 6f)
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HorrorDifficultyCell(
+    level: DifficultyLevel,
+    selected: Boolean,
+    glowAlpha: Float,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val bgColor by animateColorAsState(
+        targetValue = if (selected) BloodRust.copy(alpha = 0.36f) else ManorVoid.copy(alpha = 0.34f),
+        animationSpec = tween(160),
+        label = "diff_cell_bg"
+    )
+    val lineColor by animateColorAsState(
+        targetValue = if (selected) TitleCrimson.copy(alpha = 0.95f * glowAlpha) else BoneParchment.copy(alpha = 0.18f),
+        animationSpec = tween(160),
+        label = "diff_cell_line"
+    )
+    val textColor by animateColorAsState(
+        targetValue = if (selected) TitleBone else AshGray.copy(alpha = 0.72f),
+        animationSpec = tween(160),
+        label = "diff_cell_text"
+    )
+
+    Box(
+        modifier = modifier
+            .height(48.dp)
+            .background(bgColor, shape = RoundedCornerShape(1.dp))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = ripple(color = TitleCrimson.copy(alpha = 0.45f)),
+                role = Role.RadioButton,
+                onClick = onClick
+            )
+    ) {
+        Text(
+            text = level.label.uppercase(),
+            style = TextStyle(
+                fontFamily = CinzelFontFamily,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                fontSize = 10.5.sp,
+                letterSpacing = 2.0.sp,
+                color = textColor,
+                shadow = Shadow(
+                    color = if (selected) TitleCrimsonDeep else Color.Black,
+                    offset = Offset(0f, 1f),
+                    blurRadius = if (selected) 10f else 6f
+                )
+            ),
+            maxLines = 1,
+            modifier = Modifier
+                .align(Alignment.Center)
+                .padding(horizontal = 4.dp)
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(if (selected) 2.dp else 1.dp)
+                .background(lineColor)
+        )
+    }
+}
+
+@Composable
+private fun HorrorToggleRow(
+    title: String,
+    stateLabel: String,
+    caption: String,
+    isHighlighted: Boolean,
+    highlightColor: Color,
+    badgeTag: String,
+    switchTag: String,
+    onClick: () -> Unit
+) {
+    val pipColor by animateColorAsState(
+        targetValue = if (isHighlighted) highlightColor else MutedSlate.copy(alpha = 0.55f),
+        animationSpec = tween(160),
+        label = "toggle_pip_color"
+    )
+    val stateColor by animateColorAsState(
+        targetValue = if (isHighlighted) highlightColor else BoneParchment.copy(alpha = 0.48f),
+        animationSpec = tween(160),
+        label = "toggle_state_color"
+    )
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 50.dp)
+            .testTag(switchTag)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = ripple(color = highlightColor.copy(alpha = 0.30f)),
+                role = Role.Switch,
+                onClick = onClick
+            )
+            .padding(vertical = 6.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(6.dp)
+                    .rotate(45f)
+                    .background(pipColor)
+            )
+            Text(
+                text = stateLabel,
+                style = TextStyle(
+                    fontFamily = CinzelFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 10.sp,
+                    letterSpacing = 2.0.sp,
+                    color = stateColor,
+                    shadow = Shadow(
+                        color = if (isHighlighted) highlightColor.copy(alpha = 0.40f) else Color.Black,
+                        offset = Offset(0f, 0f),
+                        blurRadius = if (isHighlighted) 10f else 4f
+                    )
+                ),
+                maxLines = 1
+            )
+        }
+
+        Column(
+            horizontalAlignment = Alignment.End,
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = 8.dp)
+        ) {
+            Text(
+                text = title,
+                style = TextStyle(
+                    fontFamily = CinzelFontFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 11.sp,
+                    letterSpacing = 2.0.sp,
+                    color = TitleBone.copy(alpha = 0.90f),
+                    shadow = Shadow(Color.Black, Offset(0f, 1f), 8f)
+                ),
+                maxLines = 1,
+                textAlign = TextAlign.End
+            )
+            Text(
+                text = caption,
+                style = TextStyle(
+                    fontFamily = CormorantGaramondFontFamily,
+                    fontStyle = FontStyle.Italic,
+                    fontSize = 11.5.sp,
+                    color = BoneParchment.copy(alpha = 0.56f),
+                    shadow = Shadow(Color.Black, Offset(0f, 1f), 6f)
+                ),
+                maxLines = 1,
+                textAlign = TextAlign.End,
+                modifier = Modifier.testTag(badgeTag)
+            )
+        }
     }
 }

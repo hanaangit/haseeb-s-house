@@ -203,8 +203,8 @@ object HouseLayoutBuilder {
             rugTops.add(FloorSupport(minX, maxX, minZ, maxZ, floorY + 0.002f + height))
         }
 
-        val roomCutsX = floatArrayOf(-11.38f, -6.12f, -5.88f, -4.72f, -4.48f, -3.32f, -3.08f, 1.20f, 2.88f, 3.08f, 3.32f, 4.48f, 4.72f, 5.88f, 6.12f, 11.38f)
-        val roomCutsZ = floatArrayOf(-8.88f, -6.05f, -1.12f, -0.88f, 1.08f, 1.32f, 1.88f, 2.12f, 9.38f)
+        val roomCutsX = floatArrayOf(-11.38f, -6.12f, -5.88f, -4.72f, -4.48f, -3.32f, -3.08f, -2.84f, -1.16f, 1.20f, 2.88f, 3.08f, 3.32f, 4.48f, 4.72f, 5.88f, 6.12f, 11.38f)
+        val roomCutsZ = floatArrayOf(-8.88f, -6.05f, -1.60f, -1.12f, -0.88f, 1.08f, 1.32f, 1.88f, 2.12f, 3.00f, 9.38f)
 
         fun addFloorSlab(
             minX: Float, maxX: Float, minZ: Float, maxZ: Float,
@@ -251,12 +251,16 @@ object HouseLayoutBuilder {
             val z1 = zCenter - halfT
             val z2 = zCenter + halfT
 
-            fun emitSeg(sx0: Float, sy0: Float, sx1: Float, sy1: Float) {
+            val headerMinY = doorTopY + 0.016f
+            val headerCutsY = if (topY > doorTopY + 0.01f) floatArrayOf(headerMinY) else null
+
+            fun emitSeg(sx0: Float, sy0: Float, sx1: Float, sy1: Float, cutsY: FloatArray? = null) {
                 mesh.addSplitWallBoxX(
                     sx0, sy0, z1, sx1, sy1, z2,
                     northTile, northTint.first, northTint.second, northTint.third,
                     southTile, southTint.first, southTint.second, southTint.third,
-                    cutsX = roomCutsX
+                    cutsX = roomCutsX,
+                    cutsY = cutsY
                 )
                 val box = Aabb(sx0, sy0, z1, sx1, sy1, z2)
                 colliders.add(box)
@@ -268,13 +272,13 @@ object HouseLayoutBuilder {
                 return
             }
             if (doorMinX > minX + 0.02f) {
-                emitSeg(minX, bottomY, doorMinX, topY)
+                emitSeg(minX, bottomY, doorMinX, topY, cutsY = headerCutsY)
             }
             if (maxX > doorMaxX + 0.02f) {
-                emitSeg(doorMaxX, bottomY, maxX, topY)
+                emitSeg(doorMaxX, bottomY, maxX, topY, cutsY = headerCutsY)
             }
             if (topY > doorTopY + 0.01f) {
-                emitSeg(doorMinX, doorTopY + 0.016f, doorMaxX, topY)
+                emitSeg(doorMinX, headerMinY, doorMaxX, topY)
             }
             // Non-overlapping recessed casing jambs & lintel header with zero coplanar z-fighting against walls, floor, or door leaves
             addBox(doorMinX - 0.072f, bottomY + 0.004f, z1 - 0.028f, doorMinX + 0.014f, doorTopY - 0.006f, z2 + 0.028f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false, blocksLos = true)
@@ -297,12 +301,16 @@ object HouseLayoutBuilder {
             val trimMinZ = minZ + 0.114f
             val trimMaxZ = maxZ - 0.114f
 
-            fun emitSeg(sy0: Float, sz0: Float, sy1: Float, sz1: Float) {
+            val headerMinY = doorTopY + 0.016f
+            val headerCutsY = if (topY > doorTopY + 0.01f) floatArrayOf(headerMinY) else null
+
+            fun emitSeg(sy0: Float, sz0: Float, sy1: Float, sz1: Float, cutsY: FloatArray? = null) {
                 mesh.addSplitWallBoxZ(
                     x1, sy0, sz0, x2, sy1, sz1,
                     westTile, westTint.first, westTint.second, westTint.third,
                     eastTile, eastTint.first, eastTint.second, eastTint.third,
-                    cutsZ = roomCutsZ
+                    cutsZ = roomCutsZ,
+                    cutsY = cutsY
                 )
                 val box = Aabb(x1, sy0, sz0, x2, sy1, sz1)
                 colliders.add(box)
@@ -314,13 +322,13 @@ object HouseLayoutBuilder {
                 return
             }
             if (doorMinZ > trimMinZ + 0.02f) {
-                emitSeg(bottomY, trimMinZ, topY, doorMinZ)
+                emitSeg(bottomY, trimMinZ, topY, doorMinZ, cutsY = headerCutsY)
             }
             if (trimMaxZ > doorMaxZ + 0.02f) {
-                emitSeg(bottomY, doorMaxZ, topY, trimMaxZ)
+                emitSeg(bottomY, doorMaxZ, topY, trimMaxZ, cutsY = headerCutsY)
             }
             if (topY > doorTopY + 0.01f) {
-                emitSeg(doorTopY + 0.016f, doorMinZ, topY, doorMaxZ)
+                emitSeg(headerMinY, doorMinZ, topY, doorMaxZ)
             }
             // Non-overlapping recessed casing jambs & lintel header with zero coplanar z-fighting against walls, floor, or door leaves
             addBox(x1 - 0.028f, bottomY + 0.004f, doorMinZ - 0.072f, x2 + 0.028f, doorTopY - 0.006f, doorMinZ + 0.014f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, collide = false, blocksLos = true)
