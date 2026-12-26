@@ -204,8 +204,8 @@ class MainActivity : ComponentActivity() {
                                 .background(
                                     Brush.radialGradient(
                                         colors = listOf(
-                                            Color(0xFF1D1310).copy(alpha = veil),
-                                            ManorVoid.copy(alpha = veil)
+                                            Color(0xFF0A2223).copy(alpha = veil),
+                                            Color(0xFF030A0B).copy(alpha = veil)
                                         )
                                     )
                                 )

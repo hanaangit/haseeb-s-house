@@ -40,6 +40,18 @@ val JetBrainsMonoFontFamily = FontFamily(
     Font(R.font.jetbrains_mono, FontWeight.Bold)
 )
 
+val RoadRageFontFamily = FontFamily(
+    Font(R.font.road_rage, FontWeight.Normal),
+    Font(R.font.road_rage, FontWeight.Bold)
+)
+
+val BarlowCondensedFontFamily = FontFamily(
+    Font(R.font.barlow_condensed, FontWeight.Normal),
+    Font(R.font.barlow_condensed, FontWeight.Medium),
+    Font(R.font.barlow_condensed, FontWeight.SemiBold),
+    Font(R.font.barlow_condensed, FontWeight.Bold)
+)
+
 val Typography = Typography(
     displayLarge = TextStyle(
         fontFamily = CormorantGaramondFontFamily,

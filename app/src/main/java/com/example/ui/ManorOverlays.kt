@@ -104,9 +104,22 @@ import com.example.ui.theme.OxidizedIronBorder
 import com.example.ui.theme.ParchmentBurnEdge
 import com.example.ui.theme.RivetBronze
 import com.example.ui.theme.WaxSealCrimson
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontStyle
+import com.example.ui.theme.BarlowCondensedFontFamily
+import com.example.ui.theme.RoadRageFontFamily
 import kotlin.math.PI
 import kotlin.math.roundToInt
 import kotlin.math.sin
+
+private val LoaderHorrorRed = Color(0xFFD80E12)
+private val LoaderHorrorRedDark = Color(0xFF4F0406)
+private val LoaderHorrorWhite = Color(0xFFF0F2F0)
+private val LoaderHorrorMuted = Color(0xFF9EA8A6)
+private val LoaderTealVoid = Color(0xFF030A0B)
+private val LoaderTealDeep = Color(0xFF0A2223)
+private val LoaderTealMist = Color(0xFF134040)
 
 @Composable
 fun LoadingManorScreen(
@@ -117,81 +130,94 @@ fun LoadingManorScreen(
 ) {
     val infinite = rememberInfiniteTransition(label = "manor_loader")
     val keySwing by infinite.animateFloat(
-        initialValue = -16f,
-        targetValue = 16f,
-        animationSpec = infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        initialValue = -11f,
+        targetValue = 11f,
+        animationSpec = infiniteRepeatable(tween(1700, easing = FastOutSlowInEasing), RepeatMode.Reverse),
         label = "key_swing"
     )
-    val haloScale by infinite.animateFloat(
-        initialValue = 0.94f,
-        targetValue = 1.12f,
-        animationSpec = infiniteRepeatable(tween(1300, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "halo_scale"
-    )
-    val crestRotation by infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(18000, easing = LinearEasing), RepeatMode.Restart),
-        label = "crest_rotation"
+    val glowPulse by infinite.animateFloat(
+        initialValue = 0.78f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(tween(2200, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "glow_pulse"
     )
     val cornerSpinnerRotation by infinite.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(1050, easing = LinearEasing), RepeatMode.Restart),
+        animationSpec = infiniteRepeatable(tween(950, easing = LinearEasing), RepeatMode.Restart),
         label = "corner_spinner_rotation"
     )
-    val particlePhase by infinite.animateFloat(
+    val dustPhase by infinite.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(5200, easing = LinearEasing), RepeatMode.Restart),
-        label = "particles"
+        animationSpec = infiniteRepeatable(tween(14000, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+        label = "loader_dust_drift"
     )
 
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .fillMaxSize()
-            .background(ManorVoid)
+            .background(LoaderTealVoid)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null
             ) {}
     ) {
-        // Rusted iron radial forge backdrop with drifting candlelit embers & manor ring
+        // Cold-teal haunted backdrop matching TitleScreen: overhead mist, dark side framing, and dust motes
         Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
             drawRect(
                 brush = Brush.radialGradient(
-                    colors = listOf(
-                        Color(0xFF2B1813),
-                        Color(0xFF160E0C),
-                        ManorVoid
+                    colorStops = arrayOf(
+                        0.00f to LoaderTealMist.copy(alpha = 0.36f * glowPulse),
+                        0.38f to LoaderTealDeep.copy(alpha = 0.62f),
+                        0.78f to LoaderTealVoid.copy(alpha = 0.94f),
+                        1.00f to LoaderTealVoid
                     ),
-                    radius = size.maxDimension * 0.68f
+                    center = Offset(w * 0.50f, h * 0.24f),
+                    radius = size.maxDimension * 0.72f
                 )
             )
-            drawCircle(
-                color = RivetBronze.copy(alpha = 0.12f),
-                radius = size.minDimension * 0.36f,
-                style = Stroke(width = 1.3.dp.toPx())
+            // Subtle side-edge vignette to match the main menu framing
+            drawRect(
+                brush = Brush.horizontalGradient(
+                    colorStops = arrayOf(
+                        0.00f to LoaderTealVoid.copy(alpha = 0.88f),
+                        0.28f to LoaderTealVoid.copy(alpha = 0.32f),
+                        0.50f to Color.Transparent,
+                        0.72f to LoaderTealVoid.copy(alpha = 0.32f),
+                        1.00f to LoaderTealVoid.copy(alpha = 0.88f)
+                    )
+                )
             )
-            drawCircle(
-                color = WaxSealCrimson.copy(alpha = 0.14f),
-                radius = size.minDimension * 0.44f,
-                style = Stroke(width = 1.dp.toPx())
+            // Subtle bottom vignette grounding the scene
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colorStops = arrayOf(
+                        0.00f to LoaderTealVoid.copy(alpha = 0.42f),
+                        0.25f to Color.Transparent,
+                        0.72f to Color.Transparent,
+                        1.00f to LoaderTealVoid.copy(alpha = 0.78f)
+                    )
+                )
             )
-            val emberCount = 26
-            for (i in 0 until emberCount) {
-                val baseX = ((i * 73) % 100) / 100f
-                val drift = sin((particlePhase * 2f * PI + i).toDouble()).toFloat() * 0.024f
-                val yFrac = 1f - ((particlePhase + i * 0.13f) % 1f)
-                val xPx = (baseX + drift) * size.width
-                val yPx = yFrac * size.height
-                val alpha = (sin(yFrac * PI).toFloat() * 0.50f).coerceIn(0.04f, 0.50f)
-                val radius = 1.6f + (i % 4) * 1.2f
+            // Faint drifting dust motes (teal-slate with occasional blood-red fleck)
+            for (i in 0..21) {
+                val seed = i * 1.73f
+                val px = ((i * 0.053f + 0.03f + sin(dustPhase * 6.283f + seed) * 0.025f) % 1f) * w
+                val py = ((i * 0.129f + dustPhase * (0.055f + (i % 4) * 0.015f)) % 1f) * h
+                val alpha = (0.08f + (i % 3) * 0.045f) * glowPulse
+                val isCrimsonSpeck = i % 7 == 0
                 drawCircle(
-                    color = if (i % 3 == 0) BloodRust.copy(alpha = alpha) else AmberGlow.copy(alpha = alpha),
-                    radius = radius,
-                    center = Offset(xPx, yPx)
+                    color = if (isCrimsonSpeck) {
+                        LoaderHorrorRed.copy(alpha = alpha * 0.72f)
+                    } else {
+                        Color(0xFFA8D4D0).copy(alpha = alpha)
+                    },
+                    radius = 1.2f + (i % 3) * 0.9f,
+                    center = Offset(px, py)
                 )
             }
         }
@@ -199,21 +225,25 @@ fun LoadingManorScreen(
         if (isStartup) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+                verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
                 modifier = Modifier
                     .align(Alignment.Center)
                     .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
                     .padding(horizontal = 32.dp)
                     .testTag("startup_ahtmg_splash")
             ) {
                 Text(
-                    text = "created by",
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Medium,
-                        letterSpacing = 3.sp
+                    text = "CREATED BY",
+                    style = TextStyle(
+                        fontFamily = BarlowCondensedFontFamily,
+                        fontStyle = FontStyle.Normal,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp,
+                        letterSpacing = 4.2.sp,
+                        color = LoaderHorrorMuted.copy(alpha = 0.90f),
+                        shadow = Shadow(Color.Black, Offset(0f, 1f), 8f)
                     ),
-                    color = AgedParchment.copy(alpha = 0.88f),
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -223,10 +253,10 @@ fun LoadingManorScreen(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(68.dp)
+                        .height(86.dp)
                 ) {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
+                        horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally),
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -234,19 +264,27 @@ fun LoadingManorScreen(
                             AnimatedVisibility(
                                 visible = index < startupLettersCount,
                                 enter = fadeIn(tween(95)) + scaleIn(
-                                    initialScale = 0.72f,
-                                    animationSpec = tween(120, easing = FastOutSlowInEasing)
+                                    initialScale = 1.28f,
+                                    animationSpec = tween(140, easing = FastOutSlowInEasing)
                                 ),
                                 exit = fadeOut(tween(120))
                             ) {
                                 Text(
                                     text = ch,
-                                    style = MaterialTheme.typography.displayLarge.copy(
-                                        fontSize = 52.sp,
-                                        lineHeight = 56.sp,
-                                        fontWeight = FontWeight.Bold
+                                    style = TextStyle(
+                                        fontFamily = RoadRageFontFamily,
+                                        fontStyle = FontStyle.Normal,
+                                        fontWeight = FontWeight.Normal,
+                                        fontSize = 72.sp,
+                                        lineHeight = 74.sp,
+                                        letterSpacing = 2.sp,
+                                        color = LoaderHorrorRed.copy(alpha = 0.97f * glowPulse),
+                                        shadow = Shadow(
+                                            color = LoaderHorrorRedDark.copy(alpha = 0.94f),
+                                            offset = Offset(3f, 4f),
+                                            blurRadius = 20f
+                                        )
                                     ),
-                                    color = BoneParchment,
                                     textAlign = TextAlign.Center,
                                     modifier = Modifier.testTag("startup_letter_${ch.lowercase()}")
                                 )
@@ -259,7 +297,7 @@ fun LoadingManorScreen(
                     contentAlignment = Alignment.TopCenter,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
+                        .height(52.dp)
                 ) {
                     androidx.compose.animation.AnimatedVisibility(
                         visible = startupShowEnjoy,
@@ -268,21 +306,32 @@ fun LoadingManorScreen(
                     ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            HorizontalDivider(
-                                modifier = Modifier.width(116.dp),
-                                thickness = 1.dp,
-                                color = RivetBronze.copy(alpha = 0.65f)
+                            Box(
+                                modifier = Modifier
+                                    .width(148.dp)
+                                    .height(1.dp)
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            0.00f to Color.Transparent,
+                                            0.50f to LoaderHorrorRed.copy(alpha = 0.72f),
+                                            1.00f to Color.Transparent
+                                        )
+                                    )
                             )
                             Text(
-                                text = "good luck.",
-                                style = MaterialTheme.typography.headlineSmall.copy(
-                                    fontSize = 21.sp,
-                                    letterSpacing = 3.sp
+                                text = "GOOD LUCK.",
+                                style = TextStyle(
+                                    fontFamily = BarlowCondensedFontFamily,
+                                    fontStyle = FontStyle.Normal,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 20.sp,
+                                    letterSpacing = 4.5.sp,
+                                    color = LoaderHorrorWhite.copy(alpha = 0.92f),
+                                    shadow = Shadow(Color.Black, Offset(1f, 2f), 12f)
                                 ),
-                                color = AmberGlow,
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -293,108 +342,174 @@ fun LoadingManorScreen(
                 }
             }
         } else {
-            RustedIronPanel(
-                borderColor = OxidizedIronBorder,
-                showRivets = true,
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
                 modifier = Modifier
                     .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .padding(horizontal = 28.dp, vertical = 18.dp)
-                    .widthIn(max = 480.dp)
+                    .padding(horizontal = 32.dp, vertical = 20.dp)
+                    .widthIn(max = 460.dp)
                     .fillMaxWidth()
             ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                // Hanging stark key silhouette swinging softly above the title
+                Box(
+                    contentAlignment = Alignment.TopCenter,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 28.dp, vertical = 24.dp)
+                        .width(64.dp)
+                        .height(66.dp)
                 ) {
                     Box(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .height(22.dp)
+                            .background(
+                                Brush.verticalGradient(
+                                    0.00f to Color.Transparent,
+                                    1.00f to LoaderHorrorMuted.copy(alpha = 0.55f)
+                                )
+                            )
+                    )
+                    Box(
                         contentAlignment = Alignment.Center,
-                        modifier = Modifier.size(76.dp)
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .size(52.dp)
+                            .graphicsLayer {
+                                rotationZ = keySwing
+                                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.08f)
+                            }
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(72.dp)
-                                .rotate(crestRotation)
-                                .border(1.2.dp, RivetBronze.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
-                        )
-                        Box(
-                            modifier = Modifier
-                                .size(64.dp)
-                                .scale(haloScale)
-                                .clip(CircleShape)
-                                .background(WaxSealCrimson.copy(alpha = 0.28f))
-                                .border(1.5.dp, AmberLantern.copy(alpha = 0.65f), CircleShape)
-                        )
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(
+                                        LoaderHorrorRed.copy(alpha = 0.24f * glowPulse),
+                                        Color.Transparent
+                                    )
+                                )
+                            )
+                        }
                         Icon(
                             imageVector = Icons.Default.Key,
                             contentDescription = "Unlocking manor",
-                            tint = AmberGlow,
-                            modifier = Modifier
-                                .size(34.dp)
-                                .rotate(keySwing)
+                            tint = LoaderHorrorWhite.copy(alpha = 0.88f),
+                            modifier = Modifier.size(30.dp)
                         )
                     }
+                }
 
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            text = "HOUSE OF HASEEB",
-                            style = MaterialTheme.typography.displaySmall.copy(fontSize = 27.sp),
-                            color = BoneParchment,
-                            textAlign = TextAlign.Center
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Text(
+                    text = "HOUSE OF",
+                    style = TextStyle(
+                        fontFamily = RoadRageFontFamily,
+                        fontStyle = FontStyle.Normal,
+                        fontWeight = FontWeight.Normal,
+                        fontSize = 26.sp,
+                        lineHeight = 26.sp,
+                        letterSpacing = 1.6.sp,
+                        color = LoaderHorrorRed.copy(alpha = 0.94f * glowPulse),
+                        shadow = Shadow(
+                            color = Color.Black,
+                            offset = Offset(2f, 3f),
+                            blurRadius = 10f
                         )
-                        AnimatedContent(
-                            targetState = phaseLabel,
-                            transitionSpec = {
-                                (fadeIn(tween(180)) + slideInVertically(tween(180)) { it / 4 }) togetherWith
-                                    (fadeOut(tween(120)) + slideOutVertically(tween(120)) { -it / 4 })
-                            },
-                            label = "loading_phase_label"
-                        ) { labelText ->
-                            Text(
-                                text = labelText,
-                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
-                                color = AgedParchment,
-                                textAlign = TextAlign.Center
+                    ),
+                    textAlign = TextAlign.Center,
+                    maxLines = 1
+                )
+                Text(
+                    text = "HASEEB",
+                    style = TextStyle(
+                        fontFamily = RoadRageFontFamily,
+                        fontStyle = FontStyle.Normal,
+                        fontWeight = FontWeight.Normal,
+                        fontSize = 64.sp,
+                        lineHeight = 58.sp,
+                        letterSpacing = 2.sp,
+                        color = LoaderHorrorRed.copy(alpha = 0.98f * glowPulse),
+                        shadow = Shadow(
+                            color = LoaderHorrorRedDark.copy(alpha = 0.92f),
+                            offset = Offset(3f, 4f),
+                            blurRadius = 20f
+                        )
+                    ),
+                    textAlign = TextAlign.Center,
+                    maxLines = 1
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Box(
+                    modifier = Modifier
+                        .width(180.dp)
+                        .height(1.dp)
+                        .background(
+                            Brush.horizontalGradient(
+                                0.00f to Color.Transparent,
+                                0.50f to LoaderHorrorRed.copy(alpha = 0.72f),
+                                1.00f to Color.Transparent
                             )
-                        }
-                    }
+                        )
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                AnimatedContent(
+                    targetState = phaseLabel.uppercase(),
+                    transitionSpec = {
+                        (fadeIn(tween(180)) + slideInVertically(tween(180)) { it / 4 }) togetherWith
+                            (fadeOut(tween(120)) + slideOutVertically(tween(120)) { -it / 4 })
+                    },
+                    label = "loading_phase_label"
+                ) { labelText ->
+                    Text(
+                        text = labelText,
+                        style = TextStyle(
+                            fontFamily = BarlowCondensedFontFamily,
+                            fontStyle = FontStyle.Normal,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 15.sp,
+                            letterSpacing = 2.4.sp,
+                            color = LoaderHorrorWhite.copy(alpha = 0.88f),
+                            shadow = Shadow(Color.Black, Offset(0f, 1f), 10f)
+                        ),
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
         }
 
-        // Small rotating loading icon in the bottom-right corner (no bar or percentage)
+        // Minimal blood-red & slate rotating corner spinner (no bar or percentage)
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(end = 22.dp, bottom = 20.dp)
-                .size(28.dp)
+                .padding(end = 24.dp, bottom = 22.dp)
+                .size(26.dp)
                 .rotate(cornerSpinnerRotation)
                 .testTag("loading_corner_spinner")
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
-                val strokePx = 2.4.dp.toPx()
+                val strokePx = 2.2.dp.toPx()
                 drawCircle(
-                    color = OxidizedIronBorder.copy(alpha = 0.42f),
+                    color = LoaderTealMist.copy(alpha = 0.58f),
                     style = Stroke(width = strokePx)
                 )
                 drawArc(
-                    color = AmberGlow,
+                    color = LoaderHorrorRed.copy(alpha = 0.96f),
                     startAngle = -90f,
                     sweepAngle = 115f,
                     useCenter = false,
                     style = Stroke(width = strokePx, cap = StrokeCap.Round)
                 )
                 drawArc(
-                    color = WaxSealCrimson.copy(alpha = 0.90f),
+                    color = LoaderHorrorWhite.copy(alpha = 0.72f),
                     startAngle = 90f,
-                    sweepAngle = 70f,
+                    sweepAngle = 60f,
                     useCenter = false,
                     style = Stroke(width = strokePx, cap = StrokeCap.Round)
                 )
