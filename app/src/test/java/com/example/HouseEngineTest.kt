@@ -3293,9 +3293,9 @@ class HouseEngineTest {
 
         // Verify tape always spawns on the Master Bedroom table with the exact requested name
         val tape = engine.world.items.firstOrNull { it.id == "item_haseebs_tape" }
-        assertNotNull("Haseebs background VHS tape must always spawn", tape)
+        assertNotNull("TAPE\"haseeb's background\" VHS tape must always spawn", tape)
         assertEquals(ItemType.VHS_TAPE, tape!!.type)
-        assertEquals("Haseebs background", tape.type.displayName)
+        assertEquals("TAPE\"haseeb's background\"", tape.type.displayName)
         assertEquals(null, tape.containerId)
         assertEquals(3.762f, tape.position.y, 0.05f)
 
@@ -3352,19 +3352,31 @@ class HouseEngineTest {
         assertEquals(frozenTime, engine.elapsedTimeSec, 0.0001f)
         assertFalse("Interactions must be ignored during playback", engine.interact())
 
-        // End video -> fade back in -> smooth blast -> permanently destroyed
+        // End video -> fade back in -> smooth blast with realistic camera shake -> permanently destroyed
         engine.onTvVideoFinished()
         assertEquals(TvPlaybackState.FADING_FROM_VIDEO, engine.tvPlaybackState)
         var sawBlasting = false
-        for (i in 0 until 80) {
+        var sawCameraShake = false
+        for (i in 0 until 100) {
             engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
-            if (engine.tvPlaybackState == TvPlaybackState.BLASTING) sawBlasting = true
+            if (engine.tvPlaybackState == TvPlaybackState.BLASTING) {
+                sawBlasting = true
+                if (kotlin.math.abs(engine.cameraShakeRollDeg) > 0.05f ||
+                    kotlin.math.abs(engine.cameraShakePitchDeg) > 0.05f
+                ) {
+                    sawCameraShake = true
+                }
+            }
             if (engine.tvPlaybackState == TvPlaybackState.DESTROYED) break
         }
         assertTrue("Tape must blast smoothly after fading back in", sawBlasting)
+        assertTrue("Blast must trigger realistic camera shake near the TV", sawCameraShake)
         assertEquals(TvPlaybackState.DESTROYED, engine.tvPlaybackState)
         assertTrue(engine.tvDestroyed)
         assertEquals(0f, engine.tvFadeToBlackAlpha, 0.001f)
+        assertEquals(0f, engine.cameraShakeYawDeg, 0.001f)
+        assertEquals(0f, engine.cameraShakePitchDeg, 0.001f)
+        assertEquals(0f, engine.cameraShakeRollDeg, 0.001f)
 
         // TV cannot be used again in the same game
         engine.modSpawnItem(ItemType.VHS_TAPE, equipInHand = true)

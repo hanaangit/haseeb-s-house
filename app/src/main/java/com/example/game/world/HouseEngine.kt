@@ -255,7 +255,7 @@ class HouseEngine(
     var knockoutFlashAlpha = 0f
         private set
 
-    // Master Bedroom CRT TV + "Haseebs background" VHS tape sequence
+    // Master Bedroom CRT TV + TAPE"haseeb's background" VHS tape sequence
     var tvPlaybackState = TvPlaybackState.IDLE
         private set
     var tvStateTimer = 0f
@@ -265,6 +265,13 @@ class HouseEngine(
     var tvDestroyed = false
         private set
     var tvBlastProgress = 0f
+        private set
+    // Transient visual camera shake offsets applied during blast without altering player aim
+    var cameraShakeYawDeg = 0f
+        private set
+    var cameraShakePitchDeg = 0f
+        private set
+    var cameraShakeRollDeg = 0f
         private set
     private var tvFadeInActive = false
     private var tvFadeInTimer = 0f
@@ -288,6 +295,9 @@ class HouseEngine(
             tvBlastProgress = 0f
             tvBlastSoundPlayed = false
             tvDestroyed = true
+            cameraShakeYawDeg = 0f
+            cameraShakePitchDeg = 0f
+            cameraShakeRollDeg = 0f
         }
     }
 
@@ -419,6 +429,9 @@ class HouseEngine(
             tvFadeInActive = false
             tvFadeInTimer = 0f
             tvBlastSoundPlayed = false
+            cameraShakeYawDeg = 0f
+            cameraShakePitchDeg = 0f
+            cameraShakeRollDeg = 0f
             isEscaped = false
             stepDistanceAcc = 0f
             playerVelX = 0f
@@ -1136,20 +1149,34 @@ class HouseEngine(
         }
     }
 
+    private fun cosineEase(t: Float): Float {
+        val c = t.coerceIn(0f, 1f)
+        return ((1.0 - cos(c * PI)) * 0.5).toFloat()
+    }
+
     private fun stepTvSequence(dt: Float) {
         tvStateTimer += dt
         when (tvPlaybackState) {
             TvPlaybackState.STATIC_NOISE -> {
-                // Screen fills with animated static noise briefly before fading to black
-                if (tvStateTimer >= 1.25f) {
+                cameraShakeYawDeg = 0f
+                cameraShakePitchDeg = 0f
+                cameraShakeRollDeg = 0f
+                // Screen fills with animated static noise before smoothly fading into black
+                if (tvStateTimer >= 1.35f) {
                     tvPlaybackState = TvPlaybackState.FADING_TO_VIDEO
                     tvStateTimer = 0f
                 }
             }
             TvPlaybackState.FADING_TO_VIDEO -> {
-                val p = (tvStateTimer / 0.65f).coerceIn(0f, 1f)
-                tvFadeToBlackAlpha = p * p * (3f - 2f * p)
-                if (p >= 1f) {
+                // Smooth 0.95s cosine fade to black + 0.25s quiet black settle hold before video starts
+                val fadeDur = 0.95f
+                val holdDur = 0.25f
+                tvFadeToBlackAlpha = if (tvStateTimer < fadeDur) {
+                    cosineEase(tvStateTimer / fadeDur)
+                } else {
+                    1f
+                }
+                if (tvStateTimer >= fadeDur + holdDur) {
                     tvPlaybackState = TvPlaybackState.PLAYING_VIDEO
                     tvStateTimer = 0f
                     tvFadeToBlackAlpha = 1f
@@ -1161,12 +1188,20 @@ class HouseEngine(
                 tvFadeToBlackAlpha = 1f
                 moveInputX = 0f
                 moveInputY = 0f
+                cameraShakeYawDeg = 0f
+                cameraShakePitchDeg = 0f
+                cameraShakeRollDeg = 0f
             }
             TvPlaybackState.FADING_FROM_VIDEO -> {
-                val p = (tvStateTimer / 0.55f).coerceIn(0f, 1f)
-                val smooth = p * p * (3f - 2f * p)
-                tvFadeToBlackAlpha = 1f - smooth
-                if (p >= 1f) {
+                // Brief 0.22s black settle hold after video audio ends, then smooth 0.95s cosine fade back in
+                val holdDur = 0.22f
+                val fadeDur = 0.95f
+                tvFadeToBlackAlpha = if (tvStateTimer < holdDur) {
+                    1f
+                } else {
+                    1f - cosineEase((tvStateTimer - holdDur) / fadeDur)
+                }
+                if (tvStateTimer >= holdDur + fadeDur) {
                     tvFadeToBlackAlpha = 0f
                     tvFadeInActive = false
                     tvPlaybackState = TvPlaybackState.BLASTING
@@ -1179,27 +1214,56 @@ class HouseEngine(
                 }
             }
             TvPlaybackState.BLASTING -> {
-                val p = (tvStateTimer / 1.15f).coerceIn(0f, 1f)
+                val blastDuration = 1.65f
+                val p = (tvStateTimer / blastDuration).coerceIn(0f, 1f)
                 tvBlastProgress = p
-                // Subtle camera micro-shake if standing near the TV during the blast
+
+                // Realistic damped multi-frequency trauma camera shake (yaw/pitch/roll) attenuated by distance
                 val dx = playerPos.x - world.masterTv.anchor.x
                 val dz = playerPos.z - world.masterTv.anchor.z
-                if (dx * dx + dz * dz < 36f && p < 0.45f) {
-                    val shake = (1f - p / 0.45f) * 3.8f
-                    cameraRollDeg = sin(tvStateTimer * 52f) * shake
+                val distSq = dx * dx + dz * dz
+                val distAtten = (1f - (sqrt(distSq) / 9.5f)).coerceIn(0f, 1f)
+                val trauma = if (p < 0.72f) {
+                    val env = (1f - (p / 0.72f))
+                    // Sharp initial shock jolt followed by heavy trembling decay
+                    val punch = if (p < 0.08f) p / 0.08f else 1f
+                    env * env * distAtten * punch
                 } else {
-                    cameraRollDeg += (0f - cameraRollDeg) * (dt * 10f).coerceAtMost(1f)
+                    0f
                 }
+                if (trauma > 0.001f) {
+                    val t = tvStateTimer
+                    val shakeWave1 = sin(t * 47.0f) * 0.65f + sin(t * 89.0f + 1.3f) * 0.35f
+                    val shakeWave2 = cos(t * 53.0f + 0.7f) * 0.60f + sin(t * 97.0f + 2.1f) * 0.40f
+                    val shakeWave3 = sin(t * 39.0f + 2.4f) * 0.70f + cos(t * 73.0f + 0.4f) * 0.30f
+                    // Slight upward kick right on detonation
+                    val initialKickPitch = if (p < 0.14f) (1f - p / 0.14f) * 2.4f * distAtten else 0f
+                    cameraShakeYawDeg = shakeWave1 * 2.8f * trauma
+                    cameraShakePitchDeg = shakeWave2 * 2.5f * trauma + initialKickPitch
+                    cameraShakeRollDeg = shakeWave3 * 4.4f * trauma
+                } else {
+                    cameraShakeYawDeg = 0f
+                    cameraShakePitchDeg = 0f
+                    cameraShakeRollDeg = 0f
+                }
+
                 if (p >= 1f) {
                     tvPlaybackState = TvPlaybackState.DESTROYED
                     tvStateTimer = 0f
                     tvBlastProgress = 1f
                     tvDestroyed = true
+                    cameraShakeYawDeg = 0f
+                    cameraShakePitchDeg = 0f
+                    cameraShakeRollDeg = 0f
                     cameraRollDeg = 0f
                 }
             }
             TvPlaybackState.IDLE,
-            TvPlaybackState.DESTROYED -> Unit
+            TvPlaybackState.DESTROYED -> {
+                cameraShakeYawDeg = 0f
+                cameraShakePitchDeg = 0f
+                cameraShakeRollDeg = 0f
+            }
         }
     }
 
@@ -3255,7 +3319,7 @@ class HouseEngine(
                 val (prompt, act) = when {
                     tvDestroyed || tvPlaybackState == TvPlaybackState.DESTROYED -> "TV (Destroyed)" to false
                     tvPlaybackState != TvPlaybackState.IDLE -> "Playing Tape..." to false
-                    heldItem == ItemType.VHS_TAPE -> "Insert Haseebs background" to true
+                    heldItem == ItemType.VHS_TAPE -> "Insert TAPE\"haseeb's background\"" to true
                     else -> "Play TV" to true
                 }
                 bestTarget = InteractTarget.TvTarget(prompt, act)
@@ -3486,6 +3550,9 @@ class HouseEngine(
             tvFadeInActive = false
             tvFadeInTimer = 0f
             tvBlastSoundPlayed = snap.tvDestroyed
+            cameraShakeYawDeg = 0f
+            cameraShakePitchDeg = 0f
+            cameraShakeRollDeg = 0f
             isEscaped = false
             stepDistanceAcc = 0f
             flyVerticalInput = 0f

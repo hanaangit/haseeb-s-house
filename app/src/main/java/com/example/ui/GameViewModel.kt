@@ -553,13 +553,16 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         )
 
         val isTvPlayingNow = engine.tvPlaybackState == TvPlaybackState.PLAYING_VIDEO
-        if (!wasTvPlaying && isTvPlayingNow) {
+        val isTvBlackSettled = engine.tvPlaybackState == TvPlaybackState.FADING_TO_VIDEO && engine.tvFadeToBlackAlpha >= 0.92f
+        if ((!wasTvPlaying && isTvPlayingNow) || isTvBlackSettled) {
             audioEngine.pauseAllMusic()
             audioEngine.setHuntMusicActive(false)
             audioEngine.setGameplayRandomNoisesActive(false)
             audioEngine.stopAllSpecialHorrorAudio()
-            syncHudNow()
-            return
+            if (isTvPlayingNow) {
+                syncHudNow()
+                return
+            }
         }
 
         autoSaveAccumulator += dt

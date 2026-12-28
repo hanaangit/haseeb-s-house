@@ -209,7 +209,7 @@ enum class ItemType(
         breakChanceOnThrow = 0f
     ),
     VHS_TAPE(
-        displayName = "Haseebs background",
+        displayName = "TAPE\"haseeb's background\"",
         shortHint = "Insert into the Master Bedroom TV to play the tape.",
         colorRgb = Triple(0.14f, 0.14f, 0.16f),
         isDecorProp = false,

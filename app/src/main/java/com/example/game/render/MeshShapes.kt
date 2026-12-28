@@ -595,70 +595,116 @@ object MeshShapes {
     }
 
     /**
-     * Realistic detailed VHS cassette ("Haseebs background") scaled slightly for clear in-game readability.
-     * Half-extents: X = 0.118m, Y = 0..0.038m, Z = 0.068m.
+     * Realistic detailed VHS cassette (TAPE"haseeb's background") built with clean non-overlapping
+     * vertical/Z separation so there is zero z-fighting or texture clipping even on 16-bit depth buffers.
+     * Half-extents: X = 0.120m, Y = 0..0.045m, Z = 0.068m.
      */
     fun buildVhsTape(): FloatArray {
         val b = LowPolyMeshBuilder()
-        // Main matte-black ABS plastic cassette body (beveled top edges)
-        b.addChamferedBox(-0.114f, 0.0f, -0.064f, 0.114f, 0.032f, 0.056f, bevel = 0.003f, r = 0.11f, g = 0.11f, b = 0.125f, bevelBottom = true)
-        // Raised molded top ridge framing the spool windows and label recess
-        b.addChamferedBox(-0.110f, 0.030f, -0.060f, 0.110f, 0.036f, 0.046f, bevel = 0.002f, r = 0.135f, g = 0.135f, b = 0.15f)
-        // Subtle recessed center panel strip between the spool windows
-        b.addBox(-0.026f, 0.034f, -0.044f, 0.026f, 0.0372f, 0.026f, 0.09f, 0.09f, 0.105f)
 
-        // Hinged front dust cover flap (+Z edge) with silver side hinge pins & release ridge
-        b.addChamferedBox(-0.116f, 0.002f, 0.048f, 0.116f, 0.0355f, 0.066f, bevel = 0.0025f, r = 0.09f, g = 0.09f, b = 0.105f, bevelBottom = true)
-        // Top grip grooves along the dust cover flap
-        for (i in -3..3) {
-            val gx = i * 0.026f
-            b.addBox(gx - 0.007f, 0.034f, 0.051f, gx + 0.007f, 0.0375f, 0.063f, 0.16f, 0.16f, 0.18f)
-        }
-        // Metallic magnetic tape strip peeking narrowly under the front flap seam
-        b.addBox(-0.098f, 0.0025f, 0.064f, 0.098f, 0.015f, 0.0672f, 0.24f, 0.16f, 0.14f)
-        // Silver hinge pins on left/right sides of dust cover
-        for (sx in floatArrayOf(-0.117f, 0.117f)) {
-            b.addBox(sx - 0.002f, 0.014f, 0.052f, sx + 0.002f, 0.022f, 0.059f, 0.72f, 0.74f, 0.78f)
-        }
+        // 1. Main beveled matte-black ABS bottom & mid shell (ends strictly at Z = +0.054m before dust flap)
+        b.addChamferedBox(
+            -0.114f, 0.000f, -0.063f,
+             0.114f, 0.030f,  0.054f,
+            bevel = 0.0032f, r = 0.105f, g = 0.108f, b = 0.122f, bevelBottom = true
+        )
 
-        // Twin circular smoked-acrylic viewing windows showing magnetic tape pancake + white toothed reels
-        for (wx in floatArrayOf(-0.058f, 0.058f)) {
-            // Outer molded bezel ring
-            b.addCylinder(wx, 0.0345f, -0.002f, 0.031f, 0.0032f, 16, 0.19f, 0.195f, 0.22f)
-            // Dark brown/black wound magnetic tape pancake (slightly asymmetric radii)
-            val pancakeR = if (wx < 0f) 0.027f else 0.022f
-            b.addCylinder(wx, 0.0358f, -0.002f, pancakeR, 0.0025f, 16, 0.18f, 0.10f, 0.08f)
-            // Glossy smoked clear acrylic rim hint
-            b.addCylinder(wx, 0.0365f, -0.002f, 0.0155f, 0.0026f, 14, 0.88f, 0.86f, 0.82f)
-            // Dark inner center spindle hole
-            b.addCylinder(wx, 0.0372f, -0.002f, 0.0072f, 0.0028f, 10, 0.11f, 0.11f, 0.13f)
-            // 6 tiny molded sprocket teeth around the white hub
-            for (tooth in 0 until 6) {
-                val angle = tooth * 60f
-                val rad = Math.toRadians(angle.toDouble())
-                val tx = wx + (kotlin.math.cos(rad) * 0.0105).toFloat()
-                val tz = -0.002f + (kotlin.math.sin(rad) * 0.0105).toFloat()
-                b.addOrientedBox(tx, 0.0392f, tz, 0.0018f, 0.0012f, 0.0034f, yawDeg = -angle, r = 0.62f, g = 0.60f, b = 0.56f)
+        // Subtle molded side finger-grip ridges strictly outside X = ±0.114m
+        for (sx in floatArrayOf(-1f, 1f)) {
+            val baseX = sx * 0.1145f
+            val outerX = sx * 0.1180f
+            val loX = minOf(baseX, outerX)
+            val hiX = maxOf(baseX, outerX)
+            for (g in 0..4) {
+                val gz = -0.048f + g * 0.014f
+                b.addBox(loX, 0.006f, gz, hiX, 0.025f, gz + 0.007f, 0.16f, 0.165f, 0.185f)
             }
         }
 
-        // Front archival top label sticker (aged cream paper + bold crimson horror bar + handwritten lines)
-        b.addBox(-0.086f, 0.0355f, -0.056f, 0.086f, 0.0382f, -0.032f, 0.88f, 0.84f, 0.75f)
-        // Blood-red top header stripe on label
-        b.addBox(-0.085f, 0.0362f, -0.055f, 0.085f, 0.0388f, -0.0485f, 0.76f, 0.10f, 0.11f)
-        // Dark ink faux-handwritten "HASEEB" title dashes on label
-        b.addBox(-0.072f, 0.0364f, -0.0435f, 0.022f, 0.0390f, -0.0405f, 0.14f, 0.12f, 0.12f)
-        b.addBox(-0.072f, 0.0364f, -0.0380f, 0.048f, 0.0390f, -0.0355f, 0.28f, 0.22f, 0.20f)
-        // Bright red VHS corner badge tab on top right
-        b.addBox(0.058f, 0.0364f, -0.045f, 0.080f, 0.0390f, -0.035f, 0.82f, 0.14f, 0.14f)
+        // Red break-off write-protect tab seated cleanly in rear-left notch
+        b.addBox(-0.1185f, 0.007f, 0.022f, -0.1142f, 0.022f, 0.038f, 0.80f, 0.15f, 0.14f)
 
-        // Back spine archival sticker (-Z edge, visible on shelves & in hand!)
-        b.addBox(-0.090f, 0.006f, -0.0662f, 0.090f, 0.026f, -0.0630f, 0.86f, 0.82f, 0.74f)
-        b.addBox(-0.089f, 0.020f, -0.0668f, 0.089f, 0.025f, -0.0634f, 0.76f, 0.10f, 0.11f)
-        b.addBox(-0.070f, 0.011f, -0.0668f, 0.052f, 0.0155f, -0.0634f, 0.16f, 0.14f, 0.14f)
+        // Tiny recessed brass bottom assembly screws visible on corners
+        for (sx in floatArrayOf(-0.098f, 0.098f)) {
+            for (sz in floatArrayOf(-0.050f, 0.040f)) {
+                b.addBox(sx - 0.004f, -0.001f, sz - 0.004f, sx + 0.004f, 0.0005f, sz + 0.004f, 0.56f, 0.48f, 0.34f)
+            }
+        }
 
-        // Molded bottom safety screw dimples + subtle red write-protect tab on side
-        b.addBox(-0.116f, 0.008f, -0.024f, -0.112f, 0.020f, -0.008f, 0.78f, 0.16f, 0.15f)
+        // 2. Stepped top face deck divided cleanly so NO box overlaps the label or spool windows
+        // Perimeter outer deck strips raised to y = 0.030..0.034f
+        b.addBox(-0.109f, 0.030f, -0.059f,  0.109f, 0.0335f, -0.055f, 0.14f, 0.145f, 0.165f) // Rear rim
+        b.addBox(-0.109f, 0.030f,  0.034f,  0.109f, 0.0335f,  0.051f, 0.14f, 0.145f, 0.165f) // Front rim
+        b.addBox(-0.109f, 0.030f, -0.055f, -0.092f, 0.0335f,  0.034f, 0.14f, 0.145f, 0.165f) // Left rim
+        b.addBox( 0.092f, 0.030f, -0.055f,  0.109f, 0.0335f,  0.034f, 0.14f, 0.145f, 0.165f) // Right rim
+        // Raised dividing molding bar strictly between label zone (Z < -0.029) and spool zone (Z > -0.026)
+        b.addBox(-0.092f, 0.030f, -0.0295f, 0.092f, 0.0340f, -0.0245f, 0.16f, 0.165f, 0.185f)
+        // Center bridge between the twin spool wells (X = -0.024..0.024, Z = -0.024..0.034)
+        b.addBox(-0.024f, 0.030f, -0.0245f, 0.024f, 0.0335f,  0.034f, 0.125f, 0.130f, 0.145f)
+        // Molded tiny directional arrow badge on center bridge (pointing toward VCR slot +Z)
+        b.addBox(-0.008f, 0.0336f, -0.006f, 0.008f, 0.0365f, 0.012f, 0.24f, 0.245f, 0.27f)
+        b.addBox(-0.014f, 0.0336f,  0.012f, 0.014f, 0.0365f, 0.020f, 0.28f, 0.285f, 0.31f)
+
+        // 3. Hinged front dust cover flap strictly ahead of shell (Z = 0.0548..0.0685m)
+        b.addChamferedBox(
+            -0.116f, 0.002f, 0.0548f,
+             0.116f, 0.0345f, 0.0685f,
+            bevel = 0.0024f, r = 0.088f, g = 0.092f, b = 0.106f, bevelBottom = true
+        )
+        // Raised thumb-grip ribs sitting strictly on top of the flap (y = 0.0346..0.0380)
+        for (i in -3..3) {
+            val gx = i * 0.026f
+            b.addBox(gx - 0.0065f, 0.0346f, 0.0575f, gx + 0.0065f, 0.0380f, 0.0658f, 0.19f, 0.195f, 0.22f)
+        }
+        // Subtle glossy magnetic oxide ribbon strip recessed behind a clean proud outer seam
+        b.addBox(-0.096f, 0.003f, 0.0686f, 0.096f, 0.0125f, 0.0706f, 0.26f, 0.15f, 0.12f)
+        // Chrome side hinge pins seated cleanly outside X = ±0.116f
+        for (sx in floatArrayOf(-1f, 1f)) {
+            val lo = minOf(sx * 0.1162f, sx * 0.1205f)
+            val hi = maxOf(sx * 0.1162f, sx * 0.1205f)
+            b.addBox(lo, 0.013f, 0.0575f, hi, 0.023f, 0.0645f, 0.78f, 0.80f, 0.84f)
+        }
+
+        // 4. Twin circular smoked viewing wells with wide vertical stepping (zero z-fighting!)
+        for (wx in floatArrayOf(-0.058f, 0.058f)) {
+            val wz = 0.0045f
+            // Outer molded bezel ring (y = 0.0300..0.0332)
+            b.addCylinder(wx, 0.0300f, wz, 0.0305f, 0.0032f, 18, 0.20f, 0.208f, 0.232f)
+            // Wound dark brown/black magnetic tape pancake (asymmetric radii for realism!)
+            val pancakeR = if (wx < 0f) 0.0265f else 0.0205f
+            b.addCylinder(wx, 0.0332f, wz, pancakeR, 0.0030f, 18, 0.22f, 0.115f, 0.09f)
+            // Crisp ivory/white VHS hub flange sitting strictly above pancake (y = 0.0362..0.0392)
+            b.addCylinder(wx, 0.0362f, wz, 0.0148f, 0.0030f, 16, 0.90f, 0.87f, 0.82f)
+            // Dark toothed center drive shaft cavity (y = 0.0392..0.0422)
+            b.addCylinder(wx, 0.0392f, wz, 0.0068f, 0.0030f, 12, 0.10f, 0.105f, 0.125f)
+            // 6 molded sprocket teeth sitting strictly above flange top (y = 0.0393..0.0420)
+            for (tooth in 0 until 6) {
+                val angle = tooth * 60f
+                val rad = Math.toRadians(angle.toDouble())
+                val tx = wx + (kotlin.math.cos(rad) * 0.0108).toFloat()
+                val tz = wz + (kotlin.math.sin(rad) * 0.0108).toFloat()
+                b.addOrientedBox(tx, 0.0406f, tz, 0.0017f, 0.0013f, 0.0029f, yawDeg = -angle, r = 0.62f, g = 0.60f, b = 0.56f)
+            }
+            // Angled faint glossy acrylic reflection bar cleanly perched on opposite edge of bezel
+            b.addOrientedBox(wx + 0.011f, 0.0426f, wz - 0.008f, 0.009f, 0.0008f, 0.0018f, yawDeg = 38f, r = 0.72f, g = 0.78f, b = 0.84f)
+        }
+
+        // 5. Archival top cream sticker label strictly inside label well (Z = -0.0545..-0.0305, y = 0.0301..0.0338)
+        b.addBox(-0.088f, 0.0301f, -0.0542f, 0.088f, 0.0338f, -0.0308f, 0.90f, 0.86f, 0.77f)
+        // Blood-red top header stripe cleanly proud of sticker (y = 0.0338..0.0368)
+        b.addBox(-0.087f, 0.0338f, -0.0535f, 0.087f, 0.0368f, -0.0472f, 0.76f, 0.09f, 0.10f)
+        // Small black "TAPE" stamp strip + dark handwritten title dashes (y = 0.0338..0.0368)
+        b.addBox(-0.080f, 0.0338f, -0.0442f, -0.056f, 0.0368f, -0.0398f, 0.14f, 0.13f, 0.13f)
+        b.addBox(-0.050f, 0.0338f, -0.0440f,  0.038f, 0.0368f, -0.0402f, 0.18f, 0.14f, 0.14f)
+        b.addBox(-0.072f, 0.0338f, -0.0372f,  0.044f, 0.0368f, -0.0342f, 0.34f, 0.24f, 0.21f)
+        // Bright red VHS corner badge tab on right side
+        b.addBox( 0.056f, 0.0338f, -0.0448f,  0.082f, 0.0368f, -0.0335f, 0.82f, 0.13f, 0.13f)
+
+        // 6. Back spine archival sticker strictly proud of rear face Z = -0.063m (zero z-fighting!)
+        b.addBox(-0.092f, 0.0055f, -0.0665f, 0.092f, 0.0255f, -0.0631f, 0.88f, 0.84f, 0.76f)
+        b.addBox(-0.091f, 0.0195f, -0.0695f, 0.091f, 0.0245f, -0.0666f, 0.76f, 0.09f, 0.10f)
+        b.addBox(-0.074f, 0.0095f, -0.0695f, 0.052f, 0.0145f, -0.0666f, 0.16f, 0.14f, 0.14f)
+
         return b.toFloatArray()
     }
 

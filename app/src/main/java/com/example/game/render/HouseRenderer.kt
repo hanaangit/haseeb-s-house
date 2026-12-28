@@ -662,6 +662,9 @@ class HouseRenderer(
         val tvStateCopy: TvPlaybackState
         val tvBlastP: Float
         val tvDestroyedCopy: Boolean
+        val shakeYawDeg: Float
+        val shakePitchDeg: Float
+        val shakeRollDeg: Float
 
         synchronized(engine.lock) {
             eye = engine.getEyePosition()
@@ -680,6 +683,9 @@ class HouseRenderer(
             tvStateCopy = engine.tvPlaybackState
             tvBlastP = engine.tvBlastProgress
             tvDestroyedCopy = engine.tvDestroyed
+            shakeYawDeg = engine.cameraShakeYawDeg
+            shakePitchDeg = engine.cameraShakePitchDeg
+            shakeRollDeg = engine.cameraShakeRollDeg
 
             val fl = engine.frontLocks
             val bl = engine.backyardLocks
@@ -880,8 +886,8 @@ class HouseRenderer(
             renderPitchDeg += pitchDiff * camAlpha
         }
 
-        val yawRad = Math.toRadians(renderYawDeg.toDouble())
-        val pitchRad = Math.toRadians(renderPitchDeg.toDouble())
+        val yawRad = Math.toRadians((renderYawDeg + shakeYawDeg).toDouble())
+        val pitchRad = Math.toRadians((renderPitchDeg + shakePitchDeg).coerceIn(-82f, 82f).toDouble())
         val cosP = cos(pitchRad)
         val lookX = (-sin(yawRad) * cosP).toFloat()
         val lookY = sin(pitchRad).toFloat()
@@ -918,8 +924,8 @@ class HouseRenderer(
         lastPickupGlow = -1f
         setPickupGlow(0f)
 
-        // Apply camera roll during wake-up / collapse / balcony throw animations
-        val rollRad = Math.toRadians(rollDeg.toDouble())
+        // Apply camera roll during wake-up / collapse / balcony throw animations + transient blast shake
+        val rollRad = Math.toRadians((rollDeg + shakeRollDeg).toDouble())
         val upX = sin(rollRad).toFloat()
         val upY = cos(rollRad).toFloat()
         Matrix.setLookAtM(
@@ -1315,79 +1321,196 @@ class HouseRenderer(
             Matrix.scaleM(modelMatrix, 0, 0.012f, 0.016f, 0.016f)
             drawVbo(centeredBoxVboId, centeredBoxVertexCount, modelMatrix)
 
-            // 3. Play/Insert Button faint glowing indicator when idle so player spots it clearly
+            // 3. Play/Insert Button faint glowing indicator seated cleanly proud of red button cap (zero clipping!)
             if (!isDestroyedScreen) {
-                setMaterialFlags(0f, 0f, if (isStaticOn) 0.55f else 0.32f)
-                setTint(if (isStaticOn) 0.98f else 0.88f, if (isStaticOn) 0.72f else 0.14f, 0.14f)
+                setMaterialFlags(0f, 0f, if (isStaticOn) 0.55f else 0.30f)
+                setTint(if (isStaticOn) 0.98f else 0.92f, if (isStaticOn) 0.72f else 0.16f, 0.14f)
                 Matrix.setIdentityM(modelMatrix, 0)
                 Matrix.translateM(modelMatrix, 0, masterTvGeo.playButtonPos.x, masterTvGeo.playButtonPos.y, masterTvGeo.playButtonPos.z)
-                Matrix.scaleM(modelMatrix, 0, 0.008f, 0.028f, 0.060f)
+                Matrix.scaleM(modelMatrix, 0, 0.003f, 0.017f, 0.044f)
                 drawVbo(centeredBoxVboId, centeredBoxVertexCount, modelMatrix)
             }
             setMaterialFlags(0f, 0f, 0f)
 
-            // 4. Smooth post-video VCR tape blast FX (expanding flash + flying sparks + smoke puffs)
-            if (isBlasting && tvBlastP < 0.99f) {
+            // 4. Detailed multi-stage VCR/CRT blast FX (zero per-frame allocations, reuses unit box VBO!)
+            if (isBlasting && tvBlastP < 0.995f) {
                 val sc = masterTvGeo.vcrSlotCenter
+                val scr = masterTvGeo.screenCenter
+                val tSec = tvBlastP * 1.65f
                 val fade = (1f - tvBlastP).coerceIn(0f, 1f)
+                val emberPulse = 0.72f + 0.28f * sin(animTimeSec * 29f)
 
-                // Expanding orange-white electrical burst flash out of VCR slot
-                if (tvBlastP < 0.34f) {
-                    val flashT = tvBlastP / 0.34f
-                    val flashA = (1f - flashT) * (1f - flashT)
-                    val s = 0.08f + flashT * 0.42f
-                    setMaterialFlags(0f, 0f, 1.8f * flashA)
-                    setTint(1.0f, 0.76f - flashT * 0.36f, 0.28f * flashA)
+                // Stage A: Blinding electric arc flash + warm orange CRT fireball core
+                if (tvBlastP < 0.28f) {
+                    val fT = tvBlastP / 0.28f
+                    val fInv = 1f - fT
+                    val arcA = fInv * fInv * fInv
+                    // Blue-white high-voltage capacitor discharge right at slot
+                    setMaterialFlags(0f, 0f, 2.6f * arcA)
+                    setTint(0.84f, 0.92f, 1.0f)
+                    val arcS = 0.06f + fT * 0.26f
                     Matrix.setIdentityM(modelMatrix, 0)
-                    Matrix.translateM(modelMatrix, 0, sc.x + 0.05f + flashT * 0.10f, sc.y + 0.08f, sc.z)
-                    Matrix.scaleM(modelMatrix, 0, s * 0.7f, s, s * 1.35f)
+                    Matrix.translateM(modelMatrix, 0, sc.x + 0.04f + fT * 0.07f, sc.y + 0.02f, sc.z)
+                    Matrix.rotateM(modelMatrix, 0, tvBlastP * 320f, 1f, 0.4f, 0.2f)
+                    Matrix.scaleM(modelMatrix, 0, arcS * 0.8f, arcS * 1.15f, arcS * 1.6f)
                     drawVbo(centeredBoxVboId, centeredBoxVertexCount, modelMatrix)
+
+                    // Outer orange-gold fireball plume expanding outward
+                    val fireS = 0.09f + fT * 0.44f
+                    setMaterialFlags(0f, 0f, 2.0f * fInv * fInv)
+                    setTint(1.0f, (0.72f - fT * 0.44f).coerceAtLeast(0.18f), 0.14f * fInv)
+                    Matrix.setIdentityM(modelMatrix, 0)
+                    Matrix.translateM(modelMatrix, 0, sc.x + 0.08f + fT * 0.18f, sc.y + 0.10f + fT * 0.12f, sc.z)
+                    Matrix.rotateM(modelMatrix, 0, -tvBlastP * 190f, 0.2f, 1f, 0.4f)
+                    Matrix.scaleM(modelMatrix, 0, fireS * 0.72f, fireS * 0.95f, fireS * 1.32f)
+                    drawVbo(centeredBoxVboId, centeredBoxVertexCount, modelMatrix)
+
+                    // Secondary electric pop illuminating the shattered CRT glass center
+                    if (tvBlastP < 0.18f) {
+                        val sInv = 1f - tvBlastP / 0.18f
+                        setMaterialFlags(0f, 0f, 2.1f * sInv * sInv)
+                        setTint(1.0f, 0.86f, 0.56f)
+                        Matrix.setIdentityM(modelMatrix, 0)
+                        Matrix.translateM(modelMatrix, 0, scr.x + 0.05f, scr.y - 0.04f, scr.z)
+                        val ss = 0.08f + (1f - sInv) * 0.22f
+                        Matrix.scaleM(modelMatrix, 0, 0.04f, ss, ss * 1.25f)
+                        drawVbo(centeredBoxVboId, centeredBoxVertexCount, modelMatrix)
+                    }
                 }
 
-                // 14 deterministic fiery sparks shooting out of the VCR slot with gravity arc
-                setMaterialFlags(0f, 0f, 1.35f * fade)
-                for (i in 0 until 14) {
+                // Stage B: Fast expanding radial shockwave ring blasting outward from the TV front
+                if (tvBlastP in 0.02f..0.52f) {
+                    val rT = (tvBlastP - 0.02f) / 0.50f
+                    val rEase = 1f - (1f - rT) * (1f - rT)
+                    val ringRadius = 0.12f + rEase * 1.18f
+                    val ringAlpha = (1f - rT) * (1f - rT) * 0.55f
+                    GLES20.glEnable(GLES20.GL_BLEND)
+                    GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+                    GLES20.glDepthMask(false)
+                    setMaterialFlags(0f, 0f, 1.15f * ringAlpha)
+                    setTint(1.0f, 0.78f - rT * 0.35f, 0.42f)
+                    GLES20.glVertexAttrib1f(shader.aAlphaLoc, ringAlpha)
+                    for (seg in 0 until 14) {
+                        val ang = seg * (360f / 14f)
+                        val rad = Math.toRadians(ang.toDouble())
+                        val ry = sc.y + 0.18f + (sin(rad) * ringRadius * 0.78f).toFloat()
+                        val rz = sc.z + (cos(rad) * ringRadius).toFloat()
+                        val rx = sc.x + 0.10f + rEase * 0.46f
+                        Matrix.setIdentityM(modelMatrix, 0)
+                        Matrix.translateM(modelMatrix, 0, rx, ry, rz)
+                        Matrix.rotateM(modelMatrix, 0, ang, 1f, 0f, 0f)
+                        Matrix.scaleM(modelMatrix, 0, 0.022f, 0.024f, ringRadius * 0.24f)
+                        drawVbo(centeredBoxVboId, centeredBoxVertexCount, modelMatrix)
+                    }
+                    GLES20.glVertexAttrib1f(shader.aAlphaLoc, 1.0f)
+                    GLES20.glDepthMask(true)
+                    GLES20.glDisable(GLES20.GL_BLEND)
+                }
+
+                // Stage C: 22 elongated fiery ballistic sparks streaking out with gravity curve
+                setMaterialFlags(0f, 0f, 1.65f * fade)
+                for (i in 0 until 22) {
                     val seed = i * 2.39996f
-                    val speedX = 0.85f + ((i * 37) % 10) * 0.14f
-                    val speedZ = sin(seed) * 1.05f
-                    val speedY = 0.45f + cos(seed * 1.7f) * 0.55f + 0.25f
-                    val t = tvBlastP * 1.15f
-                    val px = sc.x + 0.02f + speedX * t
-                    val py = sc.y + speedY * t - 1.35f * t * t
-                    val pz = sc.z + speedZ * t
-                    val sparkSize = (0.028f + (i % 3) * 0.008f) * fade
-                    setTint(1.0f, 0.62f + (i % 4) * 0.08f, 0.16f)
+                    val speedX = 0.75f + ((i * 37) % 11) * 0.17f
+                    val speedZ = sin(seed * 1.1f) * 1.28f
+                    val speedY = 0.48f + cos(seed * 1.7f) * 0.65f + 0.30f
+                    val px = sc.x + 0.03f + speedX * tSec
+                    var py = sc.y + speedY * tSec - 1.65f * tSec * tSec
+                    // Simple floor bounce off Master Bedroom floor (Y = 3.02f)
+                    if (py < 3.03f) {
+                        py = 3.03f + (3.03f - py) * 0.35f
+                    }
+                    val pz = sc.z + speedZ * tSec
+                    val streak = (0.048f + (i % 4) * 0.012f) * (0.45f + 0.55f * fade)
+                    val hot = (fade * (0.85f + 0.15f * (i % 3))).coerceIn(0f, 1f)
+                    setTint(1.0f, 0.36f + hot * 0.54f, 0.10f + hot * 0.22f)
                     Matrix.setIdentityM(modelMatrix, 0)
                     Matrix.translateM(modelMatrix, 0, px, py, pz)
-                    Matrix.rotateM(modelMatrix, 0, i * 42f + t * 240f, 1f, 1f, 0f)
-                    Matrix.scaleM(modelMatrix, 0, sparkSize * 1.8f, sparkSize * 0.65f, sparkSize * 0.65f)
+                    Matrix.rotateM(modelMatrix, 0, i * 31f + tSec * 190f, 0.4f, 1f, 0.3f)
+                    Matrix.scaleM(modelMatrix, 0, streak * 1.9f, 0.011f, 0.011f)
                     drawVbo(centeredBoxVboId, centeredBoxVertexCount, modelMatrix)
                 }
 
-                // 6 dark rising smoke puffs drifting up from the burnt VCR deck
+                // Stage C2: 10 tumbling dark ABS/shattered CRT glass debris shards with gravity & bounce
                 setMaterialFlags(0f, 0f, 0f)
+                for (i in 0 until 10) {
+                    val seed = i * 1.87f + 0.4f
+                    val vx = 0.68f + ((i * 23) % 7) * 0.18f
+                    val vz = sin(seed) * 0.92f
+                    val vy = 0.55f + (i % 4) * 0.24f
+                    val px = sc.x + 0.04f + vx * tSec
+                    var py = sc.y + 0.12f + vy * tSec - 2.15f * tSec * tSec
+                    if (py < 3.025f) {
+                        py = 3.025f + (3.025f - py) * 0.28f
+                    }
+                    val pz = sc.z + vz * tSec
+                    val isGlass = (i % 2 == 0)
+                    if (isGlass) {
+                        setTint(0.58f, 0.66f, 0.72f)
+                    } else {
+                        setTint(0.11f, 0.11f, 0.13f)
+                    }
+                    Matrix.setIdentityM(modelMatrix, 0)
+                    Matrix.translateM(modelMatrix, 0, px, py, pz)
+                    Matrix.rotateM(modelMatrix, 0, tSec * (260f + i * 38f), 1f, 0.6f, 0.4f)
+                    if (isGlass) {
+                        Matrix.scaleM(modelMatrix, 0, 0.036f, 0.008f, 0.028f)
+                    } else {
+                        Matrix.scaleM(modelMatrix, 0, 0.044f, 0.018f, 0.032f)
+                    }
+                    drawVbo(centeredBoxVboId, centeredBoxVertexCount, modelMatrix)
+                }
+
+                // Stage C3: 4 dark curled magnetic VHS tape ribbon strips ejecting wildly from the slot
+                for (i in 0 until 4) {
+                    val eject = (tvBlastP * 1.35f).coerceIn(0f, 1f)
+                    val rx = sc.x + 0.05f + eject * (0.28f + i * 0.11f)
+                    val ry = sc.y - eject * (0.14f + i * 0.06f) + sin(tSec * 9f + i * 1.6f) * 0.05f
+                    val rz = sc.z + (i - 1.5f) * (0.06f + eject * 0.14f)
+                    setTint(0.09f, 0.07f, 0.07f)
+                    Matrix.setIdentityM(modelMatrix, 0)
+                    Matrix.translateM(modelMatrix, 0, rx, ry.coerceAtLeast(3.04f), rz)
+                    Matrix.rotateM(modelMatrix, 0, i * 48f + tSec * 140f, 0.3f, 1f, 0.8f)
+                    Matrix.scaleM(modelMatrix, 0, 0.11f, 0.005f, 0.016f)
+                    drawVbo(centeredBoxVboId, centeredBoxVertexCount, modelMatrix)
+                }
+
+                // Stage D: 10 layered dark volumetric smoke puffs rising & curling toward the ceiling
                 GLES20.glEnable(GLES20.GL_BLEND)
                 GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
                 GLES20.glDepthMask(false)
-                for (i in 0 until 6) {
-                    val stagger = ((tvBlastP - i * 0.06f) / 0.85f).coerceIn(0f, 1f)
+                for (i in 0 until 10) {
+                    val stagger = ((tvBlastP - i * 0.045f) / 0.88f).coerceIn(0f, 1f)
                     if (stagger <= 0.01f) continue
-                    val puffAlpha = (1f - stagger) * 0.55f
-                    val puffSize = 0.07f + stagger * 0.24f
-                    val sx = sc.x + 0.08f + stagger * (0.28f + (i % 3) * 0.08f)
-                    val sy = sc.y + 0.08f + stagger * (0.72f + (i % 2) * 0.18f)
-                    val sz = sc.z + sin(i * 1.9f) * (0.08f + stagger * 0.18f)
+                    val puffAlpha = (1f - stagger) * (1f - stagger * 0.45f) * 0.56f
+                    val puffSize = 0.068f + stagger * (0.28f + (i % 3) * 0.06f)
+                    val sx = sc.x + 0.08f + stagger * (0.34f + (i % 3) * 0.10f)
+                    val sy = sc.y + 0.08f + stagger * (0.98f + (i % 2) * 0.24f)
+                    val sz = sc.z + sin(i * 1.9f + stagger * 2.2f) * (0.08f + stagger * 0.26f)
+                    // Charcoal soot near the slot fading to wispy ash gray as it climbs
+                    val soot = 0.09f + stagger * 0.19f
                     GLES20.glVertexAttrib1f(shader.aAlphaLoc, puffAlpha)
-                    setTint(0.14f, 0.13f, 0.13f)
+                    setTint(soot, soot * 0.96f, soot * 0.95f)
                     Matrix.setIdentityM(modelMatrix, 0)
                     Matrix.translateM(modelMatrix, 0, sx, sy, sz)
-                    Matrix.rotateM(modelMatrix, 0, i * 33f + stagger * 60f, 0f, 1f, 1f)
-                    Matrix.scaleM(modelMatrix, 0, puffSize, puffSize * 0.85f, puffSize)
+                    Matrix.rotateM(modelMatrix, 0, i * 33f + stagger * 82f, 0.4f, 1f, 0.7f)
+                    Matrix.scaleM(modelMatrix, 0, puffSize, puffSize * 0.86f, puffSize * 1.05f)
                     drawVbo(centeredBoxVboId, centeredBoxVertexCount, modelMatrix)
                 }
                 GLES20.glVertexAttrib1f(shader.aAlphaLoc, 1.0f)
                 GLES20.glDepthMask(true)
                 GLES20.glDisable(GLES20.GL_BLEND)
+
+                // Stage E: Dying flickering orange embers glowing inside the scorched VCR slot
+                if (tvBlastP > 0.12f) {
+                    val emberLife = (1f - (tvBlastP - 0.12f) / 0.88f).coerceIn(0f, 1f)
+                    setMaterialFlags(0f, 0f, 1.15f * emberLife * emberPulse)
+                    setTint(1.0f, 0.32f, 0.06f)
+                    Matrix.setIdentityM(modelMatrix, 0)
+                    Matrix.translateM(modelMatrix, 0, sc.x + 0.015f, sc.y, sc.z)
+                    Matrix.scaleM(modelMatrix, 0, 0.012f, 0.022f, 0.16f)
+                    drawVbo(centeredBoxVboId, centeredBoxVertexCount, modelMatrix)
+                }
             }
             setMaterialFlags(0f, 0f, 0f)
             setTint(1f, 1f, 1f)
@@ -2984,16 +3107,39 @@ class HouseRenderer(
     }
 
     private fun uploadTvScreenResources() {
-        // Vertical CRT screen quad facing EAST (+X), spanning -1..1 on Y and Z
-        val screenVerts = floatArrayOf(
-            0f, -1f, -1f,  1f, 0f, 0f,  0f, 1f,  1f, 1f, 1f,
-            0f,  1f, -1f,  1f, 0f, 0f,  0f, 0f,  1f, 1f, 1f,
-            0f,  1f,  1f,  1f, 0f, 0f,  1f, 0f,  1f, 1f, 1f,
-            0f, -1f, -1f,  1f, 0f, 0f,  0f, 1f,  1f, 1f, 1f,
-            0f,  1f,  1f,  1f, 0f, 0f,  1f, 0f,  1f, 1f, 1f,
-            0f, -1f,  1f,  1f, 0f, 0f,  1f, 1f,  1f, 1f, 1f
-        )
-        tvScreenQuadVbo = createVbo(screenVerts) to 6
+        // Gently curved 4x4 convex CRT glass faceplate facing EAST (+X), spanning -1..1 on Y and Z
+        // Center bulges slightly forward (+0.028f) like a real 1990s curved picture tube with zero flat-box look!
+        val seg = 4
+        val vertsList = ArrayList<Float>(seg * seg * 6 * 11)
+        fun bulge(u: Float, v: Float): Float {
+            val dy = v * 2f - 1f
+            val dz = u * 2f - 1f
+            return ((1f - dy * dy * 0.72f) * (1f - dz * dz * 0.72f)).coerceAtLeast(0f) * 0.026f
+        }
+        fun pushVert(u: Float, v: Float) {
+            val z = u * 2f - 1f
+            val y = (1f - v) * 2f - 1f
+            val x = bulge(u, v)
+            val ny = -(y * 0.14f)
+            val nz = -(z * 0.14f)
+            val nLen = kotlin.math.sqrt((1f + ny * ny + nz * nz).toDouble()).toFloat()
+            vertsList.add(x); vertsList.add(y); vertsList.add(z)
+            vertsList.add(1f / nLen); vertsList.add(ny / nLen); vertsList.add(nz / nLen)
+            vertsList.add(u); vertsList.add(v)
+            vertsList.add(1f); vertsList.add(1f); vertsList.add(1f)
+        }
+        for (iy in 0 until seg) {
+            val v0 = iy.toFloat() / seg
+            val v1 = (iy + 1).toFloat() / seg
+            for (iz in 0 until seg) {
+                val u0 = iz.toFloat() / seg
+                val u1 = (iz + 1).toFloat() / seg
+                pushVert(u0, v1); pushVert(u0, v0); pushVert(u1, v0)
+                pushVert(u0, v1); pushVert(u1, v0); pushVert(u1, v1)
+            }
+        }
+        val screenVerts = vertsList.toFloatArray()
+        tvScreenQuadVbo = createVbo(screenVerts) to (screenVerts.size / 11)
 
         // 4 pre-built 96x96 analog VHS static noise textures with faint CRT scanlines (cycled at 24 fps, zero GC!)
         val w = 96
@@ -3032,29 +3178,51 @@ class HouseRenderer(
         }
 
         // Scorched spiderweb cracked CRT glass texture shown permanently after the tape blasts
-        val cbmp = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
+        val cbmp = Bitmap.createBitmap(192, 192, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(cbmp)
-        canvas.drawColor(Color.rgb(12, 13, 15))
-        val sootPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(175, 4, 4, 5)
-        }
-        canvas.drawCircle(64f, 68f, 44f, sootPaint)
+        canvas.drawColor(Color.rgb(10, 11, 13))
+        // Layered soot scorch bloom radiating from bottom-center above the VCR deck
+        val sootOuter = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(135, 3, 3, 4) }
+        val sootMid = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(185, 6, 4, 4) }
+        val burnAmber = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(72, 66, 30, 14) }
+        canvas.drawCircle(96f, 106f, 78f, sootOuter)
+        canvas.drawCircle(96f, 106f, 52f, sootMid)
+        canvas.drawCircle(96f, 108f, 22f, burnAmber)
+        // Sharp radial impact cracks + secondary spiderweb stress rings
         val crackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(215, 165, 175, 182)
-            strokeWidth = 1.6f
+            color = Color.argb(232, 185, 198, 208)
+            strokeWidth = 2.0f
+            style = Paint.Style.STROKE
         }
-        val angles = floatArrayOf(0.2f, 0.9f, 1.55f, 2.3f, 2.95f, 3.7f, 4.45f, 5.2f, 5.85f)
-        for (a in angles) {
-            val len = 36f + (sin(a * 3f) * 16f)
-            val mx = 64f + cos(a) * len * 0.55f
-            val my = 68f + sin(a) * len * 0.55f
-            val ex = 64f + cos(a + 0.14f) * len
-            val ey = 68f + sin(a + 0.14f) * len
-            canvas.drawLine(64f, 68f, mx, my, crackPaint)
-            canvas.drawLine(mx, my, ex, ey, crackPaint)
+        val finePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(150, 128, 140, 150)
+            strokeWidth = 1.0f
+            style = Paint.Style.STROKE
         }
-        crackPaint.strokeWidth = 1.0f
-        canvas.drawCircle(64f, 68f, 16f, crackPaint)
+        val angles = floatArrayOf(0.15f, 0.72f, 1.24f, 1.78f, 2.36f, 2.88f, 3.45f, 4.02f, 4.62f, 5.18f, 5.75f)
+        for (idx in angles.indices) {
+            val a = angles[idx]
+            val len = 54f + (sin(a * 3.1f) * 24f) + (idx % 2) * 14f
+            val p1x = 96f + cos(a) * len * 0.36f
+            val p1y = 108f + sin(a) * len * 0.36f
+            val p2x = 96f + cos(a + 0.11f) * len * 0.70f
+            val p2y = 108f + sin(a + 0.11f) * len * 0.70f
+            val ex = 96f + cos(a - 0.06f) * len
+            val ey = 108f + sin(a - 0.06f) * len
+            canvas.drawLine(96f, 108f, p1x, p1y, crackPaint)
+            canvas.drawLine(p1x, p1y, p2x, p2y, crackPaint)
+            canvas.drawLine(p2x, p2y, ex, ey, finePaint)
+            // Tiny branching fork
+            val fx = p2x + cos(a + 0.45f) * 20f
+            val fy = p2y + sin(a + 0.45f) * 20f
+            canvas.drawLine(p2x, p2y, fx, fy, finePaint)
+        }
+        canvas.drawCircle(96f, 108f, 17f, crackPaint)
+        canvas.drawCircle(96f, 108f, 34f, finePaint)
+        canvas.drawCircle(96f, 108f, 54f, finePaint)
+        // Bright impact puncture hole in center
+        val holePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(2, 2, 3) }
+        canvas.drawCircle(96f, 108f, 9f, holePaint)
         val cids = IntArray(1)
         GLES20.glGenTextures(1, cids, 0)
         val cTex = cids[0]
