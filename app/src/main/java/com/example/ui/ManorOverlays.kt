@@ -165,12 +165,6 @@ fun LoadingManorScreen(
         animationSpec = infiniteRepeatable(tween(2600, easing = LinearEasing), RepeatMode.Restart),
         label = "ahtmg_wave_phase"
     )
-    val ahtmgFlickerState = infinite.animateFloat(
-        initialValue = 0f,
-        targetValue = (2.0 * PI).toFloat(),
-        animationSpec = infiniteRepeatable(tween(4300, easing = LinearEasing), RepeatMode.Restart),
-        label = "ahtmg_flicker_phase"
-    )
 
     Box(
         contentAlignment = Alignment.Center,
@@ -439,24 +433,17 @@ fun LoadingManorScreen(
                                         modifier = Modifier
                                             .graphicsLayer {
                                                 val wave = ahtmgWaveState.value
-                                                val flicker = ahtmgFlickerState.value
                                                 val pulse = glowPulseState.value
                                                 val floatY = sin(wave + phaseOffset) * 9.5f
                                                 val breatheScale = 1.0f + sin(wave * 1.5f + phaseOffset) * 0.055f
                                                 val idleTilt = sin(wave * 0.85f + phaseOffset * 1.3f) * 3.6f
-                                                val twitchRaw = sin(flicker * 5f + index * 2.1f) *
-                                                    sin(flicker * 13f + index * 3.7f)
-                                                val twitchX = if (twitchRaw > 0.72f) {
-                                                    (twitchRaw - 0.72f) * 14f * (if (index % 2 == 0) 1f else -1f)
-                                                } else 0f
-                                                val flickerDim = if (twitchRaw > 0.82f) 0.58f else 1.0f
 
                                                 scaleX = slamScale.value * breatheScale
                                                 scaleY = slamScale.value * breatheScale
-                                                translationX = twitchX
+                                                translationX = 0f
                                                 translationY = slamOffsetY.value + floatY
                                                 rotationZ = slamTilt.value + idleTilt
-                                                alpha = (0.98f * pulse * flickerDim).coerceIn(0.45f, 1f)
+                                                alpha = (0.98f * pulse).coerceIn(0.45f, 1f)
                                             }
                                             .testTag("startup_letter_${ch.lowercase()}")
                                     )

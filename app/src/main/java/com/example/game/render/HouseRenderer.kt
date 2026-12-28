@@ -1254,17 +1254,22 @@ class HouseRenderer(
             isSphereInFrustum(masterTvGeo.anchor.x, masterTvGeo.anchor.y, masterTvGeo.anchor.z, 1.8f)
         ) {
             bindPermanentLightsForPoint(isDarkMode, masterTvGeo.anchor.x, masterTvGeo.anchor.y, masterTvGeo.anchor.z, 0.9f)
-            val isStaticOn = tvStateCopy == TvPlaybackState.STATIC_NOISE || tvStateCopy == TvPlaybackState.FADING_TO_VIDEO
+            val isOverheatingStatic = tvStateCopy == TvPlaybackState.STATIC_NOISE ||
+                tvStateCopy == TvPlaybackState.FADING_TO_VIDEO ||
+                tvStateCopy == TvPlaybackState.FADING_FROM_VIDEO
             val isBlasting = tvStateCopy == TvPlaybackState.BLASTING
-            val isDestroyedScreen = tvDestroyedCopy || tvStateCopy == TvPlaybackState.DESTROYED || isBlasting
+            // First BLAST erupts on an intact flashing tube, THEN it cracks & destroys at tvBlastP >= 0.20f
+            val isCrackedNow = tvDestroyedCopy ||
+                tvStateCopy == TvPlaybackState.DESTROYED ||
+                (isBlasting && tvBlastP >= 0.20f)
 
-            // 1. Dynamic CRT Glass Quad facing EAST (+X)
+            // 1. Dynamic CRT Glass Mesh facing EAST (+X)
             val screenTex = when {
-                isStaticOn -> {
-                    val idx = ((animTimeSec * 24f).toInt() and 3)
+                isCrackedNow -> tvCrackedTexId.takeIf { it != 0 } ?: whiteTex
+                isOverheatingStatic || isBlasting -> {
+                    val idx = ((animTimeSec * 28f).toInt() and 3)
                     tvStaticTexIds[idx].takeIf { it != 0 } ?: whiteTex
                 }
-                isDestroyedScreen -> tvCrackedTexId.takeIf { it != 0 } ?: whiteTex
                 else -> whiteTex
             }
             if (screenTex != boundTexId) {
@@ -1272,19 +1277,30 @@ class HouseRenderer(
                 boundTexId = screenTex
             }
             when {
-                isStaticOn -> {
-                    val flicker = 0.92f + 0.14f * sin(animTimeSec * 57f)
-                    setMaterialFlags(0f, 0f, 1.25f * flicker)
-                    setTint(0.88f, 0.95f, 1.0f)
+                isBlasting && tvBlastP < 0.20f -> {
+                    // Intact CRT flaring violently orange-white right at detonation before shattering
+                    val surge = 0.65f + (tvBlastP / 0.20f) * 0.35f
+                    setMaterialFlags(0f, 0f, 2.0f * surge)
+                    setTint(1.0f, 0.78f, 0.42f)
                 }
-                isBlasting && tvBlastP < 0.35f -> {
-                    val f = 1f - (tvBlastP / 0.35f)
-                    setMaterialFlags(0f, 0f, 1.35f * f)
-                    setTint(1.0f, 0.56f, 0.22f)
+                isBlasting && tvBlastP < 0.42f -> {
+                    // Freshly shattered glass glowing briefly from internal fireball
+                    val f = 1f - ((tvBlastP - 0.20f) / 0.22f)
+                    setMaterialFlags(0f, 0f, 1.15f * f)
+                    setTint(1.0f, 0.56f, 0.24f)
                 }
-                isDestroyedScreen -> {
+                isCrackedNow -> {
                     setMaterialFlags(0f, 0f, 0f)
                     setTint(0.68f, 0.64f, 0.62f)
+                }
+                isOverheatingStatic -> {
+                    val flicker = if (tvStateCopy == TvPlaybackState.FADING_FROM_VIDEO) {
+                        0.85f + 0.30f * sin(animTimeSec * 73f)
+                    } else {
+                        0.92f + 0.14f * sin(animTimeSec * 57f)
+                    }
+                    setMaterialFlags(0f, 0f, 1.25f * flicker)
+                    setTint(0.88f, 0.95f, 1.0f)
                 }
                 else -> {
                     setMaterialFlags(0f, 0f, if (isDarkMode) 0.02f else 0.04f)
@@ -1302,14 +1318,18 @@ class HouseRenderer(
                 boundTexId = whiteTex
             }
             when {
-                isStaticOn -> {
-                    val blink = if (sin(animTimeSec * 18f) > 0f) 1f else 0.35f
-                    setMaterialFlags(0f, 0f, 1.15f * blink)
-                    setTint(0.24f, 1.0f, 0.52f)
-                }
-                isDestroyedScreen -> {
+                isCrackedNow -> {
                     setMaterialFlags(0f, 0f, 0f)
                     setTint(0.08f, 0.06f, 0.06f)
+                }
+                isOverheatingStatic || isBlasting -> {
+                    val blink = if (sin(animTimeSec * 22f) > 0f) 1f else 0.35f
+                    setMaterialFlags(0f, 0f, 1.15f * blink)
+                    if (tvStateCopy == TvPlaybackState.FADING_FROM_VIDEO || isBlasting) {
+                        setTint(1.0f, 0.38f, 0.14f)
+                    } else {
+                        setTint(0.24f, 1.0f, 0.52f)
+                    }
                 }
                 else -> {
                     setMaterialFlags(0f, 0f, 0.85f)
@@ -1322,9 +1342,9 @@ class HouseRenderer(
             drawVbo(centeredBoxVboId, centeredBoxVertexCount, modelMatrix)
 
             // 3. Play/Insert Button faint glowing indicator seated cleanly proud of red button cap (zero clipping!)
-            if (!isDestroyedScreen) {
-                setMaterialFlags(0f, 0f, if (isStaticOn) 0.55f else 0.30f)
-                setTint(if (isStaticOn) 0.98f else 0.92f, if (isStaticOn) 0.72f else 0.16f, 0.14f)
+            if (!isCrackedNow) {
+                setMaterialFlags(0f, 0f, if (isOverheatingStatic) 0.55f else 0.30f)
+                setTint(if (isOverheatingStatic) 0.98f else 0.92f, if (isOverheatingStatic) 0.72f else 0.16f, 0.14f)
                 Matrix.setIdentityM(modelMatrix, 0)
                 Matrix.translateM(modelMatrix, 0, masterTvGeo.playButtonPos.x, masterTvGeo.playButtonPos.y, masterTvGeo.playButtonPos.z)
                 Matrix.scaleM(modelMatrix, 0, 0.003f, 0.017f, 0.044f)

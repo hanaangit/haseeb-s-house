@@ -62,6 +62,11 @@ val ButchermanFontFamily = FontFamily(
     Font(R.font.butcherman, FontWeight.Bold)
 )
 
+val GhastlyPanicFontFamily = FontFamily(
+    Font(R.font.ghastly_panic, FontWeight.Normal),
+    Font(R.font.ghastly_panic, FontWeight.Bold)
+)
+
 val Typography = Typography(
     displayLarge = TextStyle(
         fontFamily = CormorantGaramondFontFamily,

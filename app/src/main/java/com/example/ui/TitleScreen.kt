@@ -77,7 +77,7 @@ import com.example.game.render.MenuHaseebGLSurfaceView
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import com.example.ui.theme.BarlowCondensedFontFamily
-import com.example.ui.theme.RoadRageFontFamily
+import com.example.ui.theme.GhastlyPanicFontFamily
 import kotlin.math.sin
 
 private val HorrorRed = Color(0xFFD80E12)
@@ -288,12 +288,12 @@ fun TitleScreen(
                     Text(
                         text = "HOUSE OF",
                         style = TextStyle(
-                            fontFamily = RoadRageFontFamily,
+                            fontFamily = GhastlyPanicFontFamily,
                             fontStyle = FontStyle.Normal,
                             fontWeight = FontWeight.Normal,
-                            fontSize = if (isCompactWidth) 26.sp else 32.sp,
-                            lineHeight = if (isCompactWidth) 26.sp else 32.sp,
-                            letterSpacing = 1.5.sp,
+                            fontSize = if (isCompactWidth) 34.sp else 42.sp,
+                            lineHeight = if (isCompactWidth) 34.sp else 42.sp,
+                            letterSpacing = 1.8.sp,
                             color = HorrorRed,
                             shadow = Shadow(
                                 color = Color.Black,
@@ -307,12 +307,12 @@ fun TitleScreen(
                     Text(
                         text = "HASEEB",
                         style = TextStyle(
-                            fontFamily = RoadRageFontFamily,
+                            fontFamily = GhastlyPanicFontFamily,
                             fontStyle = FontStyle.Normal,
                             fontWeight = FontWeight.Normal,
-                            fontSize = if (isCompactWidth) 58.sp else 74.sp,
-                            lineHeight = if (isCompactWidth) 52.sp else 66.sp,
-                            letterSpacing = 2.sp,
+                            fontSize = if (isCompactWidth) 70.sp else 88.sp,
+                            lineHeight = if (isCompactWidth) 66.sp else 82.sp,
+                            letterSpacing = 2.4.sp,
                             color = HorrorRed,
                             shadow = Shadow(
                                 color = HorrorRedDark,

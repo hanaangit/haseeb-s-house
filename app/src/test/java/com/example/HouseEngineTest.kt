@@ -3352,15 +3352,23 @@ class HouseEngineTest {
         assertEquals(frozenTime, engine.elapsedTimeSec, 0.0001f)
         assertFalse("Interactions must be ignored during playback", engine.interact())
 
-        // End video -> fade back in -> smooth blast with realistic camera shake -> permanently destroyed
+        // End video -> fade back in -> blast starts on intact screen -> cracks/destroys mid-blast -> permanently destroyed
         engine.onTvVideoFinished()
         assertEquals(TvPlaybackState.FADING_FROM_VIDEO, engine.tvPlaybackState)
+        assertFalse("TV must NOT appear destroyed/cracked before the blast", engine.tvDestroyed)
         var sawBlasting = false
+        var sawIntactOpeningBlast = false
         var sawCameraShake = false
         for (i in 0 until 100) {
             engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
+            if (engine.tvPlaybackState == TvPlaybackState.FADING_FROM_VIDEO) {
+                assertFalse("TV must stay intact during fade back from video", engine.tvDestroyed)
+            }
             if (engine.tvPlaybackState == TvPlaybackState.BLASTING) {
                 sawBlasting = true
+                if (engine.tvBlastProgress < 0.18f && !engine.tvDestroyed) {
+                    sawIntactOpeningBlast = true
+                }
                 if (kotlin.math.abs(engine.cameraShakeRollDeg) > 0.05f ||
                     kotlin.math.abs(engine.cameraShakePitchDeg) > 0.05f
                 ) {
@@ -3370,6 +3378,7 @@ class HouseEngineTest {
             if (engine.tvPlaybackState == TvPlaybackState.DESTROYED) break
         }
         assertTrue("Tape must blast smoothly after fading back in", sawBlasting)
+        assertTrue("Blast must erupt before the TV cracks/destroys", sawIntactOpeningBlast)
         assertTrue("Blast must trigger realistic camera shake near the TV", sawCameraShake)
         assertEquals(TvPlaybackState.DESTROYED, engine.tvPlaybackState)
         assertTrue(engine.tvDestroyed)

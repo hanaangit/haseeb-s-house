@@ -294,7 +294,8 @@ class HouseEngine(
             tvFadeToBlackAlpha = 1f
             tvBlastProgress = 0f
             tvBlastSoundPlayed = false
-            tvDestroyed = true
+            // Keep screen intact during fade-in; it only shatters when the blast erupts!
+            tvDestroyed = false
             cameraShakeYawDeg = 0f
             cameraShakePitchDeg = 0f
             cameraShakeRollDeg = 0f
@@ -1217,6 +1218,10 @@ class HouseEngine(
                 val blastDuration = 1.65f
                 val p = (tvStateTimer / blastDuration).coerceIn(0f, 1f)
                 tvBlastProgress = p
+                // First the blast erupts, then at peak impact the CRT glass cracks & TV becomes destroyed
+                if (p >= 0.20f && !tvDestroyed) {
+                    tvDestroyed = true
+                }
 
                 // Realistic damped multi-frequency trauma camera shake (yaw/pitch/roll) attenuated by distance
                 val dx = playerPos.x - world.masterTv.anchor.x
@@ -3413,7 +3418,9 @@ class HouseEngine(
                 haseebYawDeg = hSnap.yawDeg,
                 haseebState = hSnap.aiState,
                 haseebStunRemainingSec = hSnap.stunRemainingSec,
-                tvDestroyed = tvDestroyed
+                tvDestroyed = tvDestroyed ||
+                    tvPlaybackState == TvPlaybackState.FADING_FROM_VIDEO ||
+                    tvPlaybackState == TvPlaybackState.BLASTING
             )
         }
     }

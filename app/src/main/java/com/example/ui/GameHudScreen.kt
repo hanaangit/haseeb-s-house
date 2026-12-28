@@ -595,6 +595,32 @@ fun GameHudScreen(
                     visible = uiState.playerMode != PlayerMode.HIDING,
                     enter = fadeIn(tween(190)) +
                         scaleIn(
+                            initialScale = 0.88f,
+                            transformOrigin = TransformOrigin(0.5f, 0.5f),
+                            animationSpec = ManorMotion.modalPanelScaleSpec
+                        ),
+                    exit = fadeOut(tween(140)) +
+                        scaleOut(
+                            targetScale = 0.88f,
+                            transformOrigin = TransformOrigin(0.5f, 0.5f),
+                            animationSpec = tween(140)
+                        ),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .windowInsetsPadding(WindowInsets.safeDrawing)
+                        .padding(top = 74.dp, end = 48.dp)
+                ) {
+                    InteractActionButton(
+                        crosshairState = crosshairState,
+                        fallbackCanInteract = uiState.canInteract,
+                        onInteract = onInteract
+                    )
+                }
+
+                AnimatedVisibility(
+                    visible = uiState.playerMode != PlayerMode.HIDING,
+                    enter = fadeIn(tween(190)) +
+                        scaleIn(
                             initialScale = 0.92f,
                             transformOrigin = TransformOrigin(0.92f, 0.92f),
                             animationSpec = ManorMotion.modalPanelScaleSpec
@@ -612,8 +638,6 @@ fun GameHudScreen(
                 ) {
                     BottomRightControls(
                         uiState = uiState,
-                        crosshairState = crosshairState,
-                        onInteract = onInteract,
                         onToggleCrouch = onToggleCrouch,
                         onToggleFlashlight = onToggleFlashlight,
                         onThrowItem = onThrowItem,
@@ -1321,8 +1345,6 @@ private fun TopHudBar(
 @Composable
 private fun BottomRightControls(
     uiState: HudUiState,
-    crosshairState: StateFlow<CrosshairPromptState>?,
-    onInteract: () -> Unit,
     onToggleCrouch: () -> Unit,
     onToggleFlashlight: () -> Unit,
     onThrowItem: () -> Unit,
@@ -1556,12 +1578,6 @@ private fun BottomRightControls(
                     )
                 }
             }
-
-            InteractActionButton(
-                crosshairState = crosshairState,
-                fallbackCanInteract = uiState.canInteract,
-                onInteract = onInteract
-            )
         }
     }
 }
@@ -1583,39 +1599,44 @@ private fun InteractActionButton(
     val interactScale by animateFloatAsState(
         targetValue = when {
             interactPressed -> 0.88f
-            canInteract -> 1.05f
+            canInteract -> 1.08f
             else -> 1f
         },
-        animationSpec = tween(durationMillis = 70),
+        animationSpec = tween(durationMillis = 80),
         label = "interact_scale"
     )
-    val interactBg = if (canInteract) BloodRust else ManorSurface.copy(alpha = 0.88f)
-    val interactBorder = if (canInteract) AmberGlow else OxidizedIronBorder
-    val interactTint = if (canInteract) AmberGlow else BoneParchment.copy(alpha = 0.80f)
-    Surface(
-        shape = CircleShape,
-        color = interactBg,
-        border = BorderStroke(2.dp, interactBorder),
+    // Granny-style borderless hand button: no background, no outline, 80% opacity, subtle shadow for visibility
+    val handTint = if (canInteract) AmberGlow else BoneParchment
+    IconButton(
+        onClick = {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onInteract()
+        },
+        interactionSource = interactInteraction,
         modifier = Modifier
-            .size(66.dp)
+            .size(82.dp)
             .graphicsLayer {
+                alpha = 0.80f
                 scaleX = interactScale
                 scaleY = interactScale
             }
+            .testTag("interact_button")
     ) {
-        IconButton(
-            onClick = {
-                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onInteract()
-            },
-            interactionSource = interactInteraction,
-            modifier = Modifier.fillMaxSize().testTag("interact_button")
-        ) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+            // Soft dark offset shadow so the translucent hand stays crisp against bright walls & dark rooms
+            Icon(
+                imageVector = Icons.Default.PanTool,
+                contentDescription = null,
+                tint = Color.Black.copy(alpha = 0.55f),
+                modifier = Modifier
+                    .size(62.dp)
+                    .offset(x = 2.dp, y = 2.dp)
+            )
             Icon(
                 imageVector = Icons.Default.PanTool,
                 contentDescription = "Interact",
-                tint = interactTint,
-                modifier = Modifier.size(26.dp)
+                tint = handTint,
+                modifier = Modifier.size(62.dp)
             )
         }
     }

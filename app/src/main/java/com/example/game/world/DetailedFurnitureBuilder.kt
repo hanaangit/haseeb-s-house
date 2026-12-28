@@ -1166,15 +1166,16 @@ object DetailedFurnitureBuilder {
             val lf = loops.first()
             val sh = sf[6]
             val cr = (r * sh).coerceIn(0f, 1f); val cg = (g * sh).coerceIn(0f, 1f); val cb = (b * sh).coerceIn(0f, 1f)
+            // roundedRectLoopYz advances with (p0-c) x (p1-c) pointing along -X, so (c, p0, p1) faces -X and (c, p1, p0) faces +X.
             val normX = if (stations.last()[0] > fx) -1f else 1f
             for (i in 0 until nPts) {
                 val j = (i + 1) % nPts
                 val (y0, z0) = lf[i]
                 val (y1, z1) = lf[j]
                 if (normX < 0f) {
-                    bld.addTri(fx, fcy, fcz, 0.5f, 0.5f, fx, y1, z1, 0.5f, 0f, fx, y0, z0, 0f, 0f, -1f, 0f, 0f, cr, cg, cb)
+                    bld.addTri(fx, fcy, fcz, 0.5f, 0.5f, fx, y0, z0, 0f, 0f, fx, y1, z1, 0.5f, 0f, -1f, 0f, 0f, cr, cg, cb)
                 } else {
-                    bld.addTri(fx, fcy, fcz, 0.5f, 0.5f, fx, y0, z0, 0f, 0f, fx, y1, z1, 0.5f, 0f, 1f, 0f, 0f, cr, cg, cb)
+                    bld.addTri(fx, fcy, fcz, 0.5f, 0.5f, fx, y1, z1, 0.5f, 0f, fx, y0, z0, 0f, 0f, 1f, 0f, 0f, cr, cg, cb)
                 }
             }
         }
@@ -1186,15 +1187,16 @@ object DetailedFurnitureBuilder {
             val lb = loops.last()
             val sh = sb[6]
             val cr = (r * sh).coerceIn(0f, 1f); val cg = (g * sh).coerceIn(0f, 1f); val cb = (b * sh).coerceIn(0f, 1f)
+            // Flip winding relative to loop direction so the +X front face is NEVER backface-culled!
             val normX = if (bx > stations.first()[0]) 1f else -1f
             for (i in 0 until nPts) {
                 val j = (i + 1) % nPts
                 val (y0, z0) = lb[i]
                 val (y1, z1) = lb[j]
                 if (normX > 0f) {
-                    bld.addTri(bx, bcy, bcz, 0.5f, 0.5f, bx, y0, z0, 0f, 0f, bx, y1, z1, 0.5f, 0f, 1f, 0f, 0f, cr, cg, cb)
+                    bld.addTri(bx, bcy, bcz, 0.5f, 0.5f, bx, y1, z1, 0.5f, 0f, bx, y0, z0, 0f, 0f, 1f, 0f, 0f, cr, cg, cb)
                 } else {
-                    bld.addTri(bx, bcy, bcz, 0.5f, 0.5f, bx, y1, z1, 0.5f, 0f, bx, y0, z0, 0f, 0f, -1f, 0f, 0f, cr, cg, cb)
+                    bld.addTri(bx, bcy, bcz, 0.5f, 0.5f, bx, y0, z0, 0f, 0f, bx, y1, z1, 0.5f, 0f, -1f, 0f, 0f, cr, cg, cb)
                 }
             }
         }
@@ -1233,11 +1235,11 @@ object DetailedFurnitureBuilder {
                 x1,    y1, z1, 0f, s1, c1, (i + 1).toFloat() / segments, 1f, cr, cg, cb,
                 baseX, y1, z1, 0f, s1, c1, (i + 1).toFloat() / segments, 0f, cr, cg, cb
             )
-            // Front cap (+X normal)
+            // Front cap (+X normal) — CCW order (center, p1, p0) so (p1-c) x (p0-c) = +X
             bld.addTri(
                 x1, cy, cz, 0.5f, 0.5f,
-                x1, y0, z0, 0.5f + c0 * 0.4f, 0.5f + s0 * 0.4f,
                 x1, y1, z1, 0.5f + c1 * 0.4f, 0.5f + s1 * 0.4f,
+                x1, y0, z0, 0.5f + c0 * 0.4f, 0.5f + s0 * 0.4f,
                 1f, 0f, 0f,
                 (r * 1.04f).coerceIn(0f, 1f), (g * 1.04f).coerceIn(0f, 1f), (b * 1.04f).coerceIn(0f, 1f)
             )
@@ -1327,6 +1329,13 @@ object DetailedFurnitureBuilder {
             capFront = true,
             capBack = true,
             cornerSegs = 4
+        )
+        // Solid recessed dark internal chassis core inside cabinet so zero seam can ever be see-through
+        mesh.addBox(
+            tvFrontX - 0.25f, bodyBottomY + 0.04f, tvMinZ + 0.045f,
+            tvFrontX - 0.008f, crtTopY - 0.04f, tvMaxZ - 0.045f,
+            r = 0.055f, g = 0.058f, b = 0.068f,
+            materialId = TextureAtlasBuilder.TILE_METAL
         )
 
         // Subtle side cooling louver slats sitting strictly proud of cabinet shoulders
