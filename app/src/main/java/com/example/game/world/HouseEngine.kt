@@ -20,6 +20,7 @@ import com.example.game.model.NoiseEvent
 import com.example.game.model.NoisePropEntity
 import com.example.game.model.PlayerMode
 import com.example.game.model.ThrownItemEntity
+import com.example.game.model.TvPlaybackState
 import com.example.game.model.Vec3
 import com.example.game.model.WorldItem
 import com.example.game.model.naturalSurfaceRestPose
@@ -79,6 +80,11 @@ sealed interface InteractTarget {
 
     data class LockTarget(
         val lockId: EscapeLockId,
+        override val prompt: String,
+        override val actionable: Boolean
+    ) : InteractTarget
+
+    data class TvTarget(
         override val prompt: String,
         override val actionable: Boolean
     ) : InteractTarget
@@ -249,6 +255,42 @@ class HouseEngine(
     var knockoutFlashAlpha = 0f
         private set
 
+    // Master Bedroom CRT TV + "Haseebs background" VHS tape sequence
+    var tvPlaybackState = TvPlaybackState.IDLE
+        private set
+    var tvStateTimer = 0f
+        private set
+    var tvFadeToBlackAlpha = 0f
+        private set
+    var tvDestroyed = false
+        private set
+    var tvBlastProgress = 0f
+        private set
+    private var tvFadeInActive = false
+    private var tvFadeInTimer = 0f
+    private var tvBlastSoundPlayed = false
+
+    val isTvSequenceBlockingGame: Boolean
+        get() = tvPlaybackState == TvPlaybackState.STATIC_NOISE ||
+            tvPlaybackState == TvPlaybackState.FADING_TO_VIDEO ||
+            tvPlaybackState == TvPlaybackState.PLAYING_VIDEO ||
+            tvPlaybackState == TvPlaybackState.FADING_FROM_VIDEO ||
+            tvPlaybackState == TvPlaybackState.BLASTING
+
+    fun onTvVideoFinished() {
+        synchronized(lock) {
+            if (tvPlaybackState != TvPlaybackState.PLAYING_VIDEO) return
+            tvPlaybackState = TvPlaybackState.FADING_FROM_VIDEO
+            tvStateTimer = 0f
+            tvFadeInActive = true
+            tvFadeInTimer = 0f
+            tvFadeToBlackAlpha = 1f
+            tvBlastProgress = 0f
+            tvBlastSoundPlayed = false
+            tvDestroyed = true
+        }
+    }
+
     var currentTarget: InteractTarget? = null
         private set
 
@@ -369,6 +411,14 @@ class HouseEngine(
             balconyGroanPlayed = false
             balconyTurnPlayed = false
             knockoutFlashAlpha = 0f
+            tvPlaybackState = TvPlaybackState.IDLE
+            tvStateTimer = 0f
+            tvFadeToBlackAlpha = 0f
+            tvDestroyed = false
+            tvBlastProgress = 0f
+            tvFadeInActive = false
+            tvFadeInTimer = 0f
+            tvBlastSoundPlayed = false
             isEscaped = false
             stepDistanceAcc = 0f
             playerVelX = 0f
@@ -931,7 +981,7 @@ class HouseEngine(
 
     fun interact(): Boolean {
         synchronized(lock) {
-            if (isCollapsing || isBalconyCutscene) return false
+            if (isCollapsing || isBalconyCutscene || isTvSequenceBlockingGame) return false
             if (trappedTimer > 0f) {
                 trappedTimer = (trappedTimer - 0.40f).coerceAtLeast(0f)
                 if (trappedTimer <= 0f) {
@@ -1053,10 +1103,103 @@ class HouseEngine(
 
                 is InteractTarget.LockTarget -> handleLockInteract(target.lockId)
 
+                is InteractTarget.TvTarget -> handleTvInteract()
+
                 is InteractTarget.NoisePropTarget -> knockOverProp(target.prop)
             }
             updateRaycastTarget()
             return true
+        }
+    }
+
+    private fun handleTvInteract() {
+        when {
+            tvDestroyed || tvPlaybackState == TvPlaybackState.DESTROYED -> {
+                audioEngine.playLockedRattle(world.masterTv.anchor)
+                showToast("Tape burned out", 2.2f)
+            }
+            tvPlaybackState != TvPlaybackState.IDLE -> Unit
+            heldItem == ItemType.VHS_TAPE -> {
+                heldItem = null
+                heldItemCharges = 0
+                tvPlaybackState = TvPlaybackState.STATIC_NOISE
+                tvStateTimer = 0f
+                tvFadeToBlackAlpha = 0f
+                tvBlastProgress = 0f
+                audioEngine.playTvTapeInsert(world.masterTv.vcrSlotCenter)
+                audioEngine.playTvStaticBurst(durationSec = 1.95f)
+            }
+            else -> {
+                audioEngine.playLockedRattle(world.masterTv.playButtonPos)
+                showToast("No tape found", 2.6f)
+            }
+        }
+    }
+
+    private fun stepTvSequence(dt: Float) {
+        tvStateTimer += dt
+        when (tvPlaybackState) {
+            TvPlaybackState.STATIC_NOISE -> {
+                // Screen fills with animated static noise briefly before fading to black
+                if (tvStateTimer >= 1.25f) {
+                    tvPlaybackState = TvPlaybackState.FADING_TO_VIDEO
+                    tvStateTimer = 0f
+                }
+            }
+            TvPlaybackState.FADING_TO_VIDEO -> {
+                val p = (tvStateTimer / 0.65f).coerceIn(0f, 1f)
+                tvFadeToBlackAlpha = p * p * (3f - 2f * p)
+                if (p >= 1f) {
+                    tvPlaybackState = TvPlaybackState.PLAYING_VIDEO
+                    tvStateTimer = 0f
+                    tvFadeToBlackAlpha = 1f
+                    moveInputX = 0f
+                    moveInputY = 0f
+                }
+            }
+            TvPlaybackState.PLAYING_VIDEO -> {
+                tvFadeToBlackAlpha = 1f
+                moveInputX = 0f
+                moveInputY = 0f
+            }
+            TvPlaybackState.FADING_FROM_VIDEO -> {
+                val p = (tvStateTimer / 0.55f).coerceIn(0f, 1f)
+                val smooth = p * p * (3f - 2f * p)
+                tvFadeToBlackAlpha = 1f - smooth
+                if (p >= 1f) {
+                    tvFadeToBlackAlpha = 0f
+                    tvFadeInActive = false
+                    tvPlaybackState = TvPlaybackState.BLASTING
+                    tvStateTimer = 0f
+                    tvBlastProgress = 0f
+                    if (!tvBlastSoundPlayed) {
+                        tvBlastSoundPlayed = true
+                        audioEngine.playTvTapeBlast(world.masterTv.vcrSlotCenter)
+                    }
+                }
+            }
+            TvPlaybackState.BLASTING -> {
+                val p = (tvStateTimer / 1.15f).coerceIn(0f, 1f)
+                tvBlastProgress = p
+                // Subtle camera micro-shake if standing near the TV during the blast
+                val dx = playerPos.x - world.masterTv.anchor.x
+                val dz = playerPos.z - world.masterTv.anchor.z
+                if (dx * dx + dz * dz < 36f && p < 0.45f) {
+                    val shake = (1f - p / 0.45f) * 3.8f
+                    cameraRollDeg = sin(tvStateTimer * 52f) * shake
+                } else {
+                    cameraRollDeg += (0f - cameraRollDeg) * (dt * 10f).coerceAtMost(1f)
+                }
+                if (p >= 1f) {
+                    tvPlaybackState = TvPlaybackState.DESTROYED
+                    tvStateTimer = 0f
+                    tvBlastProgress = 1f
+                    tvDestroyed = true
+                    cameraRollDeg = 0f
+                }
+            }
+            TvPlaybackState.IDLE,
+            TvPlaybackState.DESTROYED -> Unit
         }
     }
 
@@ -1201,6 +1344,15 @@ class HouseEngine(
                 toastMessage = null
                 toastTimerSec = 0f
                 stepBalconyCutscene(dt, onGameOver)
+                return
+            }
+
+            if (tvPlaybackState != TvPlaybackState.IDLE && tvPlaybackState != TvPlaybackState.DESTROYED) {
+                toastMessage = null
+                toastTimerSec = 0f
+                moveInputX = 0f
+                moveInputY = 0f
+                stepTvSequence(dt)
                 return
             }
 
@@ -3097,6 +3249,19 @@ class HouseEngine(
             }
         }
 
+        world.masterTv.interactBox.rayIntersect(origin, dir, bestDist)?.let { hit ->
+            if (hit < bestDist && !isTargetOccluded(origin, dir, hit, world.masterTv.anchor)) {
+                bestDist = hit
+                val (prompt, act) = when {
+                    tvDestroyed || tvPlaybackState == TvPlaybackState.DESTROYED -> "TV (Destroyed)" to false
+                    tvPlaybackState != TvPlaybackState.IDLE -> "Playing Tape..." to false
+                    heldItem == ItemType.VHS_TAPE -> "Insert Haseebs background" to true
+                    else -> "Play TV" to true
+                }
+                bestTarget = InteractTarget.TvTarget(prompt, act)
+            }
+        }
+
         for (spot in world.hideSpots) {
             val hit = spot.interactBox.rayIntersect(origin, dir, bestDist)
             if (hit != null && hit < bestDist && !isTargetOccluded(origin, dir, hit, spot.exitPos)) {
@@ -3183,7 +3348,8 @@ class HouseEngine(
                 haseebPos = hSnap.position,
                 haseebYawDeg = hSnap.yawDeg,
                 haseebState = hSnap.aiState,
-                haseebStunRemainingSec = hSnap.stunRemainingSec
+                haseebStunRemainingSec = hSnap.stunRemainingSec,
+                tvDestroyed = tvDestroyed
             )
         }
     }
@@ -3312,6 +3478,14 @@ class HouseEngine(
             balconyGroanPlayed = false
             balconyTurnPlayed = false
             knockoutFlashAlpha = 0f
+            tvDestroyed = snap.tvDestroyed
+            tvPlaybackState = if (snap.tvDestroyed) TvPlaybackState.DESTROYED else TvPlaybackState.IDLE
+            tvStateTimer = 0f
+            tvFadeToBlackAlpha = 0f
+            tvBlastProgress = 0f
+            tvFadeInActive = false
+            tvFadeInTimer = 0f
+            tvBlastSoundPlayed = snap.tvDestroyed
             isEscaped = false
             stepDistanceAcc = 0f
             flyVerticalInput = 0f
@@ -3416,5 +3590,6 @@ data class SavedRunSnapshot(
     val haseebPos: Vec3,
     val haseebYawDeg: Float,
     val haseebState: HaseebAiState,
-    val haseebStunRemainingSec: Float
+    val haseebStunRemainingSec: Float,
+    val tvDestroyed: Boolean = false
 )

@@ -2187,6 +2187,107 @@ class GameAudioEngine(private val context: Context) {
         playPoolSample(shortCircuitId, leftVol = l, rightVol = r, rate = rate)
     }
 
+    fun playTvTapeInsert(sourcePos: Vec3? = null) {
+        if (sfxVolume <= 0.01f) return
+        val (l, r) = computeSpatialGains(sourcePos, baseGain = 0.85f * sfxVolume, maxRange = 10.0f, applyOcclusion = false)
+        playPoolSample(smallCabinetOpenId, leftVol = l, rightVol = r, rate = 1.24f)
+        playPoolSample(dropLightId, leftVol = (l * 0.65f).coerceIn(0f, 1f), rightVol = (r * 0.65f).coerceIn(0f, 1f), rate = 1.38f)
+    }
+
+    fun playTvStaticBurst(durationSec: Float = 1.35f) {
+        if (sfxVolume <= 0.01f) return
+        val vol = (0.34f * sfxVolume).coerceIn(0f, 1f)
+        val sr = 22050
+        val count = (sr * durationSec.coerceIn(0.3f, 2.5f)).toInt()
+        Thread {
+            runCatching {
+                val pcm = ShortArray(count)
+                var lp = 0f
+                val rng = Random(System.nanoTime())
+                for (i in 0 until count) {
+                    val env = (i / (sr * 0.14f)).coerceIn(0f, 1f)
+                    val hum = kotlin.math.sin(2.0 * kotlin.math.PI * 60.0 * i / sr).toFloat() * 0.14f
+                    val white = (rng.nextFloat() * 2f - 1f)
+                    lp = lp * 0.35f + white * 0.65f
+                    val sample = ((lp * 0.72f + hum) * env * vol).coerceIn(-1f, 1f)
+                    pcm[i] = (sample * Short.MAX_VALUE).toInt().toShort()
+                }
+                val track = android.media.AudioTrack.Builder()
+                    .setAudioAttributes(
+                        android.media.AudioAttributes.Builder()
+                            .setUsage(android.media.AudioAttributes.USAGE_GAME)
+                            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build()
+                    )
+                    .setAudioFormat(
+                        android.media.AudioFormat.Builder()
+                            .setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT)
+                            .setSampleRate(sr)
+                            .setChannelMask(android.media.AudioFormat.CHANNEL_OUT_MONO)
+                            .build()
+                    )
+                    .setBufferSizeInBytes(pcm.size * 2)
+                    .setTransferMode(android.media.AudioTrack.MODE_STATIC)
+                    .build()
+                track.write(pcm, 0, pcm.size)
+                track.play()
+                Thread.sleep((durationSec * 1000f).toLong() + 120L)
+                track.stop()
+                track.release()
+            }
+        }.start()
+    }
+
+    fun playTvTapeBlast(sourcePos: Vec3? = null) {
+        if (sfxVolume <= 0.01f) return
+        val (l, r) = computeSpatialGains(sourcePos, baseGain = 0.98f * sfxVolume, maxRange = 16.0f, applyOcclusion = false)
+        playPoolSample(shortCircuitId, leftVol = l, rightVol = r, rate = 0.86f)
+        playPoolSample(dropHeavyId, leftVol = l, rightVol = r, rate = 0.68f)
+        // Quick low thump + crackling hiss tail
+        val vol = (0.48f * sfxVolume).coerceIn(0f, 1f)
+        val sr = 22050
+        val count = (sr * 0.85f).toInt()
+        Thread {
+            runCatching {
+                val pcm = ShortArray(count)
+                val rng = Random(System.nanoTime())
+                var phase = 0.0
+                for (i in 0 until count) {
+                    val t = i.toFloat() / sr
+                    val boomEnv = kotlin.math.exp(-t * 9.5f)
+                    val freq = 110.0 * kotlin.math.exp(-t * 5.0)
+                    phase += 2.0 * kotlin.math.PI * freq / sr
+                    val boom = kotlin.math.sin(phase).toFloat() * boomEnv * 0.85f
+                    val crackleEnv = kotlin.math.exp(-t * 3.8f)
+                    val spark = (rng.nextFloat() * 2f - 1f) * crackleEnv * 0.55f
+                    pcm[i] = ((boom + spark) * vol).coerceIn(-1f, 1f).let { (it * Short.MAX_VALUE).toInt().toShort() }
+                }
+                val track = android.media.AudioTrack.Builder()
+                    .setAudioAttributes(
+                        android.media.AudioAttributes.Builder()
+                            .setUsage(android.media.AudioAttributes.USAGE_GAME)
+                            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                            .build()
+                    )
+                    .setAudioFormat(
+                        android.media.AudioFormat.Builder()
+                            .setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT)
+                            .setSampleRate(sr)
+                            .setChannelMask(android.media.AudioFormat.CHANNEL_OUT_MONO)
+                            .build()
+                    )
+                    .setBufferSizeInBytes(pcm.size * 2)
+                    .setTransferMode(android.media.AudioTrack.MODE_STATIC)
+                    .build()
+                track.write(pcm, 0, pcm.size)
+                track.play()
+                Thread.sleep(980L)
+                track.stop()
+                track.release()
+            }
+        }.start()
+    }
+
     fun playDoorCreak(opening: Boolean, distance: Float = 0f, sourcePos: Vec3? = null) {
         if (sfxVolume <= 0.01f || distance > 18.5f) return
         val baseGain = (if (opening) 0.85f else 0.55f) * sfxVolume
@@ -2284,6 +2385,9 @@ class GameAudioEngine(private val context: Context) {
 
             ItemType.BRASS_CANDLESTICK ->
                 DropSoundSpec(dropMetalClinkId, (0.82f + jitter) * bouncePitch, dropHeavyId, 0.42f, 1.02f)
+
+            ItemType.VHS_TAPE ->
+                DropSoundSpec(dropLightId, (0.92f + jitter) * bouncePitch, dropHeavyWoodId, 0.22f, 1.28f)
 
             null ->
                 DropSoundSpec(dropHeavyId, (0.96f + jitter) * bouncePitch, 0, 0f, 1f)

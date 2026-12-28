@@ -207,6 +207,13 @@ enum class ItemType(
         colorRgb = Triple(0.90f, 0.88f, 0.84f),
         isDecorProp = true,
         breakChanceOnThrow = 0f
+    ),
+    VHS_TAPE(
+        displayName = "Haseebs background",
+        shortHint = "Insert into the Master Bedroom TV to play the tape.",
+        colorRgb = Triple(0.14f, 0.14f, 0.16f),
+        isDecorProp = false,
+        breakChanceOnThrow = 0f
     )
 }
 
@@ -315,6 +322,11 @@ fun ItemType.physicsSpec(): ItemPhysicsSpec = when (this) {
         bounciness = 0.22f, rolliness = 0.48f, tippedPitchDeg = 88f, tippedRollDeg = 0f,
         halfX = 0.068f, height = 0.108f, halfZ = 0.047f, settleRadius = 0.08f
     )
+    ItemType.VHS_TAPE -> ItemPhysicsSpec(
+        centerLocalY = 0.020f, projRadius = 0.095f, restContactRadius = 0.002f,
+        bounciness = 0.16f, rolliness = 0.08f, tippedPitchDeg = 0f, tippedRollDeg = 0f,
+        staysFlat = true, halfX = 0.118f, height = 0.040f, halfZ = 0.068f, settleRadius = 0.12f
+    )
 }
 
 data class WorldItem(
@@ -358,7 +370,8 @@ fun ItemType.naturalSurfaceRestPose(
         ItemType.TABLE_LAMP,
         ItemType.METAL_KETTLE,
         ItemType.VINTAGE_RADIO,
-        ItemType.BRASS_CANDLESTICK -> false
+        ItemType.BRASS_CANDLESTICK,
+        ItemType.VHS_TAPE -> false
     }
     if (!mustLayOnSide) {
         return ItemRestPose(
@@ -630,6 +643,16 @@ enum class PlayerMode {
     HIDING
 }
 
+enum class TvPlaybackState {
+    IDLE,
+    STATIC_NOISE,
+    FADING_TO_VIDEO,
+    PLAYING_VIDEO,
+    FADING_FROM_VIDEO,
+    BLASTING,
+    DESTROYED
+}
+
 data class CrosshairPromptState(
     val prompt: String? = null,
     val canInteract: Boolean = false
@@ -678,6 +701,9 @@ data class HudUiState(
     val day1PleaSubtitle: String? = null,
     val balconyCutsceneCaption: String? = null,
     val balconyFadeToBlackAlpha: Float = 0f,
+    val tvPlaybackState: TvPlaybackState = TvPlaybackState.IDLE,
+    val tvFadeToBlackAlpha: Float = 0f,
+    val tvDestroyed: Boolean = false,
     val escapeRouteLabel: String = "Front Exit",
     val hasSavedRun: Boolean = false,
     val savedRunSummary: String? = null,

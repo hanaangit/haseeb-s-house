@@ -13,6 +13,7 @@ import com.example.game.model.GameScreenState
 import com.example.game.model.HudUiState
 import com.example.game.model.ItemType
 import com.example.game.model.TargetFps
+import com.example.game.model.TvPlaybackState
 import com.example.game.model.Vec3
 import com.example.game.world.HouseEngine
 import com.example.game.world.HouseLayoutBuilder
@@ -481,12 +482,20 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun onTvVideoFinished() {
+        engine.onTvVideoFinished()
+        audioEngine.resumeGameplayAudio(inGame = true, isHunting = engine.isChasedByHaseeb)
+        syncHudNow()
+    }
+
     fun onRenderFrame(dt: Float) {
         val curScreen = _uiState.value.screenState
         if (curScreen != GameScreenState.PLAYING &&
             curScreen != GameScreenState.CAUGHT_COLLAPSE &&
             curScreen != GameScreenState.DAY5_BALCONY_CUTSCENE
         ) return
+
+        val wasTvPlaying = engine.tvPlaybackState == TvPlaybackState.PLAYING_VIDEO
 
         engine.step(
             dtRaw = dt,
@@ -543,14 +552,24 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             }
         )
 
+        val isTvPlayingNow = engine.tvPlaybackState == TvPlaybackState.PLAYING_VIDEO
+        if (!wasTvPlaying && isTvPlayingNow) {
+            audioEngine.pauseAllMusic()
+            audioEngine.setHuntMusicActive(false)
+            audioEngine.setGameplayRandomNoisesActive(false)
+            audioEngine.stopAllSpecialHorrorAudio()
+            syncHudNow()
+            return
+        }
+
         autoSaveAccumulator += dt
-        if (autoSaveAccumulator >= 10f && _uiState.value.screenState == GameScreenState.PLAYING) {
+        if (!isTvPlayingNow && autoSaveAccumulator >= 10f && _uiState.value.screenState == GameScreenState.PLAYING) {
             autoSaveAccumulator = 0f
             persistCurrentRunAsync()
         }
 
         hudSyncAccumulator += dt
-        if (hudSyncAccumulator >= 0.065f) {
+        if (hudSyncAccumulator >= 0.050f) {
             hudSyncAccumulator = 0f
             syncHudNow()
         }
@@ -871,6 +890,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 isMomAudioPlaying = audioEngine.isMomAudioPlaying,
                 balconyCutsceneCaption = engine.balconyCutsceneCaption,
                 balconyFadeToBlackAlpha = engine.balconyFadeToBlackAlpha,
+                tvPlaybackState = engine.tvPlaybackState,
+                tvFadeToBlackAlpha = engine.tvFadeToBlackAlpha,
+                tvDestroyed = engine.tvDestroyed,
                 escapeRouteLabel = engine.escapeRouteLabel,
                 modNoClip = engine.modNoClip,
                 modFly = engine.modFly,

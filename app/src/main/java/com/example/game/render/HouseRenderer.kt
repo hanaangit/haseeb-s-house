@@ -1,7 +1,11 @@
 package com.example.game.render
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
 import android.opengl.GLES20
 import android.opengl.GLSurfaceView
 import android.opengl.GLUtils
@@ -12,8 +16,10 @@ import com.example.game.model.DoorEntity
 import com.example.game.model.DoorLockType
 import com.example.game.model.ItemType
 import com.example.game.model.PlayerMode
+import com.example.game.model.TvPlaybackState
 import com.example.game.model.Vec3
 import com.example.game.model.physicsSpec
+import com.example.game.world.DetailedFurnitureBuilder
 import com.example.game.world.HouseEngine
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -168,6 +174,9 @@ class HouseRenderer(
     private var bloodPoolTextureId = 0
     private var softShadowTextureId = 0
     private var bloodPoolQuadVbo = 0 to 0
+    private var tvScreenQuadVbo = 0 to 0
+    private val tvStaticTexIds = IntArray(4)
+    private var tvCrackedTexId = 0
     private var hammerTextureId = 0
     private var hammerUsesFlatGlb = false
     private var materialTextures: Map<Int, Int> = emptyMap()
@@ -370,6 +379,7 @@ class HouseRenderer(
             if (it != 0) allocatedTextureIds.add(it)
         }
         uploadBloodPoolQuad()
+        uploadTvScreenResources()
 
         uploadStaticHouseMesh()
         uploadUnitBoxMeshes()
@@ -423,6 +433,9 @@ class HouseRenderer(
         bloodPoolTextureId = 0
         softShadowTextureId = 0
         bloodPoolQuadVbo = 0 to 0
+        tvScreenQuadVbo = 0 to 0
+        tvStaticTexIds.fill(0)
+        tvCrackedTexId = 0
         hammerTextureId = 0
         hammerUsesFlatGlb = false
         mudTexId = 0
@@ -645,6 +658,10 @@ class HouseRenderer(
         val hideViewmodel: Boolean
         val balconyBloodP: Float
         val balconyBloodCenterCopy: Vec3
+        val masterTvGeo: DetailedFurnitureBuilder.MasterTvGeometry
+        val tvStateCopy: TvPlaybackState
+        val tvBlastP: Float
+        val tvDestroyedCopy: Boolean
 
         synchronized(engine.lock) {
             eye = engine.getEyePosition()
@@ -660,6 +677,9 @@ class HouseRenderer(
             hideViewmodel = engine.playerMode == PlayerMode.HIDING || engine.isCollapsing || engine.isBalconyCutscene || engine.isWakingUp
             balconyBloodP = engine.balconyBloodProgress
             balconyBloodCenterCopy = engine.balconyBloodCenter
+            tvStateCopy = engine.tvPlaybackState
+            tvBlastP = engine.tvBlastProgress
+            tvDestroyedCopy = engine.tvDestroyed
 
             val fl = engine.frontLocks
             val bl = engine.backyardLocks
@@ -678,6 +698,7 @@ class HouseRenderer(
             wellCrankP = w.well.crankProgress.coerceIn(0f, 1f)
             val wellCranked = w.well.isCranked
             bucketPos = w.wellBucketAnchor
+            masterTvGeo = w.masterTv
             staticPropAnchorsRef = w.staticPropAnchors
 
             val worldDoors = w.doors
@@ -1222,6 +1243,156 @@ class HouseRenderer(
             }
         }
 
+        // Master Bedroom CRT TV dynamic glass screen, standby LED, VCR flash & blast FX
+        if (tvScreenQuadVbo.first != 0 &&
+            isSphereInFrustum(masterTvGeo.anchor.x, masterTvGeo.anchor.y, masterTvGeo.anchor.z, 1.8f)
+        ) {
+            bindPermanentLightsForPoint(isDarkMode, masterTvGeo.anchor.x, masterTvGeo.anchor.y, masterTvGeo.anchor.z, 0.9f)
+            val isStaticOn = tvStateCopy == TvPlaybackState.STATIC_NOISE || tvStateCopy == TvPlaybackState.FADING_TO_VIDEO
+            val isBlasting = tvStateCopy == TvPlaybackState.BLASTING
+            val isDestroyedScreen = tvDestroyedCopy || tvStateCopy == TvPlaybackState.DESTROYED || isBlasting
+
+            // 1. Dynamic CRT Glass Quad facing EAST (+X)
+            val screenTex = when {
+                isStaticOn -> {
+                    val idx = ((animTimeSec * 24f).toInt() and 3)
+                    tvStaticTexIds[idx].takeIf { it != 0 } ?: whiteTex
+                }
+                isDestroyedScreen -> tvCrackedTexId.takeIf { it != 0 } ?: whiteTex
+                else -> whiteTex
+            }
+            if (screenTex != boundTexId) {
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, screenTex)
+                boundTexId = screenTex
+            }
+            when {
+                isStaticOn -> {
+                    val flicker = 0.92f + 0.14f * sin(animTimeSec * 57f)
+                    setMaterialFlags(0f, 0f, 1.25f * flicker)
+                    setTint(0.88f, 0.95f, 1.0f)
+                }
+                isBlasting && tvBlastP < 0.35f -> {
+                    val f = 1f - (tvBlastP / 0.35f)
+                    setMaterialFlags(0f, 0f, 1.35f * f)
+                    setTint(1.0f, 0.56f, 0.22f)
+                }
+                isDestroyedScreen -> {
+                    setMaterialFlags(0f, 0f, 0f)
+                    setTint(0.68f, 0.64f, 0.62f)
+                }
+                else -> {
+                    setMaterialFlags(0f, 0f, if (isDarkMode) 0.02f else 0.04f)
+                    setTint(0.055f, 0.072f, 0.082f)
+                }
+            }
+            Matrix.setIdentityM(modelMatrix, 0)
+            Matrix.translateM(modelMatrix, 0, masterTvGeo.screenCenter.x, masterTvGeo.screenCenter.y, masterTvGeo.screenCenter.z)
+            Matrix.scaleM(modelMatrix, 0, 1f, masterTvGeo.screenHalfHeight, masterTvGeo.screenHalfWidth)
+            drawVbo(tvScreenQuadVbo.first, tvScreenQuadVbo.second, modelMatrix)
+
+            // 2. Standby LED dot on right control panel
+            if (whiteTex != boundTexId) {
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, whiteTex)
+                boundTexId = whiteTex
+            }
+            when {
+                isStaticOn -> {
+                    val blink = if (sin(animTimeSec * 18f) > 0f) 1f else 0.35f
+                    setMaterialFlags(0f, 0f, 1.15f * blink)
+                    setTint(0.24f, 1.0f, 0.52f)
+                }
+                isDestroyedScreen -> {
+                    setMaterialFlags(0f, 0f, 0f)
+                    setTint(0.08f, 0.06f, 0.06f)
+                }
+                else -> {
+                    setMaterialFlags(0f, 0f, 0.85f)
+                    setTint(0.95f, 0.14f, 0.12f)
+                }
+            }
+            Matrix.setIdentityM(modelMatrix, 0)
+            Matrix.translateM(modelMatrix, 0, masterTvGeo.ledPos.x, masterTvGeo.ledPos.y, masterTvGeo.ledPos.z)
+            Matrix.scaleM(modelMatrix, 0, 0.012f, 0.016f, 0.016f)
+            drawVbo(centeredBoxVboId, centeredBoxVertexCount, modelMatrix)
+
+            // 3. Play/Insert Button faint glowing indicator when idle so player spots it clearly
+            if (!isDestroyedScreen) {
+                setMaterialFlags(0f, 0f, if (isStaticOn) 0.55f else 0.32f)
+                setTint(if (isStaticOn) 0.98f else 0.88f, if (isStaticOn) 0.72f else 0.14f, 0.14f)
+                Matrix.setIdentityM(modelMatrix, 0)
+                Matrix.translateM(modelMatrix, 0, masterTvGeo.playButtonPos.x, masterTvGeo.playButtonPos.y, masterTvGeo.playButtonPos.z)
+                Matrix.scaleM(modelMatrix, 0, 0.008f, 0.028f, 0.060f)
+                drawVbo(centeredBoxVboId, centeredBoxVertexCount, modelMatrix)
+            }
+            setMaterialFlags(0f, 0f, 0f)
+
+            // 4. Smooth post-video VCR tape blast FX (expanding flash + flying sparks + smoke puffs)
+            if (isBlasting && tvBlastP < 0.99f) {
+                val sc = masterTvGeo.vcrSlotCenter
+                val fade = (1f - tvBlastP).coerceIn(0f, 1f)
+
+                // Expanding orange-white electrical burst flash out of VCR slot
+                if (tvBlastP < 0.34f) {
+                    val flashT = tvBlastP / 0.34f
+                    val flashA = (1f - flashT) * (1f - flashT)
+                    val s = 0.08f + flashT * 0.42f
+                    setMaterialFlags(0f, 0f, 1.8f * flashA)
+                    setTint(1.0f, 0.76f - flashT * 0.36f, 0.28f * flashA)
+                    Matrix.setIdentityM(modelMatrix, 0)
+                    Matrix.translateM(modelMatrix, 0, sc.x + 0.05f + flashT * 0.10f, sc.y + 0.08f, sc.z)
+                    Matrix.scaleM(modelMatrix, 0, s * 0.7f, s, s * 1.35f)
+                    drawVbo(centeredBoxVboId, centeredBoxVertexCount, modelMatrix)
+                }
+
+                // 14 deterministic fiery sparks shooting out of the VCR slot with gravity arc
+                setMaterialFlags(0f, 0f, 1.35f * fade)
+                for (i in 0 until 14) {
+                    val seed = i * 2.39996f
+                    val speedX = 0.85f + ((i * 37) % 10) * 0.14f
+                    val speedZ = sin(seed) * 1.05f
+                    val speedY = 0.45f + cos(seed * 1.7f) * 0.55f + 0.25f
+                    val t = tvBlastP * 1.15f
+                    val px = sc.x + 0.02f + speedX * t
+                    val py = sc.y + speedY * t - 1.35f * t * t
+                    val pz = sc.z + speedZ * t
+                    val sparkSize = (0.028f + (i % 3) * 0.008f) * fade
+                    setTint(1.0f, 0.62f + (i % 4) * 0.08f, 0.16f)
+                    Matrix.setIdentityM(modelMatrix, 0)
+                    Matrix.translateM(modelMatrix, 0, px, py, pz)
+                    Matrix.rotateM(modelMatrix, 0, i * 42f + t * 240f, 1f, 1f, 0f)
+                    Matrix.scaleM(modelMatrix, 0, sparkSize * 1.8f, sparkSize * 0.65f, sparkSize * 0.65f)
+                    drawVbo(centeredBoxVboId, centeredBoxVertexCount, modelMatrix)
+                }
+
+                // 6 dark rising smoke puffs drifting up from the burnt VCR deck
+                setMaterialFlags(0f, 0f, 0f)
+                GLES20.glEnable(GLES20.GL_BLEND)
+                GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+                GLES20.glDepthMask(false)
+                for (i in 0 until 6) {
+                    val stagger = ((tvBlastP - i * 0.06f) / 0.85f).coerceIn(0f, 1f)
+                    if (stagger <= 0.01f) continue
+                    val puffAlpha = (1f - stagger) * 0.55f
+                    val puffSize = 0.07f + stagger * 0.24f
+                    val sx = sc.x + 0.08f + stagger * (0.28f + (i % 3) * 0.08f)
+                    val sy = sc.y + 0.08f + stagger * (0.72f + (i % 2) * 0.18f)
+                    val sz = sc.z + sin(i * 1.9f) * (0.08f + stagger * 0.18f)
+                    GLES20.glVertexAttrib1f(shader.aAlphaLoc, puffAlpha)
+                    setTint(0.14f, 0.13f, 0.13f)
+                    Matrix.setIdentityM(modelMatrix, 0)
+                    Matrix.translateM(modelMatrix, 0, sx, sy, sz)
+                    Matrix.rotateM(modelMatrix, 0, i * 33f + stagger * 60f, 0f, 1f, 1f)
+                    Matrix.scaleM(modelMatrix, 0, puffSize, puffSize * 0.85f, puffSize)
+                    drawVbo(centeredBoxVboId, centeredBoxVertexCount, modelMatrix)
+                }
+                GLES20.glVertexAttrib1f(shader.aAlphaLoc, 1.0f)
+                GLES20.glDepthMask(true)
+                GLES20.glDisable(GLES20.GL_BLEND)
+            }
+            setMaterialFlags(0f, 0f, 0f)
+            setTint(1f, 1f, 1f)
+        }
+
         // Backyard Gate Lock Visuals
         if (!wrenchUnbolted && isSphereInFrustum(gateAnchor.x, gateAnchor.y + 1.1f, gateAnchor.z, 1.4f)) {
             if (metalTex != boundTexId) {
@@ -1595,6 +1766,12 @@ class HouseRenderer(
                     ItemType.VINTAGE_RADIO -> {
                         Matrix.rotateM(subMatrix, 0, -32f, 0f, 1f, 0f)
                         Matrix.rotateM(subMatrix, 0, 16f, 1f, 0f, 0f)
+                    }
+                    ItemType.VHS_TAPE -> {
+                        // Tilted toward the player so the twin white reels & red archival label are clearly readable
+                        Matrix.rotateM(subMatrix, 0, 18f, 0f, 1f, 0f)
+                        Matrix.rotateM(subMatrix, 0, 56f, 1f, 0f, 0f)
+                        Matrix.rotateM(subMatrix, 0, -10f, 0f, 0f, 1f)
                     }
                     else -> {
                         Matrix.rotateM(subMatrix, 0, -24f, 0f, 1f, 0f)
@@ -2771,6 +2948,7 @@ class HouseRenderer(
                 ItemType.VINTAGE_RADIO -> MeshShapes.buildVintageRadio()
                 ItemType.BRASS_CANDLESTICK -> MeshShapes.buildBrassCandlestick()
                 ItemType.PORCELAIN_MUG -> MeshShapes.buildPorcelainMug()
+                ItemType.VHS_TAPE -> MeshShapes.buildVhsTape()
             }
             itemVbos[type] = createVbo(verts) to (verts.size / 11)
         }
@@ -2803,6 +2981,95 @@ class HouseRenderer(
              1f, 0f, -1f,  0f, 1f, 0f,  1f, 0f,  1f, 1f, 1f
         )
         bloodPoolQuadVbo = createVbo(verts) to 6
+    }
+
+    private fun uploadTvScreenResources() {
+        // Vertical CRT screen quad facing EAST (+X), spanning -1..1 on Y and Z
+        val screenVerts = floatArrayOf(
+            0f, -1f, -1f,  1f, 0f, 0f,  0f, 1f,  1f, 1f, 1f,
+            0f,  1f, -1f,  1f, 0f, 0f,  0f, 0f,  1f, 1f, 1f,
+            0f,  1f,  1f,  1f, 0f, 0f,  1f, 0f,  1f, 1f, 1f,
+            0f, -1f, -1f,  1f, 0f, 0f,  0f, 1f,  1f, 1f, 1f,
+            0f,  1f,  1f,  1f, 0f, 0f,  1f, 0f,  1f, 1f, 1f,
+            0f, -1f,  1f,  1f, 0f, 0f,  1f, 1f,  1f, 1f, 1f
+        )
+        tvScreenQuadVbo = createVbo(screenVerts) to 6
+
+        // 4 pre-built 96x96 analog VHS static noise textures with faint CRT scanlines (cycled at 24 fps, zero GC!)
+        val w = 96
+        val h = 96
+        val pixels = IntArray(w * h)
+        for (frame in 0 until 4) {
+            val rng = kotlin.random.Random(1987 + frame * 7919)
+            val rollBandY = (frame * 27 + 14) % h
+            for (y in 0 until h) {
+                val scanMul = if ((y and 1) == 0) 0.78f else 1.0f
+                val bandBoost = if (abs(y - rollBandY) < 4) 1.25f else 1.0f
+                for (x in 0 until w) {
+                    val v = ((rng.nextInt(256) * scanMul * bandBoost).toInt()).coerceIn(0, 255)
+                    // Slight cold phosphor cyan-white tint
+                    val r = (v * 0.90f).toInt().coerceIn(0, 255)
+                    val g = (v * 0.97f).toInt().coerceIn(0, 255)
+                    pixels[y * w + x] = Color.argb(255, r, g, v)
+                }
+            }
+            val bmp = Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888)
+            val ids = IntArray(1)
+            GLES20.glGenTextures(1, ids, 0)
+            val texId = ids[0]
+            if (texId != 0) {
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, texId)
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_NEAREST)
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_NEAREST)
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+                GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+                GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bmp, 0)
+                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+                allocatedTextureIds.add(texId)
+            }
+            bmp.recycle()
+            tvStaticTexIds[frame] = texId
+        }
+
+        // Scorched spiderweb cracked CRT glass texture shown permanently after the tape blasts
+        val cbmp = Bitmap.createBitmap(128, 128, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(cbmp)
+        canvas.drawColor(Color.rgb(12, 13, 15))
+        val sootPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(175, 4, 4, 5)
+        }
+        canvas.drawCircle(64f, 68f, 44f, sootPaint)
+        val crackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(215, 165, 175, 182)
+            strokeWidth = 1.6f
+        }
+        val angles = floatArrayOf(0.2f, 0.9f, 1.55f, 2.3f, 2.95f, 3.7f, 4.45f, 5.2f, 5.85f)
+        for (a in angles) {
+            val len = 36f + (sin(a * 3f) * 16f)
+            val mx = 64f + cos(a) * len * 0.55f
+            val my = 68f + sin(a) * len * 0.55f
+            val ex = 64f + cos(a + 0.14f) * len
+            val ey = 68f + sin(a + 0.14f) * len
+            canvas.drawLine(64f, 68f, mx, my, crackPaint)
+            canvas.drawLine(mx, my, ex, ey, crackPaint)
+        }
+        crackPaint.strokeWidth = 1.0f
+        canvas.drawCircle(64f, 68f, 16f, crackPaint)
+        val cids = IntArray(1)
+        GLES20.glGenTextures(1, cids, 0)
+        val cTex = cids[0]
+        if (cTex != 0) {
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, cTex)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+            GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+            GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, cbmp, 0)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+            allocatedTextureIds.add(cTex)
+        }
+        cbmp.recycle()
+        tvCrackedTexId = cTex
     }
 
     private fun createVbo(data: FloatArray): Int {

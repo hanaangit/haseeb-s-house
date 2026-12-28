@@ -594,6 +594,74 @@ object MeshShapes {
         return b.toFloatArray()
     }
 
+    /**
+     * Realistic detailed VHS cassette ("Haseebs background") scaled slightly for clear in-game readability.
+     * Half-extents: X = 0.118m, Y = 0..0.038m, Z = 0.068m.
+     */
+    fun buildVhsTape(): FloatArray {
+        val b = LowPolyMeshBuilder()
+        // Main matte-black ABS plastic cassette body (beveled top edges)
+        b.addChamferedBox(-0.114f, 0.0f, -0.064f, 0.114f, 0.032f, 0.056f, bevel = 0.003f, r = 0.11f, g = 0.11f, b = 0.125f, bevelBottom = true)
+        // Raised molded top ridge framing the spool windows and label recess
+        b.addChamferedBox(-0.110f, 0.030f, -0.060f, 0.110f, 0.036f, 0.046f, bevel = 0.002f, r = 0.135f, g = 0.135f, b = 0.15f)
+        // Subtle recessed center panel strip between the spool windows
+        b.addBox(-0.026f, 0.034f, -0.044f, 0.026f, 0.0372f, 0.026f, 0.09f, 0.09f, 0.105f)
+
+        // Hinged front dust cover flap (+Z edge) with silver side hinge pins & release ridge
+        b.addChamferedBox(-0.116f, 0.002f, 0.048f, 0.116f, 0.0355f, 0.066f, bevel = 0.0025f, r = 0.09f, g = 0.09f, b = 0.105f, bevelBottom = true)
+        // Top grip grooves along the dust cover flap
+        for (i in -3..3) {
+            val gx = i * 0.026f
+            b.addBox(gx - 0.007f, 0.034f, 0.051f, gx + 0.007f, 0.0375f, 0.063f, 0.16f, 0.16f, 0.18f)
+        }
+        // Metallic magnetic tape strip peeking narrowly under the front flap seam
+        b.addBox(-0.098f, 0.0025f, 0.064f, 0.098f, 0.015f, 0.0672f, 0.24f, 0.16f, 0.14f)
+        // Silver hinge pins on left/right sides of dust cover
+        for (sx in floatArrayOf(-0.117f, 0.117f)) {
+            b.addBox(sx - 0.002f, 0.014f, 0.052f, sx + 0.002f, 0.022f, 0.059f, 0.72f, 0.74f, 0.78f)
+        }
+
+        // Twin circular smoked-acrylic viewing windows showing magnetic tape pancake + white toothed reels
+        for (wx in floatArrayOf(-0.058f, 0.058f)) {
+            // Outer molded bezel ring
+            b.addCylinder(wx, 0.0345f, -0.002f, 0.031f, 0.0032f, 16, 0.19f, 0.195f, 0.22f)
+            // Dark brown/black wound magnetic tape pancake (slightly asymmetric radii)
+            val pancakeR = if (wx < 0f) 0.027f else 0.022f
+            b.addCylinder(wx, 0.0358f, -0.002f, pancakeR, 0.0025f, 16, 0.18f, 0.10f, 0.08f)
+            // Glossy smoked clear acrylic rim hint
+            b.addCylinder(wx, 0.0365f, -0.002f, 0.0155f, 0.0026f, 14, 0.88f, 0.86f, 0.82f)
+            // Dark inner center spindle hole
+            b.addCylinder(wx, 0.0372f, -0.002f, 0.0072f, 0.0028f, 10, 0.11f, 0.11f, 0.13f)
+            // 6 tiny molded sprocket teeth around the white hub
+            for (tooth in 0 until 6) {
+                val angle = tooth * 60f
+                val rad = Math.toRadians(angle.toDouble())
+                val tx = wx + (kotlin.math.cos(rad) * 0.0105).toFloat()
+                val tz = -0.002f + (kotlin.math.sin(rad) * 0.0105).toFloat()
+                b.addOrientedBox(tx, 0.0392f, tz, 0.0018f, 0.0012f, 0.0034f, yawDeg = -angle, r = 0.62f, g = 0.60f, b = 0.56f)
+            }
+        }
+
+        // Front archival top label sticker (aged cream paper + bold crimson horror bar + handwritten lines)
+        b.addBox(-0.086f, 0.0355f, -0.056f, 0.086f, 0.0382f, -0.032f, 0.88f, 0.84f, 0.75f)
+        // Blood-red top header stripe on label
+        b.addBox(-0.085f, 0.0362f, -0.055f, 0.085f, 0.0388f, -0.0485f, 0.76f, 0.10f, 0.11f)
+        // Dark ink faux-handwritten "HASEEB" title dashes on label
+        b.addBox(-0.072f, 0.0364f, -0.0435f, 0.022f, 0.0390f, -0.0405f, 0.14f, 0.12f, 0.12f)
+        b.addBox(-0.072f, 0.0364f, -0.0380f, 0.048f, 0.0390f, -0.0355f, 0.28f, 0.22f, 0.20f)
+        // Bright red VHS corner badge tab on top right
+        b.addBox(0.058f, 0.0364f, -0.045f, 0.080f, 0.0390f, -0.035f, 0.82f, 0.14f, 0.14f)
+
+        // Back spine archival sticker (-Z edge, visible on shelves & in hand!)
+        b.addBox(-0.090f, 0.006f, -0.0662f, 0.090f, 0.026f, -0.0630f, 0.86f, 0.82f, 0.74f)
+        b.addBox(-0.089f, 0.020f, -0.0668f, 0.089f, 0.025f, -0.0634f, 0.76f, 0.10f, 0.11f)
+        b.addBox(-0.070f, 0.011f, -0.0668f, 0.052f, 0.0155f, -0.0634f, 0.16f, 0.14f, 0.14f)
+
+        // Molded bottom safety screw dimples + subtle red write-protect tab on side
+        b.addBox(-0.116f, 0.008f, -0.024f, -0.112f, 0.020f, -0.008f, 0.78f, 0.16f, 0.15f)
+        return b.toFloatArray()
+    }
+
     fun buildCrossPeinHammerFallback(): FloatArray {
         val b = LowPolyMeshBuilder()
         b.addCylinder(0f, 0f, 0f, 0.015f, 0.34f, 10, 0.56f, 0.38f, 0.22f)

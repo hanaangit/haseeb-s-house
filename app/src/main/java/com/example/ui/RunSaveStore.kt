@@ -115,6 +115,7 @@ class RunSaveStore(context: Context) {
             put("haseebYawDeg", snapshot.haseebYawDeg.toDouble())
             put("haseebState", snapshot.haseebState.name)
             put("haseebStunRemainingSec", snapshot.haseebStunRemainingSec.toDouble())
+            put("tvDestroyed", snapshot.tvDestroyed)
         }
 
         val (roomName, _) = HouseLayoutBuilder.getRoomAndFloorName(snapshot.playerPos)
@@ -272,7 +273,8 @@ class RunSaveStore(context: Context) {
                 haseebPos = root.getJSONObject("haseebPos").toVec3(),
                 haseebYawDeg = root.getDouble("haseebYawDeg").toFloat(),
                 haseebState = HaseebAiState.valueOf(root.getString("haseebState")),
-                haseebStunRemainingSec = root.getDouble("haseebStunRemainingSec").toFloat()
+                haseebStunRemainingSec = root.getDouble("haseebStunRemainingSec").toFloat(),
+                tvDestroyed = root.optBoolean("tvDestroyed", false)
             )
         }.getOrNull()
     }

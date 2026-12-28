@@ -176,7 +176,8 @@ class MainActivity : ComponentActivity() {
                                         onModTriggerPepperBlind = viewModel::modTriggerPepperSprayBlind,
                                         onModTriggerTaserRagdoll = viewModel::modTriggerTaserRagdoll,
                                         onModTriggerAudioEvent = viewModel::modTriggerAudioEvent,
-                                        onModSkipToDay5 = { viewModel.modSkipToDay(5) }
+                                        onModSkipToDay5 = { viewModel.modSkipToDay(5) },
+                                        onTvVideoFinished = viewModel::onTvVideoFinished
                                     )
                                 }
 

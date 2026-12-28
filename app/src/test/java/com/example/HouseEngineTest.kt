@@ -14,6 +14,7 @@ import com.example.game.model.ItemType
 import com.example.game.model.NoiseEvent
 import com.example.game.model.PlayerMode
 import com.example.game.model.TargetFps
+import com.example.game.model.TvPlaybackState
 import com.example.game.model.Vec3
 import com.example.game.model.WaypointNode
 import com.example.game.model.physicsSpec
@@ -3278,6 +3279,106 @@ class HouseEngineTest {
         engine.modTriggerBalconyThrow { started = true }
         assertTrue(started)
         assertTrue(engine.isBalconyCutscene)
+
+        audio.release()
+    }
+
+    @Test
+    fun masterBedroomTvAndHaseebsTapeSequence() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val audio = GameAudioEngine(context)
+        val haseeb = HaseebAiController(audio)
+        val engine = HouseEngine(audio, haseeb)
+        engine.newGame(difficulty = DifficultyLevel.NORMAL, darkMode = false)
+
+        // Verify tape always spawns on the Master Bedroom table with the exact requested name
+        val tape = engine.world.items.firstOrNull { it.id == "item_haseebs_tape" }
+        assertNotNull("Haseebs background VHS tape must always spawn", tape)
+        assertEquals(ItemType.VHS_TAPE, tape!!.type)
+        assertEquals("Haseebs background", tape.type.displayName)
+        assertEquals(null, tape.containerId)
+        assertEquals(3.762f, tape.position.y, 0.05f)
+
+        // Stand in front of the Master Bedroom CRT TV after waking up and aim directly at its center
+        repeat(60) {
+            engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
+        }
+        val tvBox = engine.world.masterTv.interactBox
+        val tvCenter = Vec3(
+            (tvBox.minX + tvBox.maxX) * 0.5f,
+            (tvBox.minY + tvBox.maxY) * 0.5f,
+            (tvBox.minZ + tvBox.maxZ) * 0.5f
+        )
+        engine.modTeleportTo(Vec3(tvCenter.x + 1.65f, 3.0f, tvCenter.z), targetYawDeg = 90f)
+        val eye = engine.getEyePosition()
+        val horizDist = kotlin.math.hypot((tvCenter.x - eye.x).toDouble(), (tvCenter.z - eye.z).toDouble())
+        val desiredPitch = Math.toDegrees(kotlin.math.atan2((tvCenter.y - eye.y).toDouble(), horizDist)).toFloat()
+        val currentPitch = Math.toDegrees(kotlin.math.asin(engine.getLookDirection().y.toDouble().coerceIn(-1.0, 1.0))).toFloat()
+        engine.addLookDelta(0f, (currentPitch - desiredPitch) / 0.22f, 1.0f)
+        engine.step(0.02f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
+
+        // Tapping TV without the tape says "No tape found" and stays idle
+        assertTrue(engine.interact())
+        assertEquals("No tape found", engine.toastMessage)
+        assertEquals(TvPlaybackState.IDLE, engine.tvPlaybackState)
+
+        // Holding the tape and interacting consumes it and begins static noise
+        engine.modSpawnItem(ItemType.VHS_TAPE, equipInHand = true)
+        assertTrue(engine.interact())
+        assertEquals(null, engine.heldItem)
+        assertEquals(TvPlaybackState.STATIC_NOISE, engine.tvPlaybackState)
+        assertTrue(engine.isTvSequenceBlockingGame)
+
+        // Advance through static noise -> fade to black -> playing video
+        var sawFadingToVideo = false
+        for (i in 0 until 80) {
+            engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
+            if (engine.tvPlaybackState == TvPlaybackState.FADING_TO_VIDEO) sawFadingToVideo = true
+            if (engine.tvPlaybackState == TvPlaybackState.PLAYING_VIDEO) break
+        }
+        assertTrue("TV must fade to black before playing video", sawFadingToVideo)
+        assertEquals(TvPlaybackState.PLAYING_VIDEO, engine.tvPlaybackState)
+        assertEquals(1.0f, engine.tvFadeToBlackAlpha, 0.001f)
+
+        // Game must be completely paused while video plays (no movement, no elapsed time change)
+        val frozenPos = engine.playerPos
+        val frozenTime = engine.elapsedTimeSec
+        engine.moveInputX = 1f
+        engine.moveInputY = 1f
+        repeat(20) {
+            engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
+        }
+        assertEquals(frozenPos, engine.playerPos)
+        assertEquals(frozenTime, engine.elapsedTimeSec, 0.0001f)
+        assertFalse("Interactions must be ignored during playback", engine.interact())
+
+        // End video -> fade back in -> smooth blast -> permanently destroyed
+        engine.onTvVideoFinished()
+        assertEquals(TvPlaybackState.FADING_FROM_VIDEO, engine.tvPlaybackState)
+        var sawBlasting = false
+        for (i in 0 until 80) {
+            engine.step(0.05f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
+            if (engine.tvPlaybackState == TvPlaybackState.BLASTING) sawBlasting = true
+            if (engine.tvPlaybackState == TvPlaybackState.DESTROYED) break
+        }
+        assertTrue("Tape must blast smoothly after fading back in", sawBlasting)
+        assertEquals(TvPlaybackState.DESTROYED, engine.tvPlaybackState)
+        assertTrue(engine.tvDestroyed)
+        assertEquals(0f, engine.tvFadeToBlackAlpha, 0.001f)
+
+        // TV cannot be used again in the same game
+        engine.modSpawnItem(ItemType.VHS_TAPE, equipInHand = true)
+        engine.step(0.02f, onDayResetCollapse = {}, onGameOver = {}, onEscaped = {})
+        engine.interact()
+        assertEquals(TvPlaybackState.DESTROYED, engine.tvPlaybackState)
+
+        // Destroyed TV state persists across save snapshot export/restore
+        val snap = engine.exportRunSnapshot()
+        assertTrue(snap.tvDestroyed)
+        val restoredEngine = HouseEngine(audio, HaseebAiController(audio))
+        restoredEngine.restoreFromRunSnapshot(snap)
+        assertTrue(restoredEngine.tvDestroyed)
+        assertEquals(TvPlaybackState.DESTROYED, restoredEngine.tvPlaybackState)
 
         audio.release()
     }

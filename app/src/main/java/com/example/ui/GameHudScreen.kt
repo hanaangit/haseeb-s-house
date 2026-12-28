@@ -118,6 +118,7 @@ import com.example.game.model.HudUiState
 import com.example.game.model.ItemType
 import com.example.game.model.PlayerMode
 import com.example.game.model.TargetFps
+import com.example.game.model.TvPlaybackState
 import com.example.game.model.Vec3
 import com.example.game.render.HouseGLSurfaceView
 import com.example.game.world.HouseEngine
@@ -195,10 +196,18 @@ fun GameHudScreen(
     onModTriggerPepperBlind: () -> Unit = {},
     onModTriggerTaserRagdoll: () -> Unit = {},
     onModTriggerAudioEvent: (String) -> Unit = {},
-    onModSkipToDay5: () -> Unit = {}
+    onModSkipToDay5: () -> Unit = {},
+    onTvVideoFinished: () -> Unit = {}
 ) {
+    val isTvBlocking = uiState.tvPlaybackState == TvPlaybackState.STATIC_NOISE ||
+        uiState.tvPlaybackState == TvPlaybackState.FADING_TO_VIDEO ||
+        uiState.tvPlaybackState == TvPlaybackState.PLAYING_VIDEO ||
+        uiState.tvPlaybackState == TvPlaybackState.FADING_FROM_VIDEO ||
+        uiState.tvPlaybackState == TvPlaybackState.BLASTING
+
     BackHandler {
         when {
+            isTvBlocking -> Unit
             uiState.showModMenu -> onCloseModMenu()
             uiState.showSettingsDialog -> onCloseSettings()
             uiState.showEscapeChecklist -> onToggleChecklist()
@@ -313,8 +322,8 @@ fun GameHudScreen(
             HidingVignetteOverlay()
         }
 
-        // 4. Multi-touch Left Move / Right Look Gesture Layer (hidden/locked until standing out of bed)
-        if (uiState.screenState == GameScreenState.PLAYING && !uiState.isWakingUp) {
+        // 4. Multi-touch Left Move / Right Look Gesture Layer (hidden/locked until standing out of bed or during TV playback)
+        if (uiState.screenState == GameScreenState.PLAYING && !uiState.isWakingUp && !isTvBlocking) {
             Row(modifier = Modifier.fillMaxSize()) {
                 Box(
                     modifier = Modifier
@@ -772,6 +781,18 @@ fun GameHudScreen(
             onTriggerAudioEvent = onModTriggerAudioEvent,
             onSkipToDay5 = onModSkipToDay5
         )
+    }
+
+    // Master Bedroom VHS TV fade-to-black curtain & exact-aspect ExoPlayer video overlay
+    if (uiState.tvFadeToBlackAlpha > 0.005f || uiState.tvPlaybackState == TvPlaybackState.PLAYING_VIDEO) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = if (uiState.tvPlaybackState == TvPlaybackState.PLAYING_VIDEO) 1f else uiState.tvFadeToBlackAlpha.coerceIn(0f, 1f)))
+        )
+    }
+    if (uiState.tvPlaybackState == TvPlaybackState.PLAYING_VIDEO) {
+        TvVideoOverlay(onFinished = onTvVideoFinished)
     }
 }
 

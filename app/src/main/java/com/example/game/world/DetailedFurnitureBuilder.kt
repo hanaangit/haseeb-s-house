@@ -1,6 +1,7 @@
 package com.example.game.world
 
 import com.example.game.model.Aabb
+import com.example.game.model.Vec3
 import com.example.game.render.MultiMaterialMeshBuilder
 import com.example.game.render.TextureAtlasBuilder
 import kotlin.math.cos
@@ -1028,6 +1029,196 @@ object DetailedFurnitureBuilder {
         mesh.addCylinder(midX, topY, midZ, 0.068f, 0.032f, 6, TINT_IRON.first, TINT_IRON.second, TINT_IRON.third, TextureAtlasBuilder.TILE_METAL)
         mesh.addOrientedBox(midX, topY + 0.18f, midZ - 0.11f, 0.009f, 0.19f, 0.009f, pitchDeg = -28f, r = TINT_CHROME.first, g = TINT_CHROME.second, b = TINT_CHROME.third, materialId = TextureAtlasBuilder.TILE_METAL)
         mesh.addOrientedBox(midX, topY + 0.18f, midZ + 0.11f, 0.009f, 0.19f, 0.009f, pitchDeg = 28f, r = TINT_CHROME.first, g = TINT_CHROME.second, b = TINT_CHROME.third, materialId = TextureAtlasBuilder.TILE_METAL)
+    }
+
+    data class MasterTvGeometry(
+        val interactBox: Aabb,
+        val anchor: Vec3,
+        val screenCenter: Vec3,
+        val screenHalfWidth: Float,
+        val screenHalfHeight: Float,
+        val vcrSlotCenter: Vec3,
+        val ledPos: Vec3,
+        val playButtonPos: Vec3
+    )
+
+    /**
+     * Highly detailed 1990s CRT TV + integrated VCR combo resting on a carved dark walnut TV stand
+     * along the Master Bedroom West wall, facing EAST (+X) toward the room center and writing table.
+     */
+    fun addMasterBedroomCrtTvAndStand(
+        mesh: MultiMaterialMeshBuilder,
+        colliders: MutableList<Aabb>,
+        wallInnerX: Float,
+        floorY: Float,
+        centerZ: Float
+    ): MasterTvGeometry {
+        val standBackX = wallInnerX + 0.02f
+        val standFrontX = wallInnerX + 0.72f
+        val standHalfD = 0.62f
+        val standMinZ = centerZ - standHalfD
+        val standMaxZ = centerZ + standHalfD
+        val standTopY = floorY + 0.66f
+
+        // --- 1. Carved Walnut TV Stand with Lower Shelf & Stacked Old VHS Cases ---
+        val legPositions = listOf(
+            (standBackX + 0.08f) to (standMinZ + 0.08f),
+            (standFrontX - 0.08f) to (standMinZ + 0.08f),
+            (standBackX + 0.08f) to (standMaxZ - 0.08f),
+            (standFrontX - 0.08f) to (standMaxZ - 0.08f)
+        )
+        for ((lx, lz) in legPositions) {
+            addTurnedLeg(mesh, lx, floorY, lz, height = 0.14f, radius = 0.036f, matId = TextureAtlasBuilder.TILE_MAHOGANY, tint = TINT_DARK_WOOD, brassTip = true, segments = 8)
+        }
+        // Lower base plinth + storage shelf
+        mesh.addChamferedBox(standBackX + 0.02f, floorY + 0.135f, standMinZ + 0.02f, standFrontX - 0.02f, floorY + 0.175f, standMaxZ - 0.02f, 0.008f, TINT_DARK_WOOD.first, TINT_DARK_WOOD.second, TINT_DARK_WOOD.third, TextureAtlasBuilder.TILE_MAHOGANY)
+        // Side walls + back board + center shelf divider
+        mesh.addBox(standBackX + 0.02f, floorY + 0.17f, standMinZ + 0.03f, standFrontX - 0.04f, standTopY - 0.045f, standMinZ + 0.07f, TINT_DARK_WOOD.first, TINT_DARK_WOOD.second, TINT_DARK_WOOD.third, TextureAtlasBuilder.TILE_MAHOGANY)
+        mesh.addBox(standBackX + 0.02f, floorY + 0.17f, standMaxZ - 0.07f, standFrontX - 0.04f, standTopY - 0.045f, standMaxZ - 0.03f, TINT_DARK_WOOD.first, TINT_DARK_WOOD.second, TINT_DARK_WOOD.third, TextureAtlasBuilder.TILE_MAHOGANY)
+        mesh.addBox(standBackX + 0.015f, floorY + 0.17f, standMinZ + 0.04f, standBackX + 0.055f, standTopY - 0.045f, standMaxZ - 0.04f, TINT_DARK_WOOD.first, TINT_DARK_WOOD.second, TINT_DARK_WOOD.third, TextureAtlasBuilder.TILE_MAHOGANY)
+        mesh.addBox(standBackX + 0.05f, floorY + 0.17f, centerZ - 0.018f, standFrontX - 0.06f, standTopY - 0.045f, centerZ + 0.018f, TINT_WARM_WOOD.first, TINT_WARM_WOOD.second, TINT_WARM_WOOD.third, TextureAtlasBuilder.TILE_MAHOGANY)
+        // Horizontal mid shelf
+        mesh.addBox(standBackX + 0.05f, floorY + 0.39f, standMinZ + 0.06f, standFrontX - 0.06f, floorY + 0.42f, standMaxZ - 0.06f, TINT_WARM_WOOD.first, TINT_WARM_WOOD.second, TINT_WARM_WOOD.third, TextureAtlasBuilder.TILE_MAHOGANY)
+        // Overhanging beveled walnut top surface
+        mesh.addChamferedBox(standBackX, standTopY - 0.050f, standMinZ, standFrontX, standTopY, standMaxZ, 0.012f, TINT_WARM_WOOD.first, TINT_WARM_WOOD.second, TINT_WARM_WOOD.third, TextureAtlasBuilder.TILE_MAHOGANY, bevelBottom = true)
+        // Subtle brass edge corner plates & stacked blank dusty VHS sleeves on lower left shelf
+        mesh.addBox(standFrontX - 0.32f, floorY + 0.176f, standMinZ + 0.14f, standFrontX - 0.10f, floorY + 0.215f, standMinZ + 0.36f, 0.16f, 0.18f, 0.22f, TextureAtlasBuilder.TILE_METAL)
+        mesh.addBox(standFrontX - 0.30f, floorY + 0.215f, standMinZ + 0.16f, standFrontX - 0.11f, floorY + 0.252f, standMinZ + 0.34f, 0.44f, 0.15f, 0.14f, TextureAtlasBuilder.TILE_RUG_RED)
+        mesh.addBox(standFrontX - 0.29f, floorY + 0.252f, standMinZ + 0.18f, standFrontX - 0.12f, floorY + 0.288f, standMinZ + 0.33f, 0.20f, 0.22f, 0.20f, TextureAtlasBuilder.TILE_METAL)
+
+        // --- 2. Detailed 1990s CRT TV + Built-In VCR Combo Cabinet ---
+        val tvMinZ = centerZ - 0.46f
+        val tvMaxZ = centerZ + 0.46f
+        val tvFrontX = standFrontX - 0.06f
+        val tvMidBackX = tvFrontX - 0.34f
+        val tvRearBackX = wallInnerX + 0.08f
+        val vcrBottomY = standTopY
+        val vcrTopY = standTopY + 0.135f
+        val crtTopY = standTopY + 0.78f
+
+        // 4 rubber isolation feet beneath the VCR/TV deck
+        for (fx in floatArrayOf(tvMidBackX + 0.05f, tvFrontX - 0.05f)) {
+            for (fz in floatArrayOf(tvMinZ + 0.06f, tvMaxZ - 0.06f)) {
+                mesh.addCylinder(fx, vcrBottomY, fz, 0.025f, 0.015f, 8, 0.08f, 0.08f, 0.09f, TextureAtlasBuilder.TILE_METAL)
+            }
+        }
+
+        // Front molded charcoal ABS TV body
+        mesh.addChamferedBox(
+            tvMidBackX, vcrBottomY + 0.01f, tvMinZ,
+            tvFrontX, crtTopY, tvMaxZ,
+            bevel = 0.022f,
+            r = 0.16f, g = 0.165f, b = 0.18f,
+            materialId = TextureAtlasBuilder.TILE_METAL,
+            bevelBottom = true
+        )
+        // Tapered rear CRT picture-tube neck housing + cooling louver ribs
+        mesh.addChamferedBox(
+            tvRearBackX, vcrBottomY + 0.06f, centerZ - 0.33f,
+            tvMidBackX + 0.03f, crtTopY - 0.10f, centerZ + 0.33f,
+            bevel = 0.032f,
+            r = 0.12f, g = 0.125f, b = 0.14f,
+            materialId = TextureAtlasBuilder.TILE_METAL,
+            bevelBottom = true
+        )
+        mesh.addChamferedBox(
+            tvRearBackX - 0.04f, vcrBottomY + 0.18f, centerZ - 0.18f,
+            tvRearBackX + 0.04f, crtTopY - 0.22f, centerZ + 0.18f,
+            bevel = 0.024f,
+            r = 0.10f, g = 0.105f, b = 0.115f,
+            materialId = TextureAtlasBuilder.TILE_METAL
+        )
+        // Side heat-vent louver slots
+        for (i in 0..4) {
+            val vy = vcrTopY + 0.10f + i * 0.082f
+            mesh.addBox(tvMidBackX + 0.04f, vy, tvMinZ - 0.004f, tvFrontX - 0.12f, vy + 0.016f, tvMinZ + 0.004f, 0.06f, 0.065f, 0.075f, TextureAtlasBuilder.TILE_METAL)
+            mesh.addBox(tvMidBackX + 0.04f, vy, tvMaxZ - 0.004f, tvFrontX - 0.12f, vy + 0.016f, tvMaxZ + 0.004f, 0.06f, 0.065f, 0.075f, TextureAtlasBuilder.TILE_METAL)
+        }
+
+        // Front deep bezel frame surrounding recessed glass CRT tube (left-center of front face)
+        val screenMinZ = tvMinZ + 0.065f
+        val screenMaxZ = tvMaxZ - 0.205f
+        val screenMinY = vcrTopY + 0.065f
+        val screenMaxY = crtTopY - 0.065f
+        val screenCenterZ = (screenMinZ + screenMaxZ) * 0.5f
+        val screenCenterY = (screenMinY + screenMaxY) * 0.5f
+        val bezelLipX = tvFrontX + 0.018f
+        // Top, bottom, left, right sculpted bezel rails
+        mesh.addBox(tvFrontX - 0.01f, screenMaxY, screenMinZ - 0.025f, bezelLipX, crtTopY - 0.015f, screenMaxZ + 0.025f, 0.13f, 0.135f, 0.15f, TextureAtlasBuilder.TILE_METAL)
+        mesh.addBox(tvFrontX - 0.01f, vcrTopY + 0.015f, screenMinZ - 0.025f, bezelLipX, screenMinY, screenMaxZ + 0.025f, 0.13f, 0.135f, 0.15f, TextureAtlasBuilder.TILE_METAL)
+        mesh.addBox(tvFrontX - 0.01f, screenMinY, tvMinZ + 0.015f, bezelLipX, screenMaxY, screenMinZ, 0.13f, 0.135f, 0.15f, TextureAtlasBuilder.TILE_METAL)
+        mesh.addBox(tvFrontX - 0.01f, screenMinY, screenMaxZ, bezelLipX, screenMaxY, screenMaxZ + 0.028f, 0.13f, 0.135f, 0.15f, TextureAtlasBuilder.TILE_METAL)
+        // Dark metallic inner CRT backing plate (sits cleanly just behind dynamic screen overlay)
+        mesh.addBox(tvFrontX - 0.008f, screenMinY, screenMinZ, tvFrontX + 0.003f, screenMaxY, screenMaxZ, 0.04f, 0.055f, 0.06f, TextureAtlasBuilder.TILE_METAL)
+
+        // Subtle curved-glass top/bottom shadow trim strips inside bezel
+        mesh.addBox(tvFrontX + 0.001f, screenMaxY - 0.014f, screenMinZ, tvFrontX + 0.012f, screenMaxY, screenMaxZ, 0.07f, 0.075f, 0.085f, TextureAtlasBuilder.TILE_METAL)
+        mesh.addBox(tvFrontX + 0.001f, screenMinY, screenMinZ, tvFrontX + 0.012f, screenMinY + 0.014f, screenMaxZ, 0.07f, 0.075f, 0.085f, TextureAtlasBuilder.TILE_METAL)
+
+        // Right-hand side control panel (speaker grille + rotary dials + play/tape button + LED bezel)
+        val panelMinZ = screenMaxZ + 0.032f
+        val panelMaxZ = tvMaxZ - 0.025f
+        val panelMidZ = (panelMinZ + panelMaxZ) * 0.5f
+        mesh.addBox(tvFrontX - 0.005f, vcrTopY + 0.022f, panelMinZ, tvFrontX + 0.012f, crtTopY - 0.022f, panelMaxZ, 0.105f, 0.11f, 0.125f, TextureAtlasBuilder.TILE_METAL)
+        // Speaker grille slats (lower right)
+        for (s in 0..6) {
+            val gy = vcrTopY + 0.055f + s * 0.028f
+            mesh.addBox(tvFrontX + 0.008f, gy, panelMinZ + 0.015f, tvFrontX + 0.017f, gy + 0.010f, panelMaxZ - 0.015f, 0.04f, 0.045f, 0.05f, TextureAtlasBuilder.TILE_METAL)
+        }
+        // Rotary Channel & Volume dials (chrome rims + black fluted caps)
+        for (ky in floatArrayOf(crtTopY - 0.14f, crtTopY - 0.25f)) {
+            mesh.addOrientedBox(tvFrontX + 0.016f, ky, panelMidZ, 0.012f, 0.036f, 0.036f, r = TINT_CHROME.first, g = TINT_CHROME.second, b = TINT_CHROME.third, materialId = TextureAtlasBuilder.TILE_METAL)
+            mesh.addOrientedBox(tvFrontX + 0.028f, ky, panelMidZ, 0.010f, 0.028f, 0.028f, r = 0.09f, g = 0.095f, b = 0.11f, materialId = TextureAtlasBuilder.TILE_METAL)
+            mesh.addOrientedBox(tvFrontX + 0.034f, ky + 0.012f, panelMidZ, 0.004f, 0.010f, 0.005f, r = 0.90f, g = 0.90f, b = 0.92f, materialId = TextureAtlasBuilder.TILE_METAL)
+        }
+        // Highlighted crimson/amber PLAY/INSERT push button on control panel
+        val playBtnY = vcrTopY + 0.305f
+        mesh.addBox(tvFrontX + 0.010f, playBtnY - 0.026f, panelMinZ + 0.018f, tvFrontX + 0.026f, playBtnY + 0.026f, panelMaxZ - 0.018f, 0.28f, 0.30f, 0.34f, TextureAtlasBuilder.TILE_METAL)
+        mesh.addBox(tvFrontX + 0.022f, playBtnY - 0.018f, panelMinZ + 0.028f, tvFrontX + 0.040f, playBtnY + 0.018f, panelMaxZ - 0.028f, 0.86f, 0.16f, 0.16f, TextureAtlasBuilder.TILE_METAL)
+        // Small black/chrome secondary buttons
+        mesh.addBox(tvFrontX + 0.014f, vcrTopY + 0.252f, panelMinZ + 0.020f, tvFrontX + 0.028f, vcrTopY + 0.268f, panelMidZ - 0.008f, 0.62f, 0.64f, 0.68f, TextureAtlasBuilder.TILE_METAL)
+        mesh.addBox(tvFrontX + 0.014f, vcrTopY + 0.252f, panelMidZ + 0.008f, tvFrontX + 0.028f, vcrTopY + 0.268f, panelMaxZ - 0.020f, 0.62f, 0.64f, 0.68f, TextureAtlasBuilder.TILE_METAL)
+
+        // --- 3. Integrated Front VCR Deck & VHS Cassette Slot ---
+        mesh.addBox(tvFrontX - 0.004f, vcrBottomY + 0.018f, tvMinZ + 0.022f, tvFrontX + 0.015f, vcrTopY - 0.004f, tvMaxZ - 0.022f, 0.11f, 0.115f, 0.13f, TextureAtlasBuilder.TILE_METAL)
+        // Silver horizontal dividing trim line separating VCR deck & CRT screen
+        mesh.addBox(tvFrontX + 0.012f, vcrTopY - 0.006f, tvMinZ + 0.020f, tvFrontX + 0.020f, vcrTopY + 0.008f, tvMaxZ - 0.020f, 0.56f, 0.58f, 0.62f, TextureAtlasBuilder.TILE_METAL)
+        // Recessed VHS cassette insertion slot (center-left)
+        val slotMinZ = tvMinZ + 0.10f
+        val slotMaxZ = tvMinZ + 0.52f
+        val slotMinY = vcrBottomY + 0.044f
+        val slotMaxY = vcrBottomY + 0.100f
+        mesh.addBox(tvFrontX + 0.012f, slotMinY - 0.008f, slotMinZ - 0.012f, tvFrontX + 0.022f, slotMaxY + 0.008f, slotMaxZ + 0.012f, 0.42f, 0.44f, 0.48f, TextureAtlasBuilder.TILE_METAL)
+        mesh.addBox(tvFrontX + 0.014f, slotMinY, slotMinZ, tvFrontX + 0.020f, slotMaxY, slotMaxZ, 0.03f, 0.035f, 0.04f, TextureAtlasBuilder.TILE_METAL)
+        // Small brushed VCR LCD time window & eject button
+        mesh.addBox(tvFrontX + 0.014f, vcrBottomY + 0.056f, slotMaxZ + 0.045f, tvFrontX + 0.022f, vcrBottomY + 0.088f, slotMaxZ + 0.175f, 0.06f, 0.12f, 0.11f, TextureAtlasBuilder.TILE_METAL)
+        mesh.addBox(tvFrontX + 0.015f, vcrBottomY + 0.054f, panelMinZ + 0.020f, tvFrontX + 0.030f, vcrBottomY + 0.086f, panelMinZ + 0.095f, 0.72f, 0.74f, 0.78f, TextureAtlasBuilder.TILE_METAL)
+
+        // --- 4. Chrome Telescoping Rabbit-Ear V-Antennas on Top ---
+        val antX = tvMidBackX + 0.14f
+        mesh.addCylinder(antX, crtTopY, centerZ, 0.065f, 0.030f, 10, 0.14f, 0.145f, 0.16f, TextureAtlasBuilder.TILE_METAL)
+        mesh.addOrientedBox(antX, crtTopY + 0.20f, centerZ - 0.115f, 0.008f, 0.22f, 0.008f, pitchDeg = -28f, r = TINT_CHROME.first, g = TINT_CHROME.second, b = TINT_CHROME.third, materialId = TextureAtlasBuilder.TILE_METAL)
+        mesh.addOrientedBox(antX, crtTopY + 0.20f, centerZ + 0.115f, 0.008f, 0.22f, 0.008f, pitchDeg = 28f, r = TINT_CHROME.first, g = TINT_CHROME.second, b = TINT_CHROME.third, materialId = TextureAtlasBuilder.TILE_METAL)
+        mesh.addRoundedDome(antX, crtTopY + 0.39f, centerZ - 0.22f, 0.012f, 0.012f, 0.012f, 2, 6, 0.90f, 0.92f, 0.96f, TextureAtlasBuilder.TILE_METAL)
+        mesh.addRoundedDome(antX, crtTopY + 0.39f, centerZ + 0.22f, 0.012f, 0.012f, 0.012f, 2, 6, 0.90f, 0.92f, 0.96f, TextureAtlasBuilder.TILE_METAL)
+
+        // Wall-to-stand power cord strip along baseboard
+        mesh.addBox(wallInnerX, floorY + 0.02f, centerZ + 0.14f, standBackX + 0.08f, floorY + 0.04f, centerZ + 0.16f, 0.08f, 0.08f, 0.09f, TextureAtlasBuilder.TILE_METAL)
+
+        // Solid collision box covering stand + CRT TV
+        colliders.add(Aabb(standBackX - 0.02f, floorY, standMinZ, standFrontX + 0.02f, crtTopY, standMaxZ))
+
+        val screenX = tvFrontX + 0.009f
+        return MasterTvGeometry(
+            interactBox = Aabb(tvMidBackX, vcrBottomY - 0.04f, tvMinZ - 0.04f, tvFrontX + 0.10f, crtTopY + 0.04f, tvMaxZ + 0.04f),
+            anchor = Vec3(tvFrontX + 0.03f, screenCenterY, centerZ),
+            screenCenter = Vec3(screenX, screenCenterY, screenCenterZ),
+            screenHalfWidth = (screenMaxZ - screenMinZ) * 0.5f,
+            screenHalfHeight = (screenMaxY - screenMinY) * 0.5f,
+            vcrSlotCenter = Vec3(tvFrontX + 0.028f, (slotMinY + slotMaxY) * 0.5f, (slotMinZ + slotMaxZ) * 0.5f),
+            ledPos = Vec3(tvFrontX + 0.022f, crtTopY - 0.068f, panelMidZ),
+            playButtonPos = Vec3(tvFrontX + 0.042f, playBtnY, panelMidZ)
+        )
     }
 
     // -------------------------------------------------------------------------

@@ -103,6 +103,7 @@ data class BuiltHouseWorld(
     val alarmWireAnchor: Vec3,
     val wellBucketAnchor: Vec3,
     val backyardGateAnchor: Vec3,
+    val masterTv: DetailedFurnitureBuilder.MasterTvGeometry,
     val spawnPos: Vec3,
     val spawnYawDeg: Float
 )
@@ -1185,9 +1186,16 @@ object HouseLayoutBuilder {
         addDrawerBaySupport(masterNightstandDrawer, -11.3f, 3.0f, 3.6f, -10.35f, 3.7f, 4.6f, TextureAtlasBuilder.TILE_MAHOGANY, TINT_DARK_WOOD, TINT_WARM_WOOD)
         cabinets.add(DoorEntity("cab_master_nightstand", "Nightstand Cabinet", Vec3(-10.35f, 3.04f, 3.68f), 0.84f, 0.30f, 0.04f, -90f, 20f, woodColor = TINT_WARM_WOOD))
 
-        // Properly oriented Bedroom Sofa + Writing Desk + Tall Armoire + Wall Portrait
+        // Properly oriented Bedroom Sofa + Writing Desk + Tall Armoire + Wall Portrait + Detailed CRT TV/VCR Stand
         addSofa(cx = -10.55f, floorY = 3.0f, cz = 7.95f, length = 1.80f, depth = 0.90f, facing = "EAST", tint = TINT_SOFA_EMERALD)
         addTableWithChairs(-6.8f, 3.0f, 7.5f, 1.1f, 1.5f, chairsCount = 2)
+        val masterTv = DetailedFurnitureBuilder.addMasterBedroomCrtTvAndStand(
+            mesh = mesh,
+            colliders = colliders,
+            wallInnerX = -11.38f,
+            floorY = 3.0f,
+            centerZ = 5.80f
+        )
         // Master Tall Victorian Double-Door Armoire (blocks LOS)
         DetailedFurnitureBuilder.addVictorianWardrobe(mesh, colliders, losBlockers, -5.85f, 3.002f, -0.82f, -4.82f, 5.05f, 0.75f, frontFace = "SOUTH", bodyTint = TINT_DARK_WOOD, panelTint = TINT_WARM_WOOD)
         // THE NIGHT WATCH (496x403 -> 1.18m x 0.96m) mounted in Master Bedroom facing North!
@@ -2124,18 +2132,20 @@ object HouseLayoutBuilder {
         fun canItemFit(type: ItemType, size: ContainerSize): Boolean = when (size) {
             ContainerSize.DRAWER -> type !in setOf(
                 ItemType.CROWBAR, ItemType.WRENCH, ItemType.TABLE_LAMP,
-                ItemType.VINTAGE_RADIO, ItemType.BRASS_CANDLESTICK, ItemType.METAL_KETTLE
+                ItemType.VINTAGE_RADIO, ItemType.BRASS_CANDLESTICK, ItemType.METAL_KETTLE,
+                ItemType.VHS_TAPE
             )
             ContainerSize.WELL_BUCKET -> type !in setOf(
                 ItemType.CROWBAR, ItemType.WRENCH, ItemType.TABLE_LAMP,
-                ItemType.VINTAGE_RADIO, ItemType.BRASS_CANDLESTICK, ItemType.METAL_KETTLE
+                ItemType.VINTAGE_RADIO, ItemType.BRASS_CANDLESTICK, ItemType.METAL_KETTLE,
+                ItemType.VHS_TAPE
             )
             ContainerSize.SMALL_CUPBOARD -> type !in setOf(
                 ItemType.CROWBAR, ItemType.WRENCH, ItemType.TABLE_LAMP,
-                ItemType.VINTAGE_RADIO, ItemType.BRASS_CANDLESTICK
+                ItemType.VINTAGE_RADIO, ItemType.BRASS_CANDLESTICK, ItemType.VHS_TAPE
             )
             ContainerSize.MEDIUM_CUPBOARD -> type !in setOf(
-                ItemType.TABLE_LAMP, ItemType.VINTAGE_RADIO, ItemType.BRASS_CANDLESTICK
+                ItemType.TABLE_LAMP, ItemType.VINTAGE_RADIO, ItemType.BRASS_CANDLESTICK, ItemType.VHS_TAPE
             )
             ContainerSize.LARGE_CUPBOARD, ContainerSize.SAFE, ContainerSize.TABLETOP -> true
         }
@@ -2216,7 +2226,7 @@ object HouseLayoutBuilder {
             SpawnSlot(null, -7.60f, 3.76f, -2.50f, ContainerSize.TABLETOP, longAxisIsX = true),            // Nursery table
             SpawnSlot(null, 10.45f, 3.92f, -2.95f, ContainerSize.TABLETOP, longAxisIsX = false),           // Attic crate
             SpawnSlot(null, 5.10f, -2.10f, -2.00f, ContainerSize.TABLETOP, longAxisIsX = false),           // Cellar crate
-            SpawnSlot(null, -6.80f, 3.76f, 7.50f, ContainerSize.TABLETOP, longAxisIsX = false),            // Master writing table
+            SpawnSlot(null, -6.80f, 3.76f, 7.90f, ContainerSize.TABLETOP, longAxisIsX = false),            // Master writing table (south half kept free of fixed VHS tape)
             SpawnSlot(null, 2.00f, benchY + 0.45f, -16.95f, ContainerSize.TABLETOP, longAxisIsX = true),   // Backyard bench
             SpawnSlot(null, -9.65f, 0.84f, -15.60f, ContainerSize.TABLETOP, longAxisIsX = false)           // Shed workbench top
         ).shuffled(rng)
@@ -2317,6 +2327,17 @@ object HouseLayoutBuilder {
         for ((lampId, lampPos) in lampSpots) {
             items.add(WorldItem(lampId, ItemType.TABLE_LAMP, lampPos, containerId = null))
         }
+
+        // Always spawn "Haseebs background" VHS tape on the Master Bedroom writing table (never randomized away)
+        items.add(
+            WorldItem(
+                id = "item_haseebs_tape",
+                type = ItemType.VHS_TAPE,
+                position = Vec3(-6.80f, 3.762f, 7.18f),
+                containerId = null,
+                restYawDeg = 22f
+            )
+        )
 
         // Sparingly populate decor props (~38% of open slots, capped kettles/mugs to reduce clutter)
         val allDecorPool = listOf(
@@ -2485,6 +2506,7 @@ object HouseLayoutBuilder {
             alarmWireAnchor = Vec3(0.96f, 1.28f, 9.38f),
             wellBucketAnchor = Vec3(5.5f, 1.00f, -14.50f),
             backyardGateAnchor = Vec3(0.0f, 0.0f, -18.50f),
+            masterTv = masterTv,
             spawnPos = Vec3(-8.25f, 3.0f, 2.30f),
             spawnYawDeg = 270f
         )
